@@ -1232,6 +1232,31 @@ static void test_f6g_frame_gen(void)
     build_main();
 }
 
+/* a Pro's Upscaling page: PSSR shows Pro mode alone, the TAA mode adds the live Upscaler row (FSR4), a base PS5 has
+ * only the Upscaler row */
+static void test_pro_upscaler(void)
+{
+    md_state s = {};
+    s.render_top = 0;
+    s.npresets = 1;
+    s.preset_names[0] = "AUTO";
+    s.preset_names[1] = "CUSTOM";
+    md_build_pages(s);
+    CHECK(md_row_of(4, IT_UPSCALER) == 0 && md_row_of(4, IT_TAAMODE) < 0, "base PS5: the Upscaler row only");
+    s.pro = true;
+    s.v[IT_UPSCALER] = UPS_PSSR;
+    md_build_pages(s);
+    CHECK(md_row_of(4, IT_TAAMODE) == 0 && md_row_of(4, IT_UPSCALER) < 0, "Pro with PSSR: Pro mode only");
+    s.pro_taa = true;
+    s.v[IT_UPSCALER] = UPS_FSR4FULL;
+    md_build_pages(s);
+    CHECK(md_row_of(4, IT_TAAMODE) == 0 && md_row_of(4, IT_UPSCALER) == 1, "Pro in TAA mode: Pro mode, then Upscaler");
+    CHECK(g_md_rcount[4] <= MD_MAX_ITEMS, "Pro in TAA mode: %d rows fit", g_md_rcount[4]);
+    if (G6_FSR4_F4)
+        CHECK(md_row_of(4, IT_F4TAA) >= 0, "Pro in TAA mode: Game TAA under FSR4 still shown");
+    build_main();
+}
+
 int main(void)
 {
     test_f6g_frame_gen();
@@ -1249,6 +1274,7 @@ int main(void)
     test_pick();
     test_widths();
     test_render();
+    test_pro_upscaler();
     printf("widest help line: %.1f px of 848 (\"%s\")\n", g_help_max, g_help_max_s);
     printf("menu_test: %s (%ld checks, %d failed)\n", g_fail ? "FAIL" : "PASS", g_checks, g_fail);
     return g_fail ? 1 : 0;
