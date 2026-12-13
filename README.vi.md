@@ -1,7 +1,11 @@
 <p align="right"><a href="README.md">English</a> · <b>Tiếng Việt</b> · <a href="docs/guide/user-guide.vi.pdf">Hướng dẫn PDF</a></p>
 
+<p align="center"><img src="docs/readme/vicefx-logo.png" alt="Logo ViceFX: hoàng hôn neon trên biển giữa hai hàng dừa, chữ VICEFX màu hồng và nhãn FSR4" width="160"></p>
+<h1 align="center">ViceFX</h1>
+<p align="center">Upscale FSR4 và frame generation cho GTA VI trên PS5 · tên cũ <code>ps5-mvfg-fsr4</code></p>
+
 <p align="center">
-  <img src="docs/readme/fsr4/banner.png" alt="ps5-mvfg-fsr4: FSR4 và frame generation cho GTA VI trên PS5 thường, 1080p lên 1440p, từ 33 lên 100 fps với x3; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4. Menu trong game của bản build FSR4: Mode 40 to 120, Frame gen ON X3, Multiplier X3, Generator FSR3" width="100%">
+  <img src="docs/readme/fsr4/banner.png" alt="ViceFX: FSR4 và frame generation cho GTA VI trên PS5 thường, 1080p lên 1440p, từ 33 lên 100 fps với x3; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4. Menu trong game của bản build FSR4: Mode 40 to 120, Frame gen ON X3, Multiplier X3, Generator FSR3" width="100%">
 </p>
 
 > **Bản fork này (`fsr4`, của [windystrife](https://github.com/windystrife))** bổ sung **upscale FSR4**: **FSR4-SOLIZ LITE**,
@@ -11,7 +15,7 @@
 > payload, frame generation dựa trên motion vector, menu trong game (dòng chân trang của các bản build F4 ghi "MENU BY WINDYSTRIFE" theo
 > ý muốn của chủ sở hữu - còn thiết kế và code của menu là của Swordpdf) cùng mọi thứ bên dưới, kèm công sức của những người đóng góp.
 
-<p align="center"><a href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ps5-mvfg-fsr4&currency_code=USD"><img src="https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Mời mình một ly cà phê qua PayPal (tungnt.rec@gmail.com)"></a><br><sub>Thấy phần FSR4 hay thì mời windystrife một ly cà phê nhé: PayPal <b>tungnt.rec@gmail.com</b></sub></p>
+<p align="center"><a href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ViceFX&currency_code=USD"><img src="https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Mời mình một ly cà phê qua PayPal (tungnt.rec@gmail.com)"></a><br><sub>Thấy phần FSR4 hay thì mời windystrife một ly cà phê nhé: PayPal <b>tungnt.rec@gmail.com</b></sub></p>
 
 <p align="center"><img src="docs/readme/fsr4/x3-sunset-soliz.jpg" alt="GTA VI chụp trên PS5 thường lúc hoàng hôn: một chiếc bán tải màu cam vàng có sọc bên hông đỗ cạnh đường, hàng cọ và những cây lớn nổi bật trên nền trời hồng cam, biển phía sau một dải chắn bê tông, minimap của game ở góc dưới bên trái. Thanh thông số của payload ở phía trên ghi FRAME 115.6, REAL 39.2, GEN 76.4, GPU 89 %, UPS FSR4-SOLIZ 1080p to 1440p, OUT HDR 10-BIT." width="100%"></p>
 <p align="center"><sub>GTA VI trên PS5 thường lúc hoàng hôn với <b>FSR4-SOLIZ LITE</b> 1080p → 1440p và frame generation FSR3 x3,
@@ -343,7 +347,7 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 
 1. Tải **[bản phát hành](https://github.com/Swordpdf/ps5-mvfg/releases/latest)** mới nhất. Ghi chú phát hành sẽ nói cần gửi file
    nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-fg-f7c.elf` (F7c) từ
-   **[các bản phát hành của fork này](https://github.com/windystrife/ps5-mvfg-fsr4/releases)** thay vào đó.
+   **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
 2. Tắt game, rồi gửi file `.elf` tới cổng 9021. Nó sẽ chạy nền và bắt mọi lần mở game cho tới khi
    máy khởi động lại.
 3. Mở game và load save của bạn. Frame generation bắt đầu chạy khi bạn đã vào thế giới game, và banner sẽ báo
@@ -355,7 +359,7 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 
 **PS5 Payload Manager:** thêm fork này làm nguồn (**Settings → Manage Sources → Add Source**) để cài bản phát hành mới
 nhất ngay trên máy và nhận bản cập nhật ở đó:
-`https://raw.githubusercontent.com/windystrife/ps5-mvfg-fsr4/main/repo.json`. Nguồn này trỏ tới đúng file của bản phát
+`https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`. Nguồn này trỏ tới đúng file của bản phát
 hành mới nhất, kèm SHA-256, nên trình quản lý kiểm tra mỗi lần tải. Chạy nó khi game đang tắt, như bước 2.
 
 ## Máy và firmware
@@ -528,7 +532,7 @@ Dự án này được xây dựng từ công sức của những người đón
 ## Ủng hộ bản fork này
 
 Các network FSR4 được train và test trên máy tính và máy PS5 riêng của windystrife. Nếu chúng giúp ích cho bạn, bạn có thể
-[mời mình một ly cà phê qua PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ps5-mvfg-fsr4&currency_code=USD) (**tungnt.rec@gmail.com**; bạn tự nhập số tiền trên trang PayPal). Cảm ơn bạn!
+[mời mình một ly cà phê qua PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ViceFX&currency_code=USD) (**tungnt.rec@gmail.com**; bạn tự nhập số tiền trên trang PayPal). Cảm ơn bạn!
 
 ## Giấy phép
 

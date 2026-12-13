@@ -1,7 +1,11 @@
 <p align="right"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="docs/guide/user-guide.pdf">PDF guide</a></p>
 
+<p align="center"><img src="docs/readme/vicefx-logo.png" alt="ViceFX logo: a neon sunset over the sea between palm trees, VICEFX in pink and an FSR4 badge" width="160"></p>
+<h1 align="center">ViceFX</h1>
+<p align="center">FSR4 upscaling and frame generation for GTA VI on PS5 · formerly <code>ps5-mvfg-fsr4</code></p>
+
 <p align="center">
-  <img src="docs/readme/fsr4/banner.png" alt="ps5-mvfg-fsr4: FSR4 and frame generation for GTA VI on a base PS5, 1080p to 1440p, 33 to 100 fps with x3; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4. The in-game menu of the FSR4 build: Mode 40 to 120, Frame gen ON X3, Multiplier X3, Generator FSR3" width="100%">
+  <img src="docs/readme/fsr4/banner.png" alt="ViceFX: FSR4 and frame generation for GTA VI on a base PS5, 1080p to 1440p, 33 to 100 fps with x3; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4. The in-game menu of the FSR4 build: Mode 40 to 120, Frame gen ON X3, Multiplier X3, Generator FSR3" width="100%">
 </p>
 
 > **This fork (`fsr4`, by [windystrife](https://github.com/windystrife))** adds **FSR4 upscaling**: **FSR4-SOLIZ LITE**,
@@ -11,7 +15,7 @@
 > payload, the motion-vector frame generation, the in-game menu (its F4 builds' footer reads "MENU BY WINDYSTRIFE" at
 > the owner's wish - the menu's design and code are Swordpdf's) and everything below, with its contributors' work.
 
-<p align="center"><a href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ps5-mvfg-fsr4&currency_code=USD"><img src="https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Buy me a coffee with PayPal (tungnt.rec@gmail.com)"></a><br><sub>Like the FSR4 work? Buy windystrife a coffee: PayPal <b>tungnt.rec@gmail.com</b></sub></p>
+<p align="center"><a href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ViceFX&currency_code=USD"><img src="https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Buy me a coffee with PayPal (tungnt.rec@gmail.com)"></a><br><sub>Like the FSR4 work? Buy windystrife a coffee: PayPal <b>tungnt.rec@gmail.com</b></sub></p>
 
 <p align="center"><img src="docs/readme/fsr4/x3-sunset-soliz.jpg" alt="GTA VI grabbed on a base PS5 at sunset: an orange and yellow pickup with a side stripe parked by a road, palm trees and big trees against a pink and orange sky, the sea behind a concrete barrier, the game's minimap bottom left. The payload's stats bar on top reads FRAME 115.6, REAL 39.2, GEN 76.4, GPU 89 %, UPS FSR4-SOLIZ 1080p to 1440p, OUT HDR 10-BIT." width="100%"></p>
 <p align="center"><sub>GTA VI on a base PS5 at sunset with <b>FSR4-SOLIZ LITE</b> 1080p → 1440p and FSR3 x3 frame
@@ -343,7 +347,7 @@ graphics work; other queues are not counted. No value until a second of frames h
 
 1. Download the latest **[release](https://github.com/Swordpdf/ps5-mvfg/releases/latest)**. Its notes say which file
    to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-fg-f7c.elf` (F7c) from
-   **[this fork's releases](https://github.com/windystrife/ps5-mvfg-fsr4/releases)** instead.
+   **[this fork's releases](https://github.com/windystrife/ps5-vicefx/releases)** instead.
 2. Close the game, then send the `.elf` to port 9021. It stays in the background and catches every launch until the
    console restarts.
 3. Start the game and load your save. Frame generation starts once you are in the world, and the banner says
@@ -355,7 +359,7 @@ graphics work; other queues are not counted. No value until a second of frames h
 
 **PS5 Payload Manager:** add this fork as a source (**Settings → Manage Sources → Add Source**) to install the latest
 release from the console and get its updates there:
-`https://raw.githubusercontent.com/windystrife/ps5-mvfg-fsr4/main/repo.json`. It lists the same file as the latest
+`https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`. It lists the same file as the latest
 release, with its SHA-256, so the manager checks each download. Start it with the game closed, as in step 2.
 
 ## Consoles and firmware
@@ -528,7 +532,7 @@ This project is built on its contributors' work. Thank you:
 ## Support this fork
 
 The FSR4 networks are trained and tested on windystrife's own machines and console. If they help you, you can
-[buy me a coffee with PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ps5-mvfg-fsr4&currency_code=USD) (**tungnt.rec@gmail.com**; you type the amount on the PayPal page). Thank you!
+[buy me a coffee with PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ViceFX&currency_code=USD) (**tungnt.rec@gmail.com**; you type the amount on the PayPal page). Thank you!
 
 ## License
 
