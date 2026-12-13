@@ -308,7 +308,7 @@ static const md_item MD_IT[IT_COUNT] = {
      "Keep moving: after 3 s saves real, generated, real.\nNeeds Frame gen ON this session."},
     {"◉", "Capture render-switch test", 0, {}, /* F4r; help: the last run's result once there is one (md_page_set) */
      "Stand still ~3 min: switches Render and resets the game,\nthen restores your pick. Files: /data/ps5-fg-compare."},
-    {"✦", "Upscaler", 2, {"PSSR 35%", "GAME TAA"}, /* a Pro's Upscaler row (md_build_pages) */
+    {"✦", "Pro mode", 2, {"PSSR 35%", "GAME TAA"}, /* a Pro's Upscaler row (md_build_pages) */
      "PSSR 35%: sharpest; small dots can flicker on foliage\nagainst bright sky. GAME TAA: none, softer. Next launch."},
     {"↻", "Keep after restart", 2, {"OFF", "ON"},
      "ON: these picks come back each launch (one short hitch\nonce loaded)."},
@@ -741,11 +741,14 @@ static void md_build_pages(const md_state &s)
     md_page_set(2, PATCHES, npatches, s);
     /* no Render resolution row without the live render resolution in this session (another upscaler, or the hook
      * could not go in) */
-    /* the Upscaling page: one Upscaler row. A Pro running PSSR 35% or the TAA mode: PSSR 35% / GAME TAA, next launch
-     * (IT_TAAMODE); otherwise the main's OFF / GAME TAA, live. Every row is shown; one that cannot change now is
+    /* the Upscaling page: a Pro running PSSR 35% gets Pro mode (PSSR 35% / GAME TAA, next launch); in the TAA mode
+     * it also gets the live Upscaler row, so FSR4 can be picked. Every row is shown; one that cannot change now is
      * greyed with the reason (md_page_set) */
     int up[MD_MAX_ITEMS], m = 0;
-    up[m++] = s.pro && (s.pro_taa || s.v[IT_UPSCALER] == UPS_PSSR) ? IT_TAAMODE : IT_UPSCALER;
+    if (s.pro && (s.pro_taa || s.v[IT_UPSCALER] == UPS_PSSR))
+        up[m++] = IT_TAAMODE;
+    if (!s.pro || s.pro_taa || s.v[IT_UPSCALER] != UPS_PSSR)
+        up[m++] = IT_UPSCALER;
     up[m++] = IT_OUTPUT;
     if (s.render_top >= 0)
         up[m++] = IT_RENDER, up[m++] = IT_LODBIAS; /* #195: texture detail, with the live render only */
@@ -757,8 +760,10 @@ static void md_build_pages(const md_state &s)
      * (/data/ps5-fg-fsr4-jit-*, -exp-step) work. F5e (owner, 2026-12-11): Game TAA under FSR4 (F4f, RUN / SKIP,
      * /data/ps5-fg-fsr4-skip-taa) is back on the page so its state shows; it takes the place of F4r's render-switch
      * test row (IT_F4R_KIT, a three-minute developer capture: the page holds MD_MAX_ITEMS rows) */
-    if (G6_FSR4_F4 && m + 3 <= MD_MAX_ITEMS)
-        up[m++] = IT_F4TAA, up[m++] = IT_F4K_CMP, up[m++] = IT_F4K_FG;
+    /* as many as fit: a Pro in TAA mode has one row more */
+    static const int f4rows[3] = {IT_F4TAA, IT_F4K_CMP, IT_F4K_FG};
+    for (int k = 0; G6_FSR4_F4 && k < 3 && m < MD_MAX_ITEMS; k++)
+        up[m++] = f4rows[k];
     md_page_set(4, up, m, s);
 }
 /* the row an item is on (-1: not on that page now) */
