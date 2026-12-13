@@ -79,7 +79,9 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
     if [ "$G6_FSR4_FG" = 1 ]; then # F4i: MOTION's passes at its 1920x1080 ring beside FSR4
       MVFG_RW=1920 MVFG_RH=1080 MVFG_OUT=mvfg_spv_f4i.h bash "$M3/gen_mvfg_spv_h.sh"
       # F4s: FSR3's passes for a 960x540 vector field (MOTION's level 1 at that ring); setup.sh takes them in place of
-      # fsr3_spv.h. fsr3_spv.h itself is not regenerated here (its words are the build toolchain's, glslang 16.2.0)
+      # fsr3_spv.h. fsr3_spv.h itself is not regenerated here: passes 0-14 and 17 are the build toolchain's words
+      # (glslang 16.2.0), passes 15, 16 and 18-25 this machine's (glslang 15.1.0, as fsr3_spv_f4s.h); a full
+      # regeneration with 15.1.0 would also rewrite 0-2, 4-7, 9, 14 and 17 whose code has not changed
       FSR3_MW=960 FSR3_MH=540 FSR3_SRW=1920 FSR3_SRH=1080 FSR3_OUT=fsr3_spv_f4s.h bash "$M3/fsr3/gen_fsr3_spv_h.sh" > /dev/null
     fi
     bash "$M3/setup.sh" > /dev/null
