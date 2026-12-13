@@ -353,6 +353,11 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 
 **Cập nhật:** gửi file mới thay cho file cũ. Cài đặt, preset và bản vá XML của bạn đều được giữ lại.
 
+**PS5 Payload Manager:** thêm fork này làm nguồn (**Settings → Manage Sources → Add Source**) để cài bản phát hành mới
+nhất ngay trên máy và nhận bản cập nhật ở đó:
+`https://raw.githubusercontent.com/windystrife/ps5-mvfg-fsr4/main/repo.json`. Nguồn này trỏ tới đúng file của bản phát
+hành mới nhất, kèm SHA-256, nên trình quản lý kiểm tra mỗi lần tải. Chạy nó khi game đang tắt, như bước 2.
+
 ## Máy và firmware
 
 Firmware nào cũng chạy được: firmware chưa có dòng riêng trong `native/m2r/fw_profiles.h` sẽ dùng công thức chung, và log

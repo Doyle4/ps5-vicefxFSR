@@ -353,6 +353,11 @@ graphics work; other queues are not counted. No value until a second of frames h
 
 **Updating:** send the new file in place of the old one. Your settings, presets and XML patches are kept.
 
+**PS5 Payload Manager:** add this fork as a source (**Settings → Manage Sources → Add Source**) to install the latest
+release from the console and get its updates there:
+`https://raw.githubusercontent.com/windystrife/ps5-mvfg-fsr4/main/repo.json`. It lists the same file as the latest
+release, with its SHA-256, so the manager checks each download. Start it with the game closed, as in step 2.
+
 ## Consoles and firmware
 
 Any firmware runs: a firmware without its own row in `native/m2r/fw_profiles.h` gets the generic recipe, and the loader
