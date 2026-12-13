@@ -1,12 +1,9 @@
 <p align="right"><a href="README.md">English</a> · <b>Tiếng Việt</b> · <a href="docs/guide/user-guide.vi.pdf">Hướng dẫn PDF</a></p>
 
-<p align="center"><img src="docs/readme/vicefx-logo.png" alt="Logo ViceFX: hoàng hôn neon trên biển giữa hai hàng dừa, chữ VICEFX màu hồng và nhãn FSR4" width="160"></p>
-<h1 align="center">ViceFX</h1>
-<p align="center">Upscale FSR4 và frame generation cho GTA VI trên PS5 · tên cũ <code>ps5-mvfg-fsr4</code></p>
-
 <p align="center">
-  <img src="docs/readme/fsr4/banner.png" alt="ViceFX: FSR4 và frame generation cho GTA VI trên PS5 thường, 1080p lên 1440p, từ 33 lên 100 fps với x3; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4. Menu trong game của bản build FSR4: Mode 40 to 120, Frame gen ON X3, Multiplier X3, Generator FSR3" width="100%">
+  <img src="docs/readme/fsr4/banner.png" alt="ViceFX: FSR4 + frame generation cho GTA VI trên PS5. Hoàng hôn neon trên biển với hàng dừa, logo ViceFX, 1080p lên 1440p, 33 lên 100 FPS; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4, Payload Manager" width="100%">
 </p>
+<p align="center"><sub>Tên cũ <code>ps5-mvfg-fsr4</code>: link cũ vẫn dùng được.</sub></p>
 
 > **Bản fork này (`fsr4`, của [windystrife](https://github.com/windystrife))** bổ sung **upscale FSR4**: **FSR4-SOLIZ LITE**,
 > một model FSR4 nhẹ hơn do windystrife tự train cho PS5 thường, và bản **FSR 4.1.2** đầy đủ, cả hai đều được gắn vào những gì

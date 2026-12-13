@@ -1,12 +1,9 @@
 <p align="right"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="docs/guide/user-guide.pdf">PDF guide</a></p>
 
-<p align="center"><img src="docs/readme/vicefx-logo.png" alt="ViceFX logo: a neon sunset over the sea between palm trees, VICEFX in pink and an FSR4 badge" width="160"></p>
-<h1 align="center">ViceFX</h1>
-<p align="center">FSR4 upscaling and frame generation for GTA VI on PS5 · formerly <code>ps5-mvfg-fsr4</code></p>
-
 <p align="center">
-  <img src="docs/readme/fsr4/banner.png" alt="ViceFX: FSR4 and frame generation for GTA VI on a base PS5, 1080p to 1440p, 33 to 100 fps with x3; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4. The in-game menu of the FSR4 build: Mode 40 to 120, Frame gen ON X3, Multiplier X3, Generator FSR3" width="100%">
+  <img src="docs/readme/fsr4/banner.png" alt="ViceFX: FSR4 + frame generation for GTA VI on PS5. A neon sunset over the sea with palm trees, the ViceFX logo, 1080p to 1440p, 33 to 100 FPS; FSR4-SOLIZ LITE, FSR 4.1.2, FSR3 x2 / x3 / x4, Payload Manager" width="100%">
 </p>
+<p align="center"><sub>Formerly <code>ps5-mvfg-fsr4</code>: old links still work.</sub></p>
 
 > **This fork (`fsr4`, by [windystrife](https://github.com/windystrife))** adds **FSR4 upscaling**: **FSR4-SOLIZ LITE**,
 > a lighter FSR4 model trained by windystrife for the base PS5, and the full **FSR 4.1.2**, both fitted into what
