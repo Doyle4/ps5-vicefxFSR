@@ -432,7 +432,8 @@ the payload writes is checked against the game's own bytes first and skipped if 
 ## Building
 
 See **[BUILD.md](BUILD.md)**. In short: a Linux or WSL shell (macOS works too), a PS5 payload SDK with its LLVM
-toolchain, the Vulkan headers, and your own `Lossless.dll`, which the build reads the LSFG shaders from.
+toolchain and the Vulkan headers. The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`) needs no `Lossless.dll` and puts
+none in the payload; only upstream's LSFG builds read your own copy for their shaders.
 
 | Folder | What is in it |
 |---|---|
@@ -447,7 +448,7 @@ toolchain, the Vulkan headers, and your own `Lossless.dll`, which the build read
 **How it works in detail**, what is tied to the game and the firmware, and every switch behind the menu:
 **[docs/technical.md](docs/technical.md)**. FSR3: [docs/fsr3.md](docs/fsr3.md).
 
-Not included: `Lossless.dll` (the build needs your own copy), builds, frame captures.
+Not included: `Lossless.dll` (a paid app: no release of this fork carries it), builds, frame captures.
 
 ## Contributors
 

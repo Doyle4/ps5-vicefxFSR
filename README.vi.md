@@ -432,7 +432,8 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
 ## Tự build
 
 Xem **[BUILD.md](BUILD.md)**. Tóm tắt: một shell Linux hoặc WSL (macOS cũng được), PS5 payload SDK kèm toolchain
-LLVM của nó, các header Vulkan, và file `Lossless.dll` của riêng bạn, nơi quá trình build đọc shader LSFG ra.
+LLVM của nó, và các header Vulkan. Bản build FSR4 (`toolchain/fsr4/build-f1-wsl.sh`) không cần `Lossless.dll` và
+không đưa nó vào payload; chỉ các bản build LSFG của upstream mới đọc shader từ bản của riêng bạn.
 
 | Thư mục | Bên trong có gì |
 |---|---|
@@ -447,7 +448,8 @@ LLVM của nó, các header Vulkan, và file `Lossless.dll` của riêng bạn, 
 **Cách hoạt động chi tiết**, những gì gắn với game và firmware, và mọi công tắc nằm sau menu:
 **[docs/technical.md](docs/technical.md)**. FSR3: [docs/fsr3.md](docs/fsr3.md).
 
-Không kèm theo: `Lossless.dll` (bản build cần bản của riêng bạn), các bản build, ảnh chụp khung hình.
+Không kèm theo: `Lossless.dll` (app trả phí: không bản phát hành nào của fork này chứa nó), các bản build, ảnh chụp
+khung hình.
 
 ## Người đóng góp
 

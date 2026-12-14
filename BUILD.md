@@ -38,6 +38,8 @@ None of these are ours to redistribute — get them from their own sources and p
    (AMD, MIT) are in the repo (`native/m3b3/vkloader/`), staged by `native/m3b3/setup.sh`.
 4. **Lossless Scaling 3.2.2.0** — your own `Lossless.dll`, for the module's shaders. Put it at the repo root (the
    module build reads `$LOSSLESS_DLL`, default `<repo>/Lossless.dll`). It is a paid app; it is never committed.
+   The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`, `G6_FSR4_F4=1`) needs none and leaves it out of the payload
+   (`native/one/build.sh NODLL=1`): its module never reads the DLL.
 
 The **LSFG backend sources** are now in the repo (`third_party/lsfg-vk/`, GPL-3.0, third-party); `setup.sh` uses
 them automatically unless you override `LSFG_REF`.
