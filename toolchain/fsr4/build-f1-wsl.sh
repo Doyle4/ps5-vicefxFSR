@@ -40,6 +40,9 @@
 #   command with runs/s3_t10b/step_1500.pt (ghost fix round 2, every pair but native AA) and --native-ckpt
 #   runs/s3_t10n/step_1500.pt (the native AA chain S3_stun only: trained at 1.0x against FSR4's Native AA model, own
 #   weights in/w_S3n_*.bin, 24 student weight buffers); F4_STU=f4m_t10a1500 builds F4m t10a's student.
+#   No Lossless.dll (2026-12-14): an F4 payload carries no Lossless.dll and the build needs none (native/one/build.sh
+#   NODLL=1). The FSR4 module never reads it: lsfg_test.cpp skips the DLL and the LSFG backend under G6_FSR4_F4, and
+#   the menu steps over LSFG. The DLL is a paid app's file: a payload for other people must never carry it.
 set -euo pipefail
 export PATH=/usr/lib/llvm-18/bin:$PATH
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; TC=$R/toolchain; M3=$R/native/m3b3; F=$M3/fsr4
@@ -47,7 +50,6 @@ RUN14=${RUN14:-$HOME/ps5vk/run14}
 F1_OUT=${F1_OUT:-ps5-fg-f2b.elf}  # F2b/F3: the chain on the game's own frames, nothing held, + the TAA log (fsr4_f2.inc)
 cd "$R"
 [ -d "$TC/PS5SX2" ] && [ -d "$TC/sdk285" ] || { echo "run toolchain/setup.sh and clone PS5SX2 first"; exit 1; }
-[ -f "$R/Lossless.dll" ] || { echo "put your Lossless.dll (3.2.2.0) at the repo root"; exit 1; }
 [ -f "$RUN14/jobs.txt" ] || { echo "no student run at $RUN14 (m3/run14_build.sh)"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 if [ "${G6_FSR4_F4:-0}" = 1 ]; then
@@ -90,17 +92,16 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
     grep -n "fsr4_f4\|menu\.inc\|mvview\.inc" "$TC/module-build-f4.log" | head -30 || true
     cp /tmp/g6mod/lsfg/mod-native.elf "$M3/vk.bin"
     (cd "$M3" && "$LLD" -m elf_x86_64 -r -b binary -o vk_blob.o vk.bin)
-    cp "$R/Lossless.dll" "$M3/lossless.bin"
-    (cd "$M3" && "$LLD" -m elf_x86_64 -r -b binary -o lossless_blob.o lossless.bin)
     grep -aqF 'F4 (FSR4 fork)' "$M3/vk.bin" || { echo "the module does not hold the F4 code"; exit 1; }
     echo "module F4 $(sha256sum "$M3/vk.bin" | cut -c1-8) ($(stat -c %s "$M3/vk.bin") bytes)"
   )
-  G6_FSR4_F1=0 SF_POOL_BYTES=0 VARIANT=120 bash native/one/build.sh | tail -1
+  G6_FSR4_F1=0 SF_POOL_BYTES=0 VARIANT=120 NODLL=1 bash native/one/build.sh | tail -1
   mv native/one/ps5-fg.elf "native/one/$F4_OUT"
   [ -f native/one/ps5-fg-f0.elf ] && cp native/one/ps5-fg-f0.elf native/one/ps5-fg.elf
   echo "$F4_OUT $(sha256sum "native/one/$F4_OUT" | cut -c1-8) ($(stat -c %s "native/one/$F4_OUT") bytes)"
   exit 0
 fi
+[ -f "$R/Lossless.dll" ] || { echo "put your Lossless.dll (3.2.2.0) at the repo root"; exit 1; }  # F1/F2 test builds only
 for n in f1_num16 f1_tput16 f1_tput32 f1b_fetch f1b_store16 f1b_store8 f1b_sample f1b_quad f1b_lds f1b_ubo f2_copy; do
   glslangValidator -V --target-env vulkan1.1 -o "$T/$n.spv" "$F/$n.comp" > /dev/null
   spirv-val --target-env vulkan1.1 "$T/$n.spv"
