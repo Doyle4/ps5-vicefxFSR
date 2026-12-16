@@ -22,7 +22,9 @@
  *     the trial and back-off), f5_dyn_cap (the x3 cap live);
  *     (10) F5h: x4's fallback (f5_h30_step) on a model of f5d_poll's windows - never for a game that holds 30, on
  *     after two late spans at the run's 34.06 ms, a stall or a gap in the samples is no run, the try back after 60 s,
- *     the back-off 2 .. 16 min, the resume after a failed x3 try. */
+ *     the back-off 2 .. 16 min, the resume after a failed x3 try.
+ * F4W (THIET-KE-F4W-ONE-GEN.md 6.3): (11) the part mask of f5_fg_pool_parts - the whole mask is f5_fg_pool, FSR3's
+ *     lean pools are their parts (134.0 at x2), LSFG's the store and the tags (70.0), a part more never shrinks it. */
 #include "../f5_pick.h"
 #include <cstdio>
 #include <cstdlib>
@@ -976,6 +978,93 @@ int main(void)
         (void)a3;
         (void)f5_fg_pool(&q, 1u, f5_layout{1u, 3u, 3u, true}, 0u, &s, &m);
         CHECK(mA - m == 2u * q.lvl[0].size, "level 0 shared: two level-0 images fewer");
+    }
+
+    /* (11) F4W (THIET-KE-F4W-ONE-GEN.md 6.3 test 2): the part mask. The whole mask is f5_fg_pool to the byte (x2, x3,
+     * x4, ring 3, random tables); a lean mask places exactly its parts (on the console table, where every part is
+     * whole 64 KiB pages, the sum of their sizes); LSFG's places the store and the tags alone; a part more never makes
+     * the pool smaller */
+    {
+        f5_fg_reqs q = console_reqs();
+        const uint64_t rn = 1920ull * 1080ull, P = 65536u;
+        auto pg = [&](uint64_t b) { return f5_req{(b + P - 1u) / P * P, P}; };
+        q.keys23 = pg(rn * 2u);
+        q.keys4 = pg(rn * 3u);
+        const f5_layout lays[4] = {f5_fg_layout(true, false, false), f5_fg_layout(true, true, false),
+                                   f5_fg_layout(true, true, true), f5_fg_layout(false, false, false)};
+        for (const f5_layout &l : lays)
+        {
+            uint64_t s0 = 0, m0 = 0, s1 = 0, m1 = 0;
+            const uint64_t a = f5_fg_pool(&q, 1u, l, 4ull << 20, &s0, &m0);
+            const uint64_t b = f5_fg_pool_parts(&q, 1u, l, F5_PARTS_MOTION, 4ull << 20, &s1, &m1);
+            CHECK(a == b && s0 == s1 && m0 == m1, "F4W: the whole mask is f5_fg_pool to the byte");
+        }
+        uint64_t s = 0, m = 0;
+        const uint64_t l19 = [&] {
+            uint64_t t = 0;
+            for (uint32_t l = 1; l < q.nlvl; l++)
+                t += q.lvl[l].size;
+            return t;
+        }();
+        const uint64_t lean_common = q.snap.size + q.tags.size + q.masks.size;
+        const uint64_t f2 = f5_fg_pool_parts(&q, 1u, lays[0], F5_PARTS_FSR3, 4ull << 20, &s, &m);
+        CHECK(s == MIB(64.0) && m == lean_common + q.keys23.size + l19 && f2 == MIB(134.0),
+              "F4W: FSR3 lean x2 = store 64 + snapshot, keys' share, tags, masks, levels 1..9 + 4 -> 134.0 (design 1.2)");
+        const uint64_t f3 = f5_fg_pool_parts(&q, 1u, lays[1], F5_PARTS_FSR3, 4ull << 20, &s, &m);
+        CHECK(s == MIB(96.0) && m == lean_common + q.keys23.size + 2u * l19 && f3 == f5_align(s + m + (4ull << 20), 2ull << 20),
+              "F4W: FSR3 lean x3 = its parts, two pyramids' levels 1..9");
+        const uint64_t f4 = f5_fg_pool_parts(&q, 1u, lays[2], F5_PARTS_FSR3, 4ull << 20, &s, &m);
+        CHECK(s == MIB(128.0) && m == lean_common + q.keys4.size + 3u * l19 && f4 == f5_align(s + m + (4ull << 20), 2ull << 20),
+              "F4W: FSR3 lean x4 = its parts, the x4 keys' share, three pyramids' levels 1..9");
+        CHECK(f2 < MIB(178.0) && f3 < MIB(232.0) && f4 < MIB(254.0), "F4W: every lean pool under today's");
+        const uint64_t fl = f5_fg_pool_parts(&q, 1u, lays[0], F5_PARTS_LSFG, 4ull << 20, &s, &m);
+        CHECK(s == MIB(64.0) && m == q.tags.size && fl == f5_align(MIB(64.0) + q.tags.size + (4ull << 20), 2ull << 20) &&
+                  fl == MIB(70.0),
+              "F4W: LSFG = the store + the tags + 4, rounded: 70.0 on the console table");
+        const uint64_t f0 = f5_fg_pool_parts(&q, 1u, lays[0], 0u, 4ull << 20, &s, &m);
+        CHECK(m == 0u && f0 == MIB(68.0), "F4W: no part at all = the store + margin, 68.0");
+        /* random tables and masks: a part more never makes the pool smaller; the whole mask stays f5_fg_pool */
+        bool mono = true, whole = true;
+        uint64_t ws = 0x2545f4914f6cdd1dull; /* its own generator: the later tests keep their sequence */
+        auto wr = [&ws] {
+            ws ^= ws << 13;
+            ws ^= ws >> 7;
+            ws ^= ws << 17;
+            return ws;
+        };
+        for (int i = 0; i < 100000 && mono && whole; i++)
+        {
+            f5_fg_reqs r = {};
+            auto rq = [&](uint64_t max) { return f5_req{1u + wr() % max, 1ull << (wr() % 23u)}; };
+            r.frame = rq(MIB(40.0));
+            r.out = rq(MIB(40.0));
+            r.snap = rq(MIB(60.0));
+            r.keys = rq(MIB(20.0));
+            r.keys23 = rq(MIB(5.0));
+            r.keys4 = rq(MIB(7.0));
+            r.tags = rq(MIB(0.1));
+            r.masks = rq(MIB(8.0));
+            r.dil = rq(MIB(20.0));
+            r.nlvl = 1u + (uint32_t)(wr() % F5_FG_LEVELS_MAX);
+            for (uint32_t l = 0; l < r.nlvl; l++)
+                r.lvl[l] = rq(MIB(20.0));
+            const uint64_t grans[3] = {1u, 1024u, 65536u};
+            const uint64_t gran = grans[wr() % 3u];
+            const f5_layout l = lays[wr() % 4u];
+            const uint32_t a = (uint32_t)(wr() & 0xfdu); /* any parts but whole keys (the share is its stand-in) */
+            const uint32_t bit = 1u << (wr() % 7u);
+            const uint32_t b = bit == F5_P_KEYS ? a : (a | bit);
+            uint64_t sa = 0, ma = 0, sb = 0, mb = 0;
+            mono = f5_fg_pool_parts(&r, gran, l, a, 4ull << 20, &sa, &ma) <=
+                       f5_fg_pool_parts(&r, gran, l, b, 4ull << 20, &sb, &mb) &&
+                   sa == sb && ma <= mb;
+            uint64_t s0 = 0, m0 = 0, s1 = 0, m1 = 0;
+            whole = f5_fg_pool(&r, gran, l, 4ull << 20, &s0, &m0) ==
+                        f5_fg_pool_parts(&r, gran, l, F5_PARTS_MOTION | (a & F5_P_KEYS_FSR3), 4ull << 20, &s1, &m1) &&
+                    m0 == m1;
+        }
+        CHECK(mono, "F4W: 100000 random tables and masks - a part more never makes the pool smaller");
+        CHECK(whole, "F4W: 100000 random tables - the whole mask (the keys' share ignored beside them) is f5_fg_pool");
     }
 
     /* (6) F5d S2: the x4 tier. The note's section 8: kernel 548.0, FSR4 1440p pairs 168.0, x3 pool 232.0, x4 pool

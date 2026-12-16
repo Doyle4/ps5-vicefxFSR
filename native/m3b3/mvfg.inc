@@ -197,6 +197,14 @@ static uint64_t g_fg_cuts_seen = 0, g_fg_cut_blocks = 0;
 
 static bool g_fg_ready = false;
 static volatile bool g_fg_on = false;
+/* F4W S3 (THIET-KE-F4W-ONE-GEN.md 7, S3): g_fg_ready keeps meaning "MOTION's passes are built" - every MOTION path reads
+ * it. g_fg_nomotion: this session builds no MOTION (LSFG picked at launch, one generator a session - fsr4_f4.inc
+ * f4q_diet_decide): mvfg_init makes only what LSFG's block reads (mvfg_init_store) and g_fg_ready stays false.
+ * g_fg_store_ready: then the diet store's own path is up and checked - the tags, the sampler, the game's raw view, P and
+ * the copy into P (fg_copy.comp). g_fg_store_missing: the first part the self check found missing */
+static bool g_fg_nomotion = false;
+static bool g_fg_store_ready = false;
+static const char *g_fg_store_missing = nullptr;
 static volatile bool g_fg_test_noresolve = false;
 /* dev builds only (G6_PROF=1 in front of build-m3b3c.sh): /data/ps5-fg-prof-<name> leaves one part of the block out,
  * live, so its GPU time shows in the counters (real fps, marker wait). The picture is wrong while one is on. */
@@ -733,12 +741,20 @@ static void f4q_copy_build(VkDevice device, VkImageView p)
 
 extern "C" void lsfg_heap_dump(const char *title); /* heap.cpp: the chunks and blocks into /data/ps5-heap.txt */
 extern "C" void lsfg_heap_scope(int delta);        /* heap.cpp: +1 / -1 around building pipelines (its arena) */
+static void mvfg_init_store(VkDevice device, VmaAllocator allocator);
 static void mvfg_init(VkDevice device, VmaAllocator allocator)
 {
     const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
     if (!g_mv_ready || !g_backend)
     {
         flog(L, "mvfg: needs mvview's hook (ready %d) and the backend\n", (int)g_mv_ready);
+        if (g_fg_nomotion)
+            g_fg_store_missing = !g_mv_ready ? "mvview's hook (the raw views)" : "the store";
+        return;
+    }
+    if (g_fg_nomotion)
+    {
+        mvfg_init_store(device, allocator); /* F4W S3: an LSFG session - no MOTION */
         return;
     }
     {
@@ -1072,9 +1088,70 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     flog(L, "mvfg: UI mask set -> %s (layer %#llx)\n", g_fg_set_uimask ? "ok" : "FAILED (no exact UI masks)",
          (unsigned long long)(((uint64_t)(g_mv_ui_words[1] & 0xffu) << 32 | g_mv_ui_words[0]) << 8));
     g_fg_ready = sets;
+    g_fg_store_ready = sets; /* F4W S3: the store's path with MOTION's (read only when g_fg_nomotion) */
     flog(L, "mvfg: descriptor sets -> %s; %s (the default generator; /data/ps5-fg-lsfg or the menu picks LSFG)\n",
          sets ? "ok" : "FAILED",
          sets ? "READY" : "not available");
+}
+
+/* F4W S3 (THIET-KE-F4W-ONE-GEN.md 7, S3): an LSFG session (g_fg_nomotion) - what LSFG's block and the diet store's head
+ * and tail read of mvfg's, nothing else: the tags (FG_TAGS_BYTES from the pool, as f5_pick.h F5_PARTS_LSFG sized it:
+ * the F4 lines' counters read them, all zero here), the sampler (the copy's set wants one), the game's raw view
+ * g_f4q_gview, the copy into P in its own pipeline and set (fg_copy.comp). None of MOTION's 14 pipelines, no snapshot,
+ * keys, masks, dilated image, pyramids or descriptor pool. LSFG's 10-bit raw-view slots g_mv_views[0..1] are mvview's
+ * (made with its hook): without them LSFG's views are not usable (F4t: SDR only), nothing else. Then the self check
+ * (design 8): every set, pipeline and view a block of this session binds outside LSFG's own chain is there - else
+ * g_fg_store_missing names the first one missing and fsr4_f4.inc f4fg_build turns frame gen off this session. The
+ * copy has no pass-6 fallback here: pass 6 is MOTION's */
+static void mvfg_init_store(VkDevice device, VmaAllocator allocator)
+{
+    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+    const uint64_t c0 = tsc();
+    void *tags_mapped = nullptr;
+    g_fg_tags = fg_buffer(allocator, FG_TAGS_BYTES, true, &tags_mapped);
+    if (g_fg_tags && tags_mapped)
+    {
+        memset(tags_mapped, 0xff, FG_TAGS_BYTES); /* as mvfg_init: no frame has a snapshot (or a UI mask) */
+        g_fg_tags_cpu = (volatile uint32_t *)tags_mapped;
+        g_fg_tags_cpu[9] = 0; /* the NaN / Inf and too-long counters (MOTION, FSR3: none of either runs) */
+        g_fg_tags_cpu[10] = 0;
+        g_fg_tags_cpu[11] = 0;
+        for (int k = FG_TAG_UIMO + 1; k <= FG_TAG_UIMO + 8; k++)
+            if (k != FG_TAG_UIMO + 6)
+                ((uint32_t *)tags_mapped)[k] = 0u;
+        ((uint32_t *)tags_mapped)[FG_TAG_MVC + 0] = ((uint32_t *)tags_mapped)[FG_TAG_MVC + 1] =
+            ((uint32_t *)tags_mapped)[FG_TAG_MVC + 2] = 0u;
+        ps5vk_flush_cpu_cache(tags_mapped, FG_TAGS_BYTES);
+        g_fg_tags_mapped = tags_mapped;
+    }
+    VkSamplerCreateInfo sci = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    sci.magFilter = VK_FILTER_LINEAR;
+    sci.minFilter = VK_FILTER_LINEAR;
+    sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sci.maxLod = 0.0f;
+    const bool sampler = vkCreateSampler(device, &sci, nullptr, &g_fg_sampler) == VK_SUCCESS && g_fg_sampler;
+    g_f4q_gview = mv_dummy_view(device, allocator, VK_FORMAT_R8G8B8A8_UNORM);
+    const VkImageView p = g_backend->FrameView(0), out = g_backend->OutputView(0, 0);
+    if (sampler && p && g_f4q_gview)
+        f4q_copy_build(device, p);
+    const char *const miss = !g_fg_tags || !tags_mapped ? "the tags buffer"
+                             : !sampler                 ? "the sampler"
+                             : !g_f4q_gview             ? "the game's raw view (g_f4q_gview)"
+                             : !p                       ? "P (the store's previous frame)"
+                             : !out                     ? "the store's output"
+                             : !g_f4q_copy_pipe         ? "the copy pipeline (fg_copy.comp)"
+                             : !g_f4q_copy_set          ? "the copy set"
+                                                        : nullptr;
+    g_fg_store_missing = miss;
+    g_fg_store_ready = miss == nullptr;
+    flog(L, "mvfg: F4W - no MOTION this session (LSFG picked at launch): tags %p, sampler %p, the game's raw view %p, P %p, "
+            "output %p, the copy into P (pipeline %p, set %p), LSFG's raw-view slots %p %p%s - %s (%llu ms; none of "
+            "MOTION's 14 pipelines, no snapshot, keys, masks, dilated image or pyramids)\n",
+         (void *)g_fg_tags, (void *)g_fg_sampler, (void *)g_f4q_gview, (void *)p, (void *)out, (void *)g_f4q_copy_pipe,
+         (void *)g_f4q_copy_set, (void *)g_mv_views[0], (void *)g_mv_views[1],
+         g_mv_views[0] && g_mv_views[1] ? "" : " (missing: LSFG SDR only)", miss ? "MISSING" : "READY",
+         (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
 }
 
 /* the resolve sets over the sharpening pass's three pictures (post_rcas.inc calls this once they exist) */
@@ -1200,6 +1277,8 @@ static bool mvfg_uimask_can(void)
  * 3 that do not. */
 static void mvfg_after_chain(uint64_t seq, bool ran)
 {
+    if (g_fg_nomotion)
+        return; /* F4W S3: MOTION's UI-mask self-check - no MOTION this session */
     if (g_fg_uimask_reset)
     {
         g_fg_uimask_reset = false;
@@ -1495,7 +1574,8 @@ static void mvfg_poll(void)
     {
         g_fg_uim_search_want = false;
         /* F4b: the UI masks only serve generated frames - no capture of a game frame for them in an F4 build */
-        if ((!G6_FSR4_F4 || g_f4fg_on) && g_fg_uimask_want && g_fg_uim_searches < UIM_SEARCHES && dcbp_arm(true))
+        if ((!G6_FSR4_F4 || g_f4fg_on) && !g_fg_nomotion && g_fg_uimask_want && g_fg_uim_searches < UIM_SEARCHES &&
+            dcbp_arm(true))
             flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: no check agreed in %u - looking for the game's UI layer in one frame's "
                  "draws (search %d of %d)\n", UIM_SEARCH_AFTER, ++g_fg_uim_searches, UIM_SEARCHES);
     }
@@ -1579,7 +1659,7 @@ static void mvfg_poll(void)
             const uint64_t now = tsc();
             if (g_fg_uim_scan_tsc == 0)
                 g_fg_uim_scan_tsc = now;
-            if (!g_uiauto_manual && g_fg_uimask_want && (!G6_FSR4_F4 || g_f4fg_on) &&
+            if (!g_uiauto_manual && g_fg_uimask_want && (!G6_FSR4_F4 || g_f4fg_on) && !g_fg_nomotion &&
                 now - g_fg_uim_scan_tsc >= UIM_RESCAN_S * g_tsc_hz && (st == 2 || (st == 0 && g_uiauto_tries >= 120u)) &&
                 !sw_on("/data/ps5-fg-uimask-norescan") && !f4y_capture_busy() &&
                 __atomic_exchange_n(&g_uiauto_lock, 1, __ATOMIC_ACQUIRE) == 0)
@@ -2604,7 +2684,9 @@ static void f4q_diet_end(VkCommandBuffer cmd, uint64_t seq)
     pc.ntimes = 1u;
     pc.t = 0.5f;
     pc.hud_mask = 8u; /* bit 3: copy mode - imageStore(out = P, texelFetch(frameB = the game's frame)) */
-    if (g_f4q_copy_pipe && !__atomic_load_n(&g_f4q_oldcopy, __ATOMIC_RELAXED))
+    /* F4W S3: without MOTION (g_fg_nomotion) always the copy's own pipeline - pass 6 is MOTION's, never built then (the
+     * store's self check refused the session without the pipeline); /data/ps5-fg-oldcopy is not followed there */
+    if (g_f4q_copy_pipe && (g_fg_nomotion || !__atomic_load_n(&g_f4q_oldcopy, __ATOMIC_RELAXED)))
     {
         /* F6g: the same texel for texel in fg_copy.comp (no push constants; pass 6's tag store at (0, 0) is left out:
          * TAG_SEEN is written only so pass 6 reads the tags through the vector cache, nothing reads it) */

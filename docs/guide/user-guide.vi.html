@@ -47,6 +47,16 @@
 <ul>
   <li>PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff), hoặc một payload manager.</li>
   <li>GTA VI phiên bản <b>01.002.001</b>.</li>
+  <li>Chỉ khi dùng generator LSFG (không bắt buộc): file <code>Lossless.dll</code> của chính bạn, lấy từ Lossless Scaling 3.2.2.0,
+    một ứng dụng PC trả phí (Steam). Không file nào của bản mod này kèm theo nó; MOTION, FSR3 và FSR4 không cần file này.
+    <ol>
+      <li>Trên PC, mở thư mục Steam của ứng dụng (trong Steam: chuột phải Lossless Scaling › Manage › Browse local files),
+        thường là <code>C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\</code>. Lấy file <code>Lossless.dll</code>
+        (7.521.280 byte).</li>
+      <li>Qua FTP, tạo thư mục <code>/data/ps5-lsfg/</code> trên PS5 nếu chưa có, rồi chép file vào đó:
+        <code>/data/ps5-lsfg/Lossless.dll</code>.</li>
+      <li>Chọn <code>LSFG</code> ở Main › Generator, rồi mở lại game.</li>
+    </ol></li>
   <li>Nếu sau khi mở game không thấy log nào trong <code>/data/ps5-framegen-logs/</code>, game không truy cập được <code>/data</code> trên
     máy của bạn: hãy chạy ShadowMount+ trước.</li>
 </ul>
@@ -170,7 +180,13 @@
   <tr><th style="width:17%">Generator</th><th>Là gì</th></tr>
   <tr><td><code>MOTION</code></td><td>Có sẵn, dùng motion vector của game; sinh một khung.</td></tr>
   <tr><td><code>FSR3</code></td><td>Optical flow và nội suy của AMD FSR 3.1 (MIT); sinh các khung thêm cho X3 / X4.</td></tr>
+  <tr><td><code>LSFG</code></td><td>LSFG 3.1 của Lossless Scaling; cần <code>Lossless.dll</code> của bạn (mục 1). Một khung sau mỗi
+    khung thật (x2), ở Output 1440P và 4K (ví dụ 1080p → 2160p). Chỉ dựa vào hình ảnh, không motion vector: HUD có thể hơi nhòe.</td></tr>
 </table>
+<div class="note"><b>Mỗi phiên chơi một generator.</b> Hàng Generator (MOTION → FSR3 → LSFG) chọn generator cho
+  <b>lần mở sau</b>; các generator khác không được nạp, để dành bộ nhớ cho LSFG và Output 4K. Chọn FSR3 hoặc LSFG sẽ bật lại
+  hàng Frame gen. Tạo file qua FTP rồi mở lại game: <code>/data/ps5-fg-f4o-live</code> về cách cũ (MOTION nằm sẵn dưới FSR3,
+  hàng đổi ngay khi chơi), <code>/data/ps5-fg-f4t-no4k</code> giữ LSFG ở 1440P, <code>/data/ps5-fg-f4t-off</code> bỏ LSFG khỏi hàng.</div>
 
 <h2>6. Cài đặt đồ họa của game</h2>
 <ul>
@@ -251,6 +267,8 @@
     đã được gửi trước khi mở game.</td></tr>
   <tr><td>Không có frame generation ở Render 1440P</td><td>Bình thường: frame generation cần render từ 1080p trở xuống. Chọn Render
     <code>1080P</code> (hoặc 720P) và mở lại game nếu hàng đó báo áp dụng ở lần mở sau.</td></tr>
+  <tr><td>Hàng Generator báo <i>LSFG could not start: is Lossless.dll in /data/ps5-lsfg?</i></td><td>Thiếu DLL nên chỉ có
+    khung thật (phiên LSFG không nạp MOTION). Chép DLL vào <code>/data/ps5-lsfg/</code> (mục 1) hoặc chọn MOTION / FSR3, rồi mở lại game.</td></tr>
   <tr><td>Một hàng báo áp dụng ở lần mở sau</td><td>Đóng hẳn game rồi mở lại.</td></tr>
   <tr><td>Game mở mà không có frame generation</td><td>Một bản vá khác đã chiếm chỗ của launch hook; log của loader ghi tên các mục cần tắt
     trong PS Patch System.</td></tr>

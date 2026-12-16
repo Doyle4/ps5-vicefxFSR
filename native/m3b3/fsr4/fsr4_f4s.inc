@@ -86,18 +86,56 @@ static struct
  * LSFG in fsr4_f4t.inc), then the new one is built. MOTION is never freed (FSR3 reads its pyramid, LSFG needs its
  * store, and it runs meanwhile). Worker thread. */
 #include "f4o_pick.h"
+static_assert(F4O_ROW_MOTION == GEN_MOTION && F4O_ROW_LSFG == GEN_LSFG && F4O_ROW_FSR3 == GEN_FSR3,
+              "F4W: f4o_pick.h's row values are menu_draw.h's GEN_* (f4o_one_of_row / f4o_row_of_one map them)");
 static struct
 {
     int row;          /* the Generator row's pick as f4o_row_poll last saw it (-1: not yet) */
     uint64_t row_t;   /* when it last changed (0: as at launch) */
     uint64_t used[2]; /* the last block that recorded FSR3 [0] / LSFG [1] (~0: none since its build) */
 } g_f4o = {-1, 0, {~0ull, ~0ull}};
-/* f4_poll, before f4t_poll / f4s_poll */
+/* F4W S2 (THIET-KE-F4W-ONE-GEN.md 4.3): the row value the block's pick and the builds read - this session's generator
+ * (g_f4o_gen, mapped to the row's numbers); the legacy layout (g_f4o_live): the row's live pick, as F4o */
+static int f4o_pick_row(void)
+{
+    return g_f4o_live ? g_ival[IT_GEN] : f4o_row_of_one(g_f4o_gen);
+}
+/* the generator this session runs, for the Generator row's help (menu.inc md_state.gen_run): GEN_*, -1 none */
+static int f4o_menu_run(void)
+{
+    if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE))
+        return -1;
+    return g_f4o_live ? g_ival[IT_GEN] : f4o_row_of_one(g_f4o_gen);
+}
+/* F4W S3: no MOTION this session (an LSFG pick), for the Generator row's LSFG helps (menu.inc md_state.gen_lean) */
+static bool f4o_menu_lean(void)
+{
+    return g_fg_nomotion;
+}
+static const char *f4o_row_name(int row)
+{
+    return row == GEN_MOTION ? "MOTION" : row == GEN_LSFG ? "LSFG" : row == GEN_FSR3 ? "FSR3" : "OTHER";
+}
+/* f4_poll, before f4t_poll / f4s_poll. F4W S2: one generator a session - each change of the row (a press, a preset) is
+ * the next launch's; logged with what this session runs (also a row that disagrees with it at the first poll) */
 static void f4o_row_poll(void)
 {
     const int r = g_ival[IT_GEN];
     if (g_f4o.row >= 0 && r != g_f4o.row)
         g_f4o.row_t = tsc();
+    const int run = f4o_row_of_one(g_f4o_gen);
+    if (!g_f4o_live && g_f4o_gen >= 0 && r != g_f4o.row && (g_f4o.row >= 0 || r != run))
+    {
+        const bool on = __atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE);
+        char line[200];
+        if (r == run)
+            snprintf(line, sizeof(line), "F4o: the Generator row is back on %s, the generator this session was built for\n",
+                     f4o_row_name(r));
+        else
+            snprintf(line, sizeof(line), "F4o: the Generator row now reads %s, this session runs %s: at the next launch\n",
+                     f4o_row_name(r), on ? f4o_row_name(run) : "real frames only (no frame gen)");
+        f4s_log("%s", line); /* the F4 log and ps5-worker.txt */
+    }
     g_f4o.row = r;
 }
 /* how long the row has held its pick (as at launch: for ever) */
@@ -117,10 +155,11 @@ static bool f4o_gpu_done(int i)
     return (int32_t)(*g_chain_marker - (uint32_t)u) >= 0;
 }
 
-/* step 4: the Generator row picks FSR3 (the menu's value, menu.inc: the row's press or the flag read at launch) */
+/* step 4: the Generator row picks FSR3 (the menu's value, menu.inc: the row's press or the flag read at launch).
+ * F4W S2: this session's generator is FSR3 (the legacy layout: the row's live pick) */
 static bool f4s_want(void)
 {
-    return g_ival[IT_GEN] == GEN_FSR3;
+    return f4o_pick_row() == GEN_FSR3;
 }
 /* the Generator row's help (menu.inc menu_refresh -> md_state.f4s_gen): FSR3's state this session, F4S_MS_* */
 static volatile int g_f4s_menu = F4S_MS_NONE;
@@ -152,7 +191,12 @@ static void f4t_bg_line(const f4s_bg &G, double secs);
 static void f4t_flow_size(uint32_t *w, uint32_t *h);
 static bool f4t_launch_pick(void);
 static bool f4t_built(void);
+static const char *f4t_why_not(void);
 #else
+static bool f4t_4k_asked(void) /* fsr4_f4.inc f4q_diet_decide: no LSFG pick without LSFG */
+{
+    return false;
+}
 static bool f4t_ms_on(void)
 {
     return false;
@@ -181,6 +225,20 @@ static bool f4t_built(void)
     return false;
 }
 #endif
+/* F4W S2: the legacy layout (F4o's live row: MOTION's whole block under FSR3 / LSFG, each built and freed as the row
+ * moves), asked at module start by its own switch or by a measure that needs two or three generators built - why, or
+ * nullptr: one generator a session (fsr4_f4.inc f4q_diet_decide) */
+#define F4O_LIVE_FLAG "/data/ps5-fg-f4o-live"
+static const char *f4o_live_why(void)
+{
+    if (sw_on(F4O_LIVE_FLAG))
+        return F4O_LIVE_FLAG;
+    if (G6_FSR3 && sw_on(F4S_FLAG_MS))
+        return F4S_FLAG_MS " (the measure needs FSR3 and MOTION built)";
+    if (f4t_ms_asked())
+        return "/data/ps5-fg-f4t-ms (the measure needs LSFG, FSR3 and MOTION built)";
+    return nullptr;
+}
 /* F4o: the Generator row's pick at launch, for the layout (fsr4_f4.inc f4q_diet_decide runs before f4s_start and
  * f4t_start): as menu_read_values reads it (FSR3's flag before LSFG's), less what the crash guards take away at start
  * (f4s_start: F4S_BUILDING / F4S_DRYRUN / F4S_FLAG_OFF; f4t_start: f4t_guard) - F5_ONE_* */
@@ -419,7 +477,7 @@ static void f4s_start(void)
     }
     g_f4s.off = sw_on(F4S_FLAG_OFF);
     g_f4s.ms = sw_on(F4S_FLAG_MS) && !g_f4s.crashed;
-    if (g_f4s.crashed && f4s_want())
+    if (g_f4s.crashed && g_ival[IT_GEN] == GEN_FSR3) /* F4W S2: the row (the session's generator is MOTION then) */
     {
         /* the menu read the flag before it was taken away: the row shows MOTION now (the switch is gone already) */
         g_ival[IT_GEN] = GEN_MOTION;
@@ -442,8 +500,10 @@ static void f4s_start(void)
         f4s_log("F4s: FSR3 %s; GPU timestamps around the FG block (label + 0x1200)%s\n",
                 g_f4s.want0 ? "(the Generator row is FSR3) is built on the worker now that Frame gen is READY - Output 4K "
                               "waits for it - and shown"
-                : g_f4s.ms ? "is built on the worker now that Frame gen is READY (" F4S_FLAG_MS "; Output 4K waits for it)"
-                           : "is built when the Generator row picks it (at Output 1440P: at 4K the kernel has no room)",
+                : g_f4s.ms   ? "is built on the worker now that Frame gen is READY (" F4S_FLAG_MS "; Output 4K waits for it)"
+                : g_f4o_live ? "is built when the Generator row picks it (at Output 1440P: at 4K the kernel has no room)"
+                             : "is not built this session (F4W: one generator a session - the row picks it for the next "
+                               "launch)",
                 g_f4s.ms ? "; " F4S_FLAG_MS ": measured dry against MOTION after 20 s of Frame gen, and again after each "
                            "game reset"
                          : "");
@@ -474,9 +534,10 @@ static void f4s_poll(void)
         fsr3_poll_f4s(); /* F7a: fsr3-noof, fsr3-nostilltext, fsr3-hw10, uimo-fast */
     }
     const bool want = f4s_want();
-    /* F4o: the measures (f4s-ms, f4t-ms) run FSR3 whatever the row says: never freed then */
+    /* F4o: the measures (f4s-ms, f4t-ms) run FSR3 whatever the row says: never freed then. F4W S2: freed on the legacy
+     * layout only - one generator a session keeps its generator for the session */
     const bool fsr3_ms = g_f4s.ms || f4t_ms_on();
-    if (g_f4s.build == 1 && f4o_free_due(true, want, fsr3_ms, f4o_settled_ms(), f4o_gpu_done(0)))
+    if (g_f4o_live && g_f4s.build == 1 && f4o_free_due(true, want, fsr3_ms, f4o_settled_ms(), f4o_gpu_done(0)))
         f4s_free();
     /* F4t: /data/ps5-fg-f4t-ms measures FSR3 beside LSFG - built for it as for F4S_FLAG_MS */
     if (g_f4s.build != 0 || (!g_f4s.ms && !want && !f4t_ms_on()))
@@ -500,8 +561,8 @@ static void f4s_poll(void)
     }
     char why[120] = "";
     const uint64_t since = __atomic_load_n(&g_flip_seq, __ATOMIC_ACQUIRE) - g_f4s.reset_seq;
-    if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) || !g_fg_ready)
-        snprintf(why, sizeof(why), "Frame gen is not running");
+    if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) || !(g_fg_nomotion ? g_fg_store_ready : g_fg_ready))
+        snprintf(why, sizeof(why), "Frame gen is not running"); /* F4W S3: the store's path in an LSFG session */
     else if (g_f4.phase == F4P_BUILDING)
         snprintf(why, sizeof(why), "an FSR4 chain is being built");
     else if (__atomic_load_n(&g_f4q_fg_hold, __ATOMIC_ACQUIRE) != 0u)
@@ -799,7 +860,8 @@ static int f4s_block_gen(uint32_t gens)
     const int win_gen = S.state == F4S_RUN && S.win >= 0 ? f4s_win_gen(S.win) : -1;
 #if G6_FSR4_LSFG
     /* F4t: f4t_pick.h - the rule below when LSFG is not offered (its host test checks that), LSFG's windows and row */
-    const int g = f4t_pick(gens, win_gen, S.state == F4S_FREEZE, g_ival[IT_GEN], f4s_fsr3_can(), f4t_offered_now(),
+    /* F4W S2: the session's generator in place of the row (f4o_pick_row; the legacy layout: the row) */
+    const int g = f4t_pick(gens, win_gen, S.state == F4S_FREEZE, f4o_pick_row(), f4s_fsr3_can(), f4t_offered_now(),
                            f4t_can_now(false), f4t_can_now(true));
 #else
     int g = F4S_GEN_MOTION;
@@ -823,6 +885,37 @@ static int f4s_block_gen(uint32_t gens)
                                                               : "off - MOTION (the Generator row is MOTION)");
     }
     return g;
+}
+/* F4W S3 (THIET-KE-F4W-ONE-GEN.md 3): the copy-only block - a frame that reaches the recorder when this session's
+ * generator cannot make its frame and there is no MOTION to fall back to (an LSFG session: g_fg_nomotion). The diet
+ * store's head and tail only (f4q_diet_begin / f4q_diet_end, fg_copy.comp): P holds this frame - the next generated
+ * frame's previous one, and the real one the present thread shows. No generated frame (false): the frame goes out
+ * real, once, at its own time. The first block of each reason is logged (f4o_pick.h f4o_nogen_why) */
+static bool f4o_plain_block(VkCommandBuffer cmd, uint64_t seq, uint32_t gens)
+{
+    f4q_diet_begin(seq);
+    f4q_diet_end(cmd, seq);
+    static uint32_t said = 0; /* bit per reason: F4O_NG_* (0 = no generated frame asked of the block) */
+#if G6_FSR4_LSFG
+    const bool built = f4t_ok(), can = f4t_can_now(false);
+    const char *const detail = f4t_why_not();
+#else
+    const bool built = false, can = false;
+    const char *const detail = "LSFG is not in this build";
+#endif
+    const int ng = f4o_nogen_why(built, can, g_fg_copy);
+    /* F4O_NG_COUNT: LSFG could run it, the block's pick was not LSFG (the measure's freeze capture) */
+    const int why = gens == 0u ? F4O_NG_NONE : ng == F4O_NG_NONE ? F4O_NG_COUNT : ng;
+    if (said & (1u << why))
+        return false;
+    said |= 1u << why;
+    static const char *const NAME[F4O_NG_COUNT + 1] = {"no generated frame asked of it", "LSFG is not built",
+                                                       "the real frame is written through", "LSFG cannot run it",
+                                                       "Frame gen is held for a capture"};
+    const bool more = why != F4O_NG_NONE && why != F4O_NG_COUNT;
+    f4s_log("F4o: frame %llu: no generator for this block (%s%s%s) - the real frame only\n", (unsigned long long)seq,
+            NAME[why], more ? ": " : "", more ? detail : "");
+    return false;
 }
 static void f4s_hold_release(void)
 {

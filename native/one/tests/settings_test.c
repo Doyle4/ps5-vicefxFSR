@@ -411,6 +411,14 @@ static void test_round_trip(void) {
     }
     for (size_t i = 0; i < sizeof(ST_KNOWN) / sizeof(ST_KNOWN[0]); i++)
         CHECK(strlen(ST_KNOWN[i].desc) < ST_DESC_MAX, "table: the note of %s is cut short", ST_KNOWN[i].name);
+    /* F4W S2: the legacy layout's switch (one generator a session is the default), with the Mode and generator group */
+    {
+        int f4o = 0;
+        for (size_t i = 0; i < sizeof(ST_KNOWN) / sizeof(ST_KNOWN[0]); i++)
+            if (strcmp(ST_KNOWN[i].name, "f4o-live") == 0)
+                f4o += ST_KNOWN[i].group == ST_G_MODE && strstr(ST_KNOWN[i].desc, "next launch") != NULL;
+        CHECK(f4o == 1, "table: f4o-live listed once, under Mode and generator, at the next launch (%d)", f4o);
+    }
     printf("switches listed: %d (%d on, %d without a note)\n", st_n, on, nodesc);
 }
 

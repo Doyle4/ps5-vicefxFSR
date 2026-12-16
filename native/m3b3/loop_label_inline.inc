@@ -3034,13 +3034,16 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
 #endif
                               : f4s_gen != F4S_GEN_MOTION
                                   ? f4s_fsr3_block(cmd, seq, bgens, f4s_gen) /* F4s: FSR3, shown or dry (the measure) */
+                              /* F4W S3: no MOTION this session (an LSFG pick) - the copy-only block: P kept current, the
+                               * real frame only (never LSFG's classic chain: the diet store has none) */
+                              : g_fg_nomotion ? f4o_plain_block(cmd, seq, gens)
 #endif
                                   : (g_fg_ready && g_fg_copy
                                          ? mvfg_record(cmd, seq, bgens, target)
                                          : (g_fg_on ? mvfg_record(cmd, seq, bgens, target)
                                                     : (g_backend->Record(cmd, gens, target) && lh_ok)));
         /* LSFG generated (or tried): the game's motion snapshot, and the Guard on its frames (mvfg.inc) */
-        if (!(g_fsr3_on && g_fsr3_ready) && !(g_fg_ready && g_fg_copy) && !g_fg_on)
+        if (!(g_fsr3_on && g_fsr3_ready) && !(g_fg_ready && g_fg_copy) && !g_fg_on && !g_fg_nomotion)
             lsfg_guard_record(cmd, seq, gens, target, has_gens);
 #else
         {
@@ -3048,11 +3051,14 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
             const bool prev_ran = ps.seq == seq - 1 && __atomic_load_n(&ps.state, __ATOMIC_ACQUIRE) == SLOT_CALLED;
             post_slot = post_rcas_once(cmd, seq, ring_idx, false, g_fg_on && g_fg_ready && !g_fg_copy, prev_ran);
         }
-        const bool has_gens = g_fg_ready && g_fg_copy
-                                  ? mvfg_record(cmd, seq, gens, target)
-                                  : (g_fg_on ? mvfg_record(cmd, seq, gens, target)
-                                             : (g_backend->Record(cmd, gens, target) && lh_ok));
-        if (!(g_fg_ready && g_fg_copy) && !g_fg_on)
+        const bool has_gens =
+#if G6_FSR4_F4 && G6_FSR4_FG
+            g_fg_nomotion ? f4o_plain_block(cmd, seq, gens) : /* F4W S3: as above */
+#endif
+            g_fg_ready && g_fg_copy ? mvfg_record(cmd, seq, gens, target)
+                                    : (g_fg_on ? mvfg_record(cmd, seq, gens, target)
+                                               : (g_backend->Record(cmd, gens, target) && lh_ok));
+        if (!(g_fg_ready && g_fg_copy) && !g_fg_on && !g_fg_nomotion)
             lsfg_guard_record(cmd, seq, gens, target, has_gens);
 #endif
         g_fg_post_pre = false; /* the generator has recorded: nothing after it reads the sharpened pictures */

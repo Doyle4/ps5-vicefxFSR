@@ -571,10 +571,20 @@ static bool f4_has_pair(int family, uint32_t lw, uint32_t lh, uint32_t ow, uint3
 static const char *f4_pairs_text(int family, uint32_t out_h);
 #if G6_FSR4_FG
 static int f4s_menu_state(void); /* fsr4/fsr4_f4s.inc: FSR3's state for the Generator row (F4S_MS_*) */
+static int f4o_menu_run(void);   /* F4W S2: the generator this session runs (GEN_*, -1 none) - md_state.gen_run */
+static bool f4o_menu_lean(void); /* F4W S3: no MOTION this session (an LSFG pick) - md_state.gen_lean */
 #else
 static int f4s_menu_state(void)
 {
     return F4S_MS_OFF;
+}
+static int f4o_menu_run(void)
+{
+    return MD_GEN_RUN_PICK;
+}
+static bool f4o_menu_lean(void)
+{
+    return false;
 }
 #endif
 #if G6_FSR4_FG && G6_FSR4_LSFG
@@ -1056,6 +1066,8 @@ static void menu_refresh(void)
     s.rcas_f4 = g_ival[IT_UPSCALER] == UPS_FSR4 || g_ival[IT_UPSCALER] == UPS_FSR4FULL; /* F4l */
     s.f4s_gen = f4s_menu_state(); /* F4s step 4 */
     s.f4t_gen = f4t_menu_gen();   /* F4t */
+    s.gen_run = f4o_menu_run();   /* F4W S2: one generator a session - the row's pick != this: at the next launch */
+    s.gen_lean = f4o_menu_lean(); /* F4W S3: LSFG's helps without MOTION */
 #endif
     /* the VI-Patch page: the built-in rows' code on now (its room), a Game patches row whose change switched a pick
      * off (its help says so), R7 on the Game graphics page */

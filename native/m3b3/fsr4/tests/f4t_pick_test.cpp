@@ -285,6 +285,21 @@ static void test_build_memory(void)
     CHECK(f4t_menu_state(true, 0, true, false, false) == F4T_MS_WAIT4K, "room: waiting for memory shows no room");
 }
 
+static void test_row_offer()
+{
+    /* all20 (owner 12-16): LSFG on the Generator row for the next launch, also with Frame gen OFF this session */
+    for (int m = 0; m < 16; m++)
+    {
+        const bool now = m & 1, on = m & 2, off = m & 4, show = m & 8;
+        CHECK(f4t_row_offer(now, on, off, show) == (now || (on && !off && show)), "row offer: the rule, every input");
+    }
+    CHECK(f4t_row_offer(false, true, false, true), "row offer: Frame gen OFF, f4t-on there, the guard lets it: LSFG");
+    CHECK(!f4t_row_offer(false, true, true, true), "row offer: f4t-off wins");
+    CHECK(!f4t_row_offer(false, true, false, false), "row offer: the crash guard hides it");
+    CHECK(!f4t_row_offer(false, false, false, true), "row offer: no f4t-on: no LSFG");
+    CHECK(f4t_row_offer(true, false, false, false), "row offer: offered this session: as before");
+}
+
 int main()
 {
     test_pick();
@@ -298,6 +313,7 @@ int main()
     test_flow();
     test_chain();
     test_eng();
+    test_row_offer();
     printf("f4t_pick_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

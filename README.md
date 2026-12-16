@@ -28,8 +28,8 @@ minimap and the payload's stats bar as shown.</sub></p>
 
 **ps5-mvfg** adds frame generation to a PS5 game on a jailbroken PS5 or PS5 Pro: **40 → 120 fps** on a 120 Hz screen,
 **30 → 60** on a 60 Hz one. Its own generator, **MOTION**, builds the in-between frames from the game's own motion
-vectors and depth, the same inputs FSR 3 and DLSS frame generation use. AMD's **FSR 3.1** frame interpolation is one
-menu row away.
+vectors and depth, the same inputs FSR 3 and DLSS frame generation use. AMD's **FSR 3.1** frame interpolation and
+**Lossless Scaling's LSFG** (with your own `Lossless.dll`) are one menu row away.
 
 Everything is set from an in-game menu, nothing needs a PC after the first send, and the whole project is open source
 under the GPL-3.0.
@@ -38,7 +38,7 @@ under the GPL-3.0.
 
 | Feature | What you get |
 |---|---|
-| ⚡ **Two generators, switched live** | **MOTION** (the game's motion vectors and depth) and **FSR3** (AMD FidelityFX FSR 3.1 optical flow + frame interpolation). |
+| ⚡ **Three generators, one a session** | **MOTION** (the game's motion vectors and depth), **FSR3** (AMD FidelityFX FSR 3.1 optical flow + frame interpolation) and **LSFG** (Lossless Scaling's LSFG 3.1, with your own `Lossless.dll`). The Generator row picks the one for the next launch. |
 | ✦ **A clean picture where it counts** | The HUD and menus come from the real frame through exact masks of the game's own UI layer. The character guard keeps the player free of ghosting, and menus, pauses and camera cuts show real frames. |
 | ☰ **An in-game menu** | **L1 + R1 + touchpad**, or the buttons you pick in Tuning > Menu button. Presets, modes, sharpening and colour, upscaling and game patches, all while you play. |
 | ▦ **Upscaling under your control** | On a Pro: PSSR at 35 % or the game's own TAA. Output 1440p or 4K, render 1440p / 1080p / 720p changed live, and texture detail that follows the render. |
@@ -62,6 +62,9 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 **New ✨**
 
 * ✅ FSR4 is still supported, all of it: FSR4-SOLIZ LITE, FSR4 FULL, 720p → 4K with FSR4's Ultra Performance model, Native AA, and MOTION / FSR3 frame generation x2 – x4 beside it. Everything below comes on top
+* ⚡ LSFG beside FSR4: Lossless Scaling's LSFG 3.1 is the third generator (Generator row: MOTION / FSR3 / LSFG), at Output 1440p and 4K, so render 1080p → 2160p works with it. Bring your own `Lossless.dll` (Lossless Scaling 3.2.2.0) and copy it to `/data/ps5-lsfg/`: see [LSFG (Lossless Scaling)](#lsfg-lossless-scaling). No ViceFX file carries it
+* 🔁 One generator a session: the Generator row picks the one for the next launch (restart the game to apply) and the others are never loaded, which leaves the memory for LSFG and Output 4K (`f4o-live` in Settings brings the old live row back)
+* 🔛 Picking FSR3 or LSFG turns the Frame gen row back ON
 * 🧩 ViceTuner merged in (HSgod): a LOOK & WORLD page with 16 looks (Vice City Neon, Filmic Cinema, Neo-Noir B&W, ...), Saturation, Exposure, Warmth, Bloom, Film grain and Lens effects, all live
 * 🧩 VI-Patch merged in (ZiZc3): its own menu page runs your VI-Patch file row by row (First person, Freecam, Gyro aim, Play as Mandy / Vicky, No clothing, ...), with a code-room check so frame generation still fits
 * 🔎 Your VI-Patch file is recognised from any 5 of its rows, older files included
@@ -70,12 +73,13 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 * 🌦️ WORLD: Hour, Freeze time, Weather, Season, Slow motion, Traffic, Pedestrians, To map waypoint and four saved places
 * 🧭 More trainer rows: Go to place (16 spots; names from Menyoo, MIT), No ragdoll, Ignored by police / everyone, vehicle Top speed +25 / +50 / +100 %, Seatbelt and Wash
 * 🌧️ Rain that really rains, at each row's own strength: DRIZZLE / RAIN / SHOWER / THUNDERSTORM set the game's own rain amount (0.40 / 0.60 / 0.20 / 1.00)
-* 🟣 PS5 Pro: frame generation starts again (FSR4's module goes first in the launch pool; issues #5, #12)
+* 🟣 PS5 Pro: frame generation starts again (FSR4's module goes first in the launch pool; issues #5, #12), and a Pro in TAA mode can pick FSR4 on the Upscaling page
 * 🧷 Frame gen not starting at a 1440p render (reported on FW 10.01): the Frame gen row now says ON: NEEDS 1080P instead of staying quiet, and its help says what to change
 * 🌴 A new menu look: Vice City colours, a dusk sky, stars, a striped sun and palms
 * 🔭 Field of view 70–140 %, live
 * 🏔️ Quality lock and LOD lock: the game stops cutting shadow quality in action and draw distance at speed
 * 🕹️ Menu button: open the menu with L1 + R1 + touchpad, a 1 s hold, L3 + R3 or an L3 + R3 hold
+* △ Triangle opens the Trainer from any menu page
 * 👣 MOTION x2 shadow fix (issue #4), on by default: moving car and pedestrian shadows no longer jump back and forth on generated frames (`noshadowfade` in Settings turns it off)
 * 🎯 Frame gen off? The game paces its own frames again, with no limiter of ours (issue #6)
 * ☀️ FSR4 in HDR, less flicker (issue #6): the exposure holds steady in a still scene and moves only when the scene really changes; when it moves, FSR4's history moves with it; a frame the game skips no longer makes a flash; Sharpness leaves bright HDR highlights alone
@@ -83,6 +87,7 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 * 📊 Overlay position (Tuning): TOP / BOTTOM / AUTO, live. The stats bar no longer jumps to the bottom because of OnionHEN Mod's settings file when OnionHEN Mod isn't running
 * 🌙 Less grain at night: Sharpness now backs off where the game renders little light (dark streets), and keeps lamps, windows and daylight as sharp as before
 * 📜 Your XML patches: entries that can't be used are hidden, and the loader log says why
+* 🏷️ A new name, ViceFX: logo, Payload Manager name and icon, and links to windystrife/ps5-vicefx (the old ps5-mvfg-fsr4 links lead here)
 * 📦 PS5 Payload Manager source: `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`
 
 **Known ⚠️**
@@ -95,7 +100,10 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 * At night lights glow larger with FSR4 than with the game's TAA at 1080p: FSR4 (AMD's model as well as SOLIZ) keeps a small light's brightness, TAA dims it more the lower it renders, and the game's bloom comes after the upscaler
 * Thin wires and leaves against a bright sky still shimmer at render 1080p (the game's TAA too); render 1440p calms them
 * In Focus (L3 + R3) frame generation pauses (real frames only) and comes back on its own under a second after. Waink It uses the same Focus fix but hasn't been checked on a console yet
-* X3 / X4 hold Output at 1440p (4K + x3 is about 50 MB short of memory on a base PS5); Output 4K stays x2
+* FSR3 X3 / X4 hold Output at 1440p (4K + x3 is about 50 MB short of memory on a base PS5); at Output 4K, FSR3, MOTION and LSFG run x2
+* LSFG makes one frame per real frame (x2), from the picture alone: the HUD and fast edges may smear a little more than with MOTION or FSR3
+* No `Lossless.dll` in `/data/ps5-lsfg/`: an LSFG session shows real frames only (it loads no MOTION) and the Generator row's help asks for the DLL. Copy it, or pick MOTION / FSR3 and restart
+* Changing the generator takes a game restart
 * The PS5 Pro fix hasn't been checked on a Pro yet (there is none here)
 * The MOTION x2 shadow fix is checked on the host so far, not in a long console run yet
 
@@ -322,7 +330,7 @@ the repository's latest release, or add its payload manager source:
 
 ## How it works
 
-<p align="center"><img src="docs/readme/fsr4/how-it-works-fsr4.png" alt="How this fork works: the game renders 1080p at 40 frames a second; FSR4-SOLIZ LITE (or the full FSR 4.1.2) upscales each frame to 1440p or 4K in place of the game's TAA, then the game adds its post-processing, HUD and menus; FSR3 frame generation (x2, x3 or x4, or MOTION) builds frames in between from the motion vectors, depth and optical flow, keeping the HUD from the real frame; the TV shows 120 frames a second" width="100%"></p>
+<p align="center"><img src="docs/readme/fsr4/how-it-works-fsr4.png" alt="How this fork works: the game renders 1080p at 40 frames a second; FSR4-SOLIZ LITE (or the full FSR 4.1.2) upscales each frame to 1440p or 4K in place of the game's TAA, then the game adds its post-processing, HUD and menus; FSR3 frame generation (x2, x3 or x4, or MOTION or LSFG) builds frames in between from the motion vectors, depth and optical flow, keeping the HUD from the real frame; the TV shows 120 frames a second" width="100%"></p>
 
 The payload hooks two places in the game: the call that hands each frame to the display, and the upscaler call that
 already receives the frame's **motion vectors and depth**. In this fork **FSR4 runs at that upscaler call, in place of
@@ -334,7 +342,8 @@ a frame, frame generation runs as part of the game's own GPU work and paces the 
 **MOTION** moves both real frames along the game's motion vectors to the in-between moment and uses depth to decide
 what is in front. Background that a moving object uncovers comes from the one real frame that shows it. The HUD,
 menus and the player's own outline are kept from the real frame, so text stays sharp and nothing trails behind the
-player. **FSR3** does the same job with AMD's optical flow.
+player. **FSR3** does the same job with AMD's optical flow, and **LSFG** with Lossless Scaling's, which needs no motion
+vectors at all.
 
 ## The in-game menu
 
@@ -346,7 +355,7 @@ launch.
 
 | Page | Rows |
 |---|---|
-| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
+| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3` / `LSFG`, for the next launch), Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (a generator's own rows show only while it is picked), Look & world (opens the LOOK & WORLD page) |
 | **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Game graphics, Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches ([VI-Patch](#vi-patch-from-the-menu)'s page first, then your own) |
@@ -484,7 +493,8 @@ registration): turn its frame generation, 120 Hz, FOV and weather off, or use on
 - a jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running);
 - the game at version 01.002.001;
 - if no logs show up in `/data/ps5-framegen-logs/` after a launch, the game cannot reach `/data` on your setup: start
-  ShadowMount+ first.
+  ShadowMount+ first;
+- for LSFG only: your own `Lossless.dll` ([LSFG](#lsfg-lossless-scaling)).
 
 **Install:**
 
@@ -504,6 +514,20 @@ registration): turn its frame generation, 120 Hz, FOV and weather off, or use on
 release from the console and get its updates there:
 `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`. It lists the same file as the latest
 release, with its SHA-256, so the manager checks each download. Start it with the game closed, as in step 2.
+
+### LSFG (Lossless Scaling)
+
+LSFG 3.1 is the third generator beside FSR4. It works from the picture alone (no motion vectors), at Output 1440p and
+4K. Lossless Scaling is a paid PC app, so no ViceFX file carries its `Lossless.dll`: bring your own.
+
+1. On your PC, open Lossless Scaling's folder (in Steam: right-click Lossless Scaling → Manage → Browse local files),
+   usually `C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\`, and take `Lossless.dll` (tested with
+   Lossless Scaling 3.2.2.0: 7,521,280 bytes).
+2. Copy it over FTP to the PS5 as `/data/ps5-lsfg/Lossless.dll` (make the `ps5-lsfg` folder if it isn't there).
+3. In the menu, set **Generator** to **LSFG**, then restart the game: one generator runs a session, picked at launch.
+
+Without the DLL the Generator row's help asks for it and that session shows real frames only. `/data/ps5-fg-f4t-no4k`
+holds LSFG at Output 1440p; `/data/ps5-fg-f4t-off` takes it off the Generator row.
 
 ## Consoles and firmware
 
@@ -526,7 +550,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
   ```
   name=Night drive
   mode=40-120          # 40-120 | 60-120 | 30-60 | unlocked | off
-  generator=fsr3       # motion | fsr3
+  generator=fsr3       # motion | fsr3 | lsfg
   sharpness=med        # off | low | med | high
   color=cinema         # off | subtle | vivid | cinema
   ```
@@ -647,8 +671,9 @@ SoftCastleCode (Freecam), Raul. Their patches, their file; this mod only runs it
 ## Building
 
 See **[BUILD.md](BUILD.md)**. In short: a Linux or WSL shell (macOS works too), a PS5 payload SDK with its LLVM
-toolchain and the Vulkan headers. The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`) needs no `Lossless.dll` and puts
-none in the payload; only upstream's LSFG builds read your own copy for their shaders.
+toolchain and the Vulkan headers. The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`) puts no `Lossless.dll` in the
+payload: LSFG reads the player's own copy from `/data/ps5-lsfg/` for its shaders at run time (`G6_FSR4_LSFG=1`, the
+release build).
 
 | Folder | What is in it |
 |---|---|

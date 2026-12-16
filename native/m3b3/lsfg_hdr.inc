@@ -247,13 +247,16 @@ static bool lsfg_hdr_prepare(uint32_t gens, uint32_t target)
         return !(!g_lh_forced && g_fg_hdr_votes > 0);
     }
     g_fsr3_hw_hdr = false;
-    if (g_fg_on)
+    if (g_fg_on || g_fg_nomotion)
 #else
-    if (g_fg_on)
+    if (g_fg_on || g_fg_nomotion)
 #endif
     {
+        /* mvfg records: it reads the same views as bytes. F4W S3: no MOTION this session (an LSFG pick on the diet
+         * store) - parked too: the classic chain this path serves does not exist there, LSFG's block installs its own
+         * words (fsr4_f4t.inc f4t_slots_take) */
         g_lh_fmt = 0;
-        lh_install(0, 0); /* mvfg records: it reads the same views as bytes */
+        lh_install(0, 0);
         return true;
     }
     const bool hdr = g_fg_hdr && g_fg_lsfg_hdr; /* 10-bit buffers and the path not turned off */
@@ -372,7 +375,8 @@ static void lsfg_hdr_check(uint64_t flips, uint64_t seq, uint32_t target, const 
     if (g_fsr3_on)
         return;
 #endif
-    if ((flips % 600u) != 0 || g_fg_on || (!(g_fg_hdr && g_fg_lsfg_hdr) && g_lh_fmt == 0u) || !g_backend || !real)
+    if ((flips % 600u) != 0 || g_fg_on || g_fg_nomotion || (!(g_fg_hdr && g_fg_lsfg_hdr) && g_lh_fmt == 0u) || !g_backend ||
+        !real)
         return;
     const void *out = g_backend->OutputMapped(0, target);
     if (!out)

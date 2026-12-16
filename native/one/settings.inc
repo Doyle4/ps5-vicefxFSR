@@ -66,8 +66,11 @@ static const struct {
 } ST_KNOWN[] = {
     /* m3b3/menu.inc (Generator, Mode), loop_label_inline.inc, lsfg_test.cpp, lsfg_hdr.inc */
     {ST_G_MODE, "lsfg", "Generator: LSFG (Lossless Scaling) in place of the motion-vector generator"},
+    {ST_G_MODE, "f4t-off", "F8: no LSFG beside FSR4 (the Generator row skips it)"},
+    {ST_G_MODE, "f4t-no4k", "F8: LSFG beside FSR4 holds Output at 1440P (frees FSR4's 4K pairs)"},
     {ST_G_MODE, "fsr3", "Generator: FSR3 (AMD FSR 3.1 optical flow + frame interpolation)"},
     {ST_G_MODE, "mvfg", "old opt-in for the motion-vector generator (the default now); the menu keeps it in step"},
+    {ST_G_MODE, "f4o-live", "Generator row live again: MOTION stays in memory under FSR3, as before one-generator (next launch)"},
     {ST_G_MODE, "gens0", "no generated frames (the menu's Mode OFF and UNLOCKED)"},
     {ST_G_MODE, "gens1", "one generated frame for each real one (the menu's Mode 60 -> 120)"},
     {ST_G_MODE, "x2", "forces one generated frame at 120 Hz (for a 60 fps game)"},

@@ -15,6 +15,7 @@ void *lsfg_malloc(size_t);
 void lsfg_free(void *);
 void *lsfg_realloc(void *, size_t);
 int lsfg_posix_memalign(void **, size_t, size_t);
+size_t lsfg_heap_stack_taken(size_t *cap);
 void lsfg_heap_init(void *(*)(size_t), void (*)(void *), void *(*)(size_t, size_t), void *(*)(void *, size_t),
                     int (*)(void **, size_t, size_t));
 int g_kernel_allocs = 0;
@@ -69,10 +70,15 @@ int main()
         lsfg_free(s);
     }
     CHECK(g_kernel_allocs == 1, "76 compiles took %d kernel chunks (want 1)", g_kernel_allocs);
+    size_t cap0 = 1;
+    CHECK(lsfg_heap_stack_taken(&cap0) == 0 && cap0 == 0, "F4W S0: the stack block counted as taken too early");
     // the frame worker's 8 MiB stack, after bring-up: the freed 32 MiB stack serves it, no new chunk
     void *w = lsfg_malloc(8u << 20);
     CHECK(w == first, "worker stack did not reuse the freed compiler stack");
     CHECK(g_kernel_allocs == 1, "worker stack took a new kernel chunk");
+    // F4W S0: that request is the one the heap's note names (once): 8 MiB in the 32 MiB block
+    size_t cap1 = 0;
+    CHECK(lsfg_heap_stack_taken(&cap1) == (8u << 20) && cap1 == stack, "F4W S0: the stack block's taker not kept");
     lsfg_free(w);
     // best fit: with a freed 32 MiB and a freed 9 MiB block, an 8 MiB request takes the 9 MiB one
     void *big = lsfg_malloc(stack);  // = first

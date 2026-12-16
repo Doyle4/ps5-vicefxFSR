@@ -24,9 +24,13 @@ enum
     F5_TIER_BOTH_M8 = 2,
     F5_TIER_X3 = 3,
     F5_TIER_X4 = 4,
-    F5_TIER_LSFG = 5 /* F4o: FSR4 with its 1440p pairs only + the x2 diet store (P + one output, one pyramid): LSFG picked at
-                      * launch - Output held at 1440P (LSFG runs at 1440P), the 4K pairs' room left to LSFG's build and the
-                      * game */
+    F5_TIER_LSFG = 5, /* F4o: FSR4 with its 1440p pairs only + the x2 diet store (P + one output, one pyramid): LSFG picked at
+                       * launch - Output held at 1440P (LSFG runs at 1440P), the 4K pairs' room left to LSFG's build and the
+                       * game. F4W: beside LSFG's store alone (no mvfg block), f5_tier_w */
+    F5_TIER_LSFG_4K = 6, /* F4W (THIET-KE-F4W-ONE-GEN.md 2.1): FSR4 with its 4K pairs + LSFG's store alone - LSFG picked at
+                          * launch with /data/ps5-fg-f4t-4k: the Output row open */
+    F5_TIER_NONE = 7     /* F4W: the pick fits no layout of its own - no frame gen this session (real frames only), FSR4
+                          * with all its pairs. Never falls back to another generator's layout */
 };
 #define F5_HEADROOM (80ull << 20) /* left free for the game after both pools (fsr4_f4.inc F4FG_HEADROOM) */
 #define F5_M8 (8ull << 20)
@@ -103,10 +107,70 @@ static inline int f5_tier_one(uint64_t sum, uint64_t big, uint64_t need_all, uin
     }
     return f5_tier(sum, big, need_all, need_1440, pool1, pool2, pool3, fsr3 && x3_asked, fsr3 && x4_asked, take);
 }
-/* FSR4 holds its 1440p pairs only and Output stays 1440P this session: X3, X4 and F4o's LSFG layout */
+/* FSR4 holds its 1440p pairs only and Output stays 1440P this session: X3, X4 and F4o's LSFG layout (not F4W's
+ * LSFG_4K, nor NONE: FSR4 holds its 4K pairs there) */
 static inline bool f5_holds_1440(int tier)
 {
     return tier == F5_TIER_X3 || tier == F5_TIER_X4 || tier == F5_TIER_LSFG;
+}
+
+/* ---- F4W (THIET-KE-F4W-ONE-GEN.md 2.1): one frame generator a session ----
+ * The Generator row's pick at launch is the only generator built; the others are never allocated. Each pick's pools
+ * are its own (f5_fg_pool_parts' masks): MOTION's whole block, FSR3's (today's whole block until FSR3's lean cut, S4),
+ * LSFG's store alone. Order, the first that fits:
+ *   MOTION  f5_tier with the x3 / x4 asks passed over (BOTH, BOTH_M8, F4N) - today's rule to the byte;
+ *   FSR3    f5_tier with the asks (X4, X3, then the x2 rule) - today's rule to the byte;
+ *   LSFG    F5_TIER_LSFG_4K (FSR4's 4K pairs + LSFG's pool; only when asked, /data/ps5-fg-f4t-4k), F5_TIER_LSFG (the
+ *           1440p pairs only + LSFG's pool), else F5_TIER_NONE: no frame gen this session (never MOTION's layout).
+ * Every tier keeps F5_HEADROOM and the largest block holds each of the two. *passed: the x3 / x4 asks passed over */
+struct f5_pools
+{
+    uint64_t x2, x3, x4; /* the store + the mvfg block, x2 / x3 / x4 (0: refused, or not asked) */
+    uint64_t lsfg;       /* LSFG's: the x2 store + the tags (F5_PARTS_LSFG; 0: refused) */
+};
+struct f5_asks
+{
+    bool x3, x4;   /* /data/ps5-fg-f4-x3, -x4 (FSR3's) */
+    bool lsfg_4k;  /* /data/ps5-fg-f4t-4k: LSFG tries FSR4's 4K pairs first */
+};
+/* FSR4 with its 4K pairs (need_all) beside `pool`: as f5_fits_1440 */
+static inline bool f5_fits_all(uint64_t sum, uint64_t big, uint64_t need_all, uint64_t pool)
+{
+    if (pool == 0 || need_all == 0)
+        return false;
+    const int64_t keep = (int64_t)sum - (int64_t)need_all - (int64_t)pool;
+    return keep >= (int64_t)F5_HEADROOM && big >= need_all && big >= pool;
+}
+static inline int f5_tier_w(uint64_t sum, uint64_t big, uint64_t need_all, uint64_t need_1440, f5_pools p, f5_asks a,
+                            int gen, bool *passed, uint64_t *take)
+{
+    const bool fsr3 = gen == F5_ONE_FSR3;
+    *passed = !fsr3 && (a.x3 || a.x4);
+    if (gen == F5_ONE_LSFG)
+    {
+        if (a.lsfg_4k && f5_fits_all(sum, big, need_all, p.lsfg))
+        {
+            *take = need_all;
+            return F5_TIER_LSFG_4K;
+        }
+        if (f5_fits_1440(sum, big, need_1440, p.lsfg))
+        {
+            *take = need_1440;
+            return F5_TIER_LSFG;
+        }
+        *take = need_all;
+        return F5_TIER_NONE;
+    }
+    return f5_tier(sum, big, need_all, need_1440, p.x2, p.x3, p.x4, fsr3 && a.x3, fsr3 && a.x4, take);
+}
+/* the pool a tier of f5_tier_w builds (0: none - F4N sizes its own ring-3 store, NONE builds nothing) */
+static inline uint64_t f5_tier_pool(int tier, f5_pools p)
+{
+    return tier == F5_TIER_X4                                 ? p.x4
+           : tier == F5_TIER_X3                               ? p.x3
+           : tier == F5_TIER_LSFG || tier == F5_TIER_LSFG_4K  ? p.lsfg
+           : tier == F5_TIER_BOTH || tier == F5_TIER_BOTH_M8 ? p.x2
+                                                              : 0u;
 }
 
 /* ---- F5d S1: the Frame gen pool, placed as fsr4_f4.inc f4fg_build makes it ----
@@ -129,6 +193,7 @@ struct f5_fg_reqs
     f5_req dil;                    /* its dilated image */
     f5_req lvl[F5_FG_LEVELS_MAX];  /* a pyramid's levels 0..nlvl-1 */
     uint32_t nlvl;
+    f5_req keys23, keys4;          /* F4W: FSR3's share of the keys buffer - x2 / x3, x4 (THIET-KE-F4W-ONE-GEN.md 0.2) */
 };
 /* the layout: frames 3 = F4i's ring-3 store, 1 = the diet store (P) */
 struct f5_layout
@@ -160,9 +225,29 @@ static inline void f5_place(const f5_req &r, uint64_t gran, uint64_t *at)
 {
     *at = f5_align(*at, r.align > gran ? r.align : gran) + r.size;
 }
-/* the pool's bytes; *store / *motion: the placed end of the store, the rest (MOTION) */
-static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout lay, uint64_t margin, uint64_t *store,
-                                  uint64_t *motion)
+/* ---- F4W (THIET-KE-F4W-ONE-GEN.md 0.2, 1.2): the parts of MOTION's block a generator needs ----
+ * MOTION (and FSR3 / LSFG on the legacy layout) places them all: f5_fg_pool, byte for byte as before. One generator a
+ * session places only what its own block binds, in the same order (mvfg_init's): snapshot, keys, tags, masks, the
+ * dilated image, then the pyramids level by level. F5_P_KEYS_FSR3: FSR3's share of the keys buffer in place of all of
+ * it (the first rn*2 bytes at x2 / x3, rn*3 at x4: fsr3.inc), for the dry line until S4 cuts it for real. LSFG's block
+ * binds none of MOTION's buffers or images: the tags only (the HUD counters' readers find them) */
+enum
+{
+    F5_P_SNAP = 1u,
+    F5_P_KEYS = 2u,
+    F5_P_TAGS = 4u,
+    F5_P_MASKS = 8u,
+    F5_P_DIL = 16u,
+    F5_P_L0 = 32u,  /* each pyramid's level 0 (one image under all of them with share_l0) */
+    F5_P_L19 = 64u, /* levels 1.. of each pyramid */
+    F5_P_KEYS_FSR3 = 128u
+};
+#define F5_PARTS_MOTION (F5_P_SNAP | F5_P_KEYS | F5_P_TAGS | F5_P_MASKS | F5_P_DIL | F5_P_L0 | F5_P_L19)
+#define F5_PARTS_FSR3 (F5_P_SNAP | F5_P_KEYS_FSR3 | F5_P_TAGS | F5_P_MASKS | F5_P_L19)
+#define F5_PARTS_LSFG F5_P_TAGS
+/* the pool's bytes for these parts; *store / *motion: the placed end of the store, the rest (MOTION's parts) */
+static inline uint64_t f5_fg_pool_parts(const f5_fg_reqs *r, uint64_t gran, f5_layout lay, uint32_t parts,
+                                        uint64_t margin, uint64_t *store, uint64_t *motion)
 {
     uint64_t at = 0;
     for (uint32_t i = 0; i < lay.frames; i++)
@@ -170,18 +255,32 @@ static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout 
     for (uint32_t i = 0; i < lay.outs; i++)
         f5_place(r->out, gran, &at);
     const uint64_t s = at;
-    f5_place(r->snap, gran, &at);
-    f5_place(r->keys, gran, &at);
-    f5_place(r->tags, gran, &at);
-    f5_place(r->masks, gran, &at);
-    f5_place(r->dil, gran, &at);
+    if (parts & F5_P_SNAP)
+        f5_place(r->snap, gran, &at);
+    if (parts & F5_P_KEYS)
+        f5_place(r->keys, gran, &at);
+    else if (parts & F5_P_KEYS_FSR3)
+        f5_place(lay.outs >= 3u ? r->keys4 : r->keys23, gran, &at);
+    if (parts & F5_P_TAGS)
+        f5_place(r->tags, gran, &at);
+    if (parts & F5_P_MASKS)
+        f5_place(r->masks, gran, &at);
+    if (parts & F5_P_DIL)
+        f5_place(r->dil, gran, &at);
     for (uint32_t l = 0; l < r->nlvl && l < F5_FG_LEVELS_MAX; l++)
-        for (uint32_t h = 0; h < lay.pyramids; h++)
-            if (!(l == 0 && h > 0 && lay.share_l0))
-                f5_place(r->lvl[l], gran, &at);
+        if ((parts & (l == 0 ? F5_P_L0 : F5_P_L19)) != 0)
+            for (uint32_t h = 0; h < lay.pyramids; h++)
+                if (!(l == 0 && h > 0 && lay.share_l0))
+                    f5_place(r->lvl[l], gran, &at);
     *store = s;
     *motion = at - s;
     return f5_align(at + margin, 2ull << 20);
+}
+/* the pool's bytes, everything placed (MOTION's whole block); *store / *motion: the placed end of the store, the rest */
+static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout lay, uint64_t margin, uint64_t *store,
+                                  uint64_t *motion)
+{
+    return f5_fg_pool_parts(r, gran, lay, F5_PARTS_MOTION, margin, store, motion);
 }
 
 /* How many generated frames a real frame may carry in an FSR4 build. fg_on: Frame gen was built this session.

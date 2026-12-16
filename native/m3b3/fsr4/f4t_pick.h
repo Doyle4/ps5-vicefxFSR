@@ -393,6 +393,14 @@ static inline int f4t_verdict(double avg, double fps_lsfg, double fps_motion, bo
         return F4T_V_1440;
     return F4T_V_GO;
 }
+/* all20 (owner 12-16: with Frame gen OFF at launch the Generator row stepped MOTION <-> FSR3 only - LSFG came back
+ * only after a launch with FSR3's Frame gen): one generator a session, the row picks the next launch's generator. So it
+ * offers LSFG whenever LSFG is offered this session, or its switch is there (/data/ps5-fg-f4t-on, no -off) and the crash
+ * guard lets it be shown - also when f4t_start never ran (Frame gen OFF, or not built this session) */
+static inline bool f4t_row_offer(bool offered_now, bool on, bool off, bool guard_show)
+{
+    return offered_now || (on && !off && guard_show);
+}
 static inline const char *f4t_verdict_name(int v)
 {
     return v == F4T_V_GO        ? "GO both"

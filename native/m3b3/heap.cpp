@@ -145,7 +145,19 @@ static size_t g_hold_budget = 0, g_hold_taken = 0; /* the kernel bytes held chun
 static unsigned long long g_hold_refused = 0;      /* new chunks the hold refused */
 static size_t g_hold_refused_max = 0;              /* the largest request among them */
 
-static void *direct_alloc_locked(size_t size, size_t align)
+/* 2026-12-16 (F4W S0, THIET-KE-F4W-ONE-GEN.md 0.1): the first request under the compiler stack's size that took a freed
+ * block of that size or more (outside the hold, which never gives it). The next compile then finds no stack block and
+ * bumps a new one - with the second chunk full, a third 64 MiB chunk from the kernel ("E64"). Kept once (no behaviour
+ * change): what asked, how much, from where (the caller's return address), the block it took and the chunks then; the
+ * caller writes the note to ps5-heap.txt after the lock (heap_stack_note), lsfg_heap_stack_taken reads it back */
+static size_t g_stack_taken = 0, g_stack_taken_cap = 0;
+static const char *g_stack_taken_what = nullptr;
+static const void *g_stack_taken_by = nullptr;
+static int g_stack_taken_chunks = 0, g_stack_taken_scope = 0;
+static int g_stack_note_due = 0;
+static volatile int g_arena_scope = 0; /* the arena (below): > 0 while a pipeline is compiled (lsfg_heap_scope) */
+
+static void *direct_alloc_locked(size_t size, size_t align, const char *what, const void *by)
 {
     if (size == 0)
         size = 1;
@@ -165,6 +177,15 @@ static void *direct_alloc_locked(size_t size, size_t align)
             best = i;
     }
     if (best >= 0) {
+        if (g_stack_taken == 0 && size < LSFG_HOLD_KEEP && g_large[best].cap >= LSFG_HOLD_KEEP) {
+            g_stack_taken = size; /* F4W S0: once, the request that took the compiler stack's block */
+            g_stack_taken_cap = g_large[best].cap;
+            g_stack_taken_what = what;
+            g_stack_taken_by = by;
+            g_stack_taken_chunks = g_nchunks;
+            g_stack_taken_scope = __atomic_load_n(&g_arena_scope, __ATOMIC_ACQUIRE);
+            g_stack_note_due = 1;
+        }
         g_large[best].freed = false;
         g_large[best].size = size;
         return g_large[best].ptr;
@@ -261,12 +282,69 @@ extern "C" size_t lsfg_heap_room(size_t *tail, int *chunks)
     heap_unlock();
     return room;
 }
-
-static void *direct_alloc(size_t size, size_t align)
+/* F4W S0: the request that took the compiler stack's block (0: none yet this session); *cap: the block's capacity */
+extern "C" size_t lsfg_heap_stack_taken(size_t *cap)
 {
     heap_lock();
-    void *const p = direct_alloc_locked(size, align);
+    const size_t n = g_stack_taken;
+    if (cap)
+        *cap = g_stack_taken_cap;
     heap_unlock();
+    return n;
+}
+static char *put_x(char *o, unsigned long long v)
+{
+    static const char hx[] = "0123456789abcdef";
+    char t[20];
+    int n = 0;
+    do {
+        t[n++] = hx[v & 15u];
+        v >>= 4;
+    } while (v);
+    o = put_s(o, "0x");
+    while (n)
+        *o++ = t[--n];
+    return o;
+}
+/* F4W S0: the one note, written once its request has its block (outside the lock: open / write / close only) */
+static void heap_stack_note(void)
+{
+    heap_lock();
+    const int due = g_stack_note_due;
+    g_stack_note_due = 0;
+    const size_t size = g_stack_taken, cap = g_stack_taken_cap;
+    const char *const what = g_stack_taken_what ? g_stack_taken_what : "?";
+    const void *const by = g_stack_taken_by;
+    const int chunks = g_stack_taken_chunks, scope = g_stack_taken_scope;
+    heap_unlock();
+    if (!due || g_heap_notes >= 160)
+        return;
+    char b[320];
+    char *o = b;
+    o = put_s(o, "heap: the 32 MiB stack block was taken by a request of ");
+    o = put_u(o, size);
+    o = put_s(o, " bytes (");
+    o = put_s(o, what);
+    o = put_s(o, " from ");
+    o = put_x(o, (unsigned long long)(uintptr_t)by);
+    o = put_s(o, scope > 0 ? ", inside a pipeline compile" : ", outside a pipeline compile");
+    o = put_s(o, "; block ");
+    o = put_u(o, cap >> 10);
+    o = put_s(o, " KiB, module heap ");
+    o = put_u(o, (unsigned long long)chunks);
+    o = put_s(o, " chunks): the next compile's stack has no freed block - with the chunks full it takes a new 64 MiB chunk");
+    *o++ = (char)10;
+    heap_write(b, (size_t)(o - b));
+}
+
+static void *direct_alloc(size_t size, size_t align, const char *what, const void *by)
+{
+    heap_lock();
+    void *const p = direct_alloc_locked(size, align, what, by);
+    const int note = g_stack_note_due;
+    heap_unlock();
+    if (note)
+        heap_stack_note();
     return p;
 }
 
@@ -480,7 +558,7 @@ struct arena_hdr { uint32_t cap; uint16_t cls; uint16_t magic; uint64_t pad; }; 
 static uint8_t *g_arena_base = nullptr;
 static size_t g_arena_size = 0, g_arena_used = 0, g_arena_live = 0, g_arena_live_peak = 0;
 static void *g_arena_free[ARENA_CLASSES];
-static volatile int g_arena_scope = 0;
+/* g_arena_scope: above, with the F4W S0 note that reads it */
 static unsigned long long g_arena_allocs = 0, g_arena_full = 0;
 static unsigned long long g_arena_full_bytes = 0; /* what the requests it had no room for asked for, in all */
 static size_t g_arena_full_max = 0;               /* and the largest of them */
@@ -641,7 +719,7 @@ static void lsfg_heap_arena_line(const char *title)
 extern "C" void *malloc(size_t size)
 {
     if (size >= LSFG_LARGE_MIN) {
-        void *p = direct_alloc(size, LSFG_PAGE);
+        void *p = direct_alloc(size, LSFG_PAGE, "malloc", __builtin_return_address(0));
         if (p)
             return p;
         if (g_malloc) {
@@ -662,7 +740,7 @@ extern "C" void *malloc(size_t size)
             heap_small("malloc", size);
         return q;
     }
-    return direct_alloc(size, 16); /* before lsfg_heap_init: serve from direct memory too */
+    return direct_alloc(size, 16, "malloc", __builtin_return_address(0)); /* before lsfg_heap_init: serve from direct memory too */
 }
 
 extern "C" void free(void *p)
@@ -683,7 +761,7 @@ extern "C" void *calloc(size_t n, size_t s)
         return nullptr;
     const size_t total = n * s;
     if (total >= LSFG_LARGE_MIN) {
-        void *p = direct_alloc(total, LSFG_PAGE);
+        void *p = direct_alloc(total, LSFG_PAGE, "calloc", __builtin_return_address(0));
         if (p) {
             memset(p, 0, total);
             return p;
@@ -706,7 +784,7 @@ extern "C" void *calloc(size_t n, size_t s)
             heap_small("calloc", total);
         return q;
     }
-    void *p = direct_alloc(total ? total : 1, 16);
+    void *p = direct_alloc(total ? total : 1, 16, "calloc", __builtin_return_address(0));
     if (p)
         memset(p, 0, total ? total : 1);
     return p;
@@ -756,7 +834,7 @@ extern "C" int posix_memalign(void **memptr, size_t alignment, size_t size)
     if ((alignment & (alignment - 1)) != 0)
         return 22; /* EINVAL */
     if (size >= LSFG_LARGE_MIN || !g_posix_memalign) {
-        void *p = direct_alloc(size, alignment);
+        void *p = direct_alloc(size, alignment, "posix_memalign", __builtin_return_address(0));
         if (!p)
             return 12; /* ENOMEM */
         *memptr = p;

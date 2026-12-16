@@ -1241,7 +1241,8 @@ static void test_fan(void)
 
 /* F6f (owner 12-12): the Multiplier row reads X2, greyed, while the Generator row is not FSR3 (DYNAMIC / X3 / X4 are
  * FSR3's); on FSR3 it is open. The Generator row: three values, its help by what runs */
-static void gen_rows(bool fg_now, int gen, int f4s_gen, md_item out[3], int f4t_gen = -1)
+static void gen_rows(bool fg_now, int gen, int f4s_gen, md_item out[3], int f4t_gen = -1, int gen_run = MD_GEN_RUN_PICK,
+                     int f4fg = -1, bool gen_lean = false)
 {
     md_state s = {};
     s.render_top = 0;
@@ -1251,8 +1252,10 @@ static void gen_rows(bool fg_now, int gen, int f4s_gen, md_item out[3], int f4t_
     s.f4fg_now = fg_now;
     s.f4s_gen = f4s_gen;
     s.f4t_gen = f4t_gen;
+    s.gen_run = gen_run;   /* F4W S2 */
+    s.gen_lean = gen_lean; /* F4W S3 */
     s.v[IT_GEN] = gen;
-    s.v[IT_F4FG] = fg_now ? 1 : 0;
+    s.v[IT_F4FG] = f4fg >= 0 ? f4fg : fg_now ? 1 : 0;
     s.v[IT_MODE] = MODE_60_120;
     md_build_pages(s);
     const int ids[3] = {IT_GEN, IT_FGMULT, IT_F4FG};
@@ -2979,30 +2982,126 @@ static void test_f4t_menu(void)
     build_main();
 }
 
+/* F4W S2 (THIET-KE-F4W-ONE-GEN.md 4.1, 6.3): one generator a session - the Generator row shows the pick; with the
+ * generator this session runs (gen_run) the same, today's help for its state; another, "at the next launch"; none
+ * (-1), the next launch with real frames only now, the row open while the Frame gen row is ON. The Multiplier row
+ * follows what runs (with none, the pick) */
+static void test_f4w_menu(void)
+{
+#if G6_FSR4_F4
+    int cases = 0;
+    for (int pick = GEN_MOTION; pick <= GEN_FSR3; pick++)
+    {
+        char w[64];
+        snprintf(w, sizeof(w), "no frame gen, pick %d", pick);
+        check_help(MD_GEN_NONE_HELP[pick], w);
+        for (int run = GEN_MOTION; run <= GEN_FSR3; run++)
+        {
+            if (pick != run)
+            {
+                snprintf(w, sizeof(w), "pick %d, run %d", pick, run);
+                check_help(MD_GEN_NEXT_HELP[pick][run], w);
+            }
+            else
+                CHECK(MD_GEN_NEXT_HELP[pick][run] == nullptr, "the diagonal is never shown");
+            md_item r[3], t[3];
+            gen_rows(true, pick, F4S_MS_LIVE, r, -1, run);
+            gen_rows(true, pick, F4S_MS_LIVE, t); /* today's: no one-generator rule */
+            CHECK(r[0].nvals == 3 && !r[0].greyed, "pick %d, run %d: three values, open", pick, run);
+            CHECK(r[0].help == (pick == run ? t[0].help : MD_GEN_NEXT_HELP[pick][run]), "pick %d, run %d: the help", pick,
+                  run);
+            /* the Multiplier row: greyed at X2 unless FSR3 runs */
+            if (r[1].nvals > 0)
+                CHECK(r[1].greyed == (run != GEN_FSR3) && (r[1].help == MD_FGMULT_X2_HELP) == (run != GEN_FSR3),
+                      "pick %d, run %d: the Multiplier row follows what runs", pick, run);
+            cases++;
+        }
+    }
+    /* pick == run: today's help for every state - FSR3's six, LSFG's eight */
+    for (int st = 0; st < F4S_MS_COUNT; st++)
+    {
+        md_item r[3];
+        gen_rows(true, GEN_FSR3, st, r, -1, GEN_FSR3);
+        CHECK(r[0].help == MD_GEN_F4_FSR3_HELP[st], "FSR3 runs, state %d: today's help", st);
+        cases++;
+    }
+#if G6_FSR4_LSFG
+    for (int st = 0; st < MD_F4T_MS_COUNT; st++)
+    {
+        md_item r[3];
+        gen_rows(true, GEN_LSFG, F4S_MS_WAIT, r, st, GEN_LSFG);
+        CHECK(r[0].help == MD_GEN_F4T_HELP[st], "LSFG runs, state %d: today's help", st);
+        cases++;
+        /* F4W S3: an LSFG session without MOTION - the same states, real frames where MOTION ran */
+        char w[48];
+        snprintf(w, sizeof(w), "LSFG without MOTION, state %d", st);
+        check_help(MD_GEN_F4T_LEAN_HELP[st], w);
+        gen_rows(true, GEN_LSFG, F4S_MS_WAIT, r, st, GEN_LSFG, -1, true);
+        CHECK(r[0].help == MD_GEN_F4T_LEAN_HELP[st] && !strstr(r[0].help, "MOTION run"),
+              "LSFG without MOTION, state %d: its own help, never MOTION running", st);
+        CHECK((st == F4S_MS_NONE || st == F4S_MS_LIVE) == (MD_GEN_F4T_LEAN_HELP[st] == MD_GEN_F4T_HELP[st] ||
+                                                           strcmp(MD_GEN_F4T_LEAN_HELP[st], MD_GEN_F4T_HELP[st]) == 0),
+              "LSFG without MOTION, state %d: only the running states read as before", st);
+        /* the lean flag changes LSFG's helps only: MOTION / FSR3 picks and the other runs read as without it */
+        for (int pick = GEN_MOTION; pick <= GEN_FSR3; pick++)
+        {
+            md_item a[3], b[3];
+            gen_rows(true, pick, F4S_MS_LIVE, a, -1, GEN_LSFG, -1, true);
+            gen_rows(true, pick, F4S_MS_LIVE, b, -1, GEN_LSFG);
+            CHECK(a[0].help == b[0].help && a[1].greyed == b[1].greyed, "lean, pick %d: as without it", pick);
+        }
+    }
+#endif
+    /* none this session: the Frame gen row ON - open, the next launch; OFF - greyed, as before */
+    for (int pick = GEN_MOTION; pick <= GEN_FSR3; pick++)
+    {
+        md_item r[3];
+        gen_rows(false, pick, F4S_MS_NONE, r, -1, -1, 1);
+        CHECK(!r[0].greyed && r[0].help == MD_GEN_NONE_HELP[pick], "none, Frame gen ON, pick %d: open, the next launch",
+              pick);
+        if (r[1].nvals > 0)
+            CHECK(r[1].greyed == (pick != GEN_FSR3), "none, pick %d: the Multiplier row follows the pick", pick);
+        gen_rows(false, pick, F4S_MS_NONE, r, -1, -1, 0);
+        CHECK(r[0].greyed && r[0].help == MD_GEN_F4_OFF_HELP, "none, Frame gen OFF, pick %d: greyed as before", pick);
+        cases += 2;
+    }
+    CHECK(cases == 9 + F4S_MS_COUNT + (G6_FSR4_LSFG ? MD_F4T_MS_COUNT : 0) + 6, "%d cases", cases);
+#endif
+    build_main();
+}
+
 /* --dump <file>: the main page rendered with the Generator row on each value (f4t_gen -1, not offered), byte for byte:
- * run_menu_test.sh compares the FSR4 build's with the LSFG build's (THIET-KE-F4T-LSFG.md 4.2: the same menu) */
+ * run_menu_test.sh compares the FSR4 build's with the LSFG build's (THIET-KE-F4T-LSFG.md 4.2: the same menu). F4W S2:
+ * and with each generator this session runs (gen_run), and none */
 static int dump_main(const char *path)
 {
     FILE *f = fopen(path, "wb");
     if (!f)
         return 1;
-    for (int gen = 0; gen < 3; gen++)
-        for (int fg = 0; fg < 2; fg++)
-        {
-            md_item r[3];
-            gen_rows(fg != 0, gen, F4S_MS_LIVE, r);
-            const int gr = md_row_of(0, IT_GEN);
-            md_view v = {};
-            v.page = 0, v.sel = gr >= 0 ? gr : 0, v.real_fps = 40, v.gen_fps = 80;
-            for (int i = 0; i < g_md_rcount[0]; i++)
-                v.vals[i] = g_md_rowid[0][i] == IT_GEN ? gen : 0;
-            memset(g_cv, 0, sizeof(g_cv));
-            md_render(g_cv, v);
-            fwrite(g_cv, 1, sizeof(g_cv), f);
-            for (int k = 0; k < 3; k++)
-                if (r[k].help)
-                    fputs(r[k].help, f);
-        }
+    for (int run = MD_GEN_RUN_PICK; run <= GEN_FSR3; run++)
+        for (int gen = 0; gen < 3; gen++)
+            for (int fg = 0; fg < 2; fg++)
+            {
+                md_item r[3];
+                gen_rows(fg != 0, gen, F4S_MS_LIVE, r, -1, run, run == -1 ? 1 : -1);
+                if (run == MD_GEN_RUN_PICK) /* the page itself once; the runs change the rows' helps and greying */
+                {
+                    const int gr = md_row_of(0, IT_GEN);
+                    md_view v = {};
+                    v.page = 0, v.sel = gr >= 0 ? gr : 0, v.real_fps = 40, v.gen_fps = 80;
+                    for (int i = 0; i < g_md_rcount[0]; i++)
+                        v.vals[i] = g_md_rowid[0][i] == IT_GEN ? gen : 0;
+                    memset(g_cv, 0, sizeof(g_cv));
+                    md_render(g_cv, v);
+                    fwrite(g_cv, 1, sizeof(g_cv), f);
+                }
+                for (int k = 0; k < 3; k++)
+                {
+                    if (r[k].help)
+                        fputs(r[k].help, f);
+                    fputc(r[k].greyed ? 'g' : 'o', f);
+                }
+            }
     fclose(f);
     return 0;
 }
@@ -3012,6 +3111,7 @@ int main(int argc, char **argv)
     if (argc == 3 && strcmp(argv[1], "--dump") == 0)
         return dump_main(argv[2]);
     test_f4t_menu();
+    test_f4w_menu();
     test_menukey();
     test_f6g_frame_gen();
     test_fan();

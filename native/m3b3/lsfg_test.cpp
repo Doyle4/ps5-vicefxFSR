@@ -324,6 +324,12 @@ static bool g_f5_x4_asked = false;
 /* F4o (fsr4/f5_pick.h f5_tier_one): the Generator row was LSFG at launch and its layout fit - FSR4 with its 1440p pairs
  * only beside the x2 diet store (g_f4q_diet true with it), Output held at 1440P as on the x3 layout */
 static bool g_f4o_lsfg = false;
+/* F4W S2 (THIET-KE-F4W-ONE-GEN.md 4): one frame generator a session - the generator this session was built for, the
+ * Generator row's pick at launch (fsr4/f5_pick.h F5_ONE_*; -1: Frame gen not asked). Set once by fsr4_f4.inc
+ * f4q_diet_decide; the row's later picks apply at the next launch. g_f4o_live: the legacy layout - the row switches
+ * live as F4o did (/data/ps5-fg-f4o-live, or a measure switch that needs two generators built), read at module start */
+static int g_f4o_gen = -1;
+static bool g_f4o_live = false;
 /* F4j: UNLOCK FG 120HZ (Mode 60 -> 120 with MOTION beside FSR4, the base below 60): the generated frame's phase follows
  * the real frame rate - t = 1 - vblank / (EMA of the game's flip intervals), 0.5 .. 0.75 - because it is shown one
  * vblank before the next real frame, not halfway. Set by poll_live_switches (adapt), measured by flip_hook

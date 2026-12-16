@@ -10,8 +10,12 @@
  * (5) f5_holds_1440; (6) f4o_free_due and (7) f4o_build_wait, every case and the settle's edge;
  * (8) a model of the worker (a block each 33 ms, the GPU two blocks behind, f4_poll each 500 ms in the order f4o_row_poll,
  *     f4t_poll, f4s_poll): passing through FSR3 on the way to LSFG builds nothing, never two generators built at once,
- *     the one left is freed only once the GPU has run its last block, the measure keeps both. */
+ *     the one left is freed only once the GPU has run its last block, the measure keeps both.
+ * F4W (THIET-KE-F4W-ONE-GEN.md 6.3), one generator a session: (9) f5_tier_w with all18's numbers and 200 000 random
+ * kernels; (10) f4o_gate_need; (11) f4o_block; (12) the row's values <-> F5_ONE_*; (13) f4t_pick with the session's
+ * generator in place of the row. */
 #include "../f4o_pick.h"
+#include "../f4t_pick.h"
 #include "../f5_pick.h"
 #include <cstdio>
 #include <cstdlib>
@@ -298,6 +302,208 @@ static void test_model(void)
     printf("(8) the worker model: pass-through builds nothing, one at a time, frees after the GPU, the measure keeps both\n");
 }
 
+/* ---- F4W (THIET-KE-F4W-ONE-GEN.md 6.3): one frame generator a session ---- */
+/* (9) f5_tier_w with all18's numbers (design 1.3: K0 546, FSR4 286 / 168, pools MOTION 178, FSR3 lean 134 / 174 / 214,
+ *     LSFG 68 as estimated and 70 as f5_fg_pool_parts places the store + the tags), then 200 000 random kernels */
+static void test_tier_w(void)
+{
+    const uint64_t K = MIB(546), ALL = MIB(286), N1440 = MIB(168);
+    const f5_pools motion = {MIB(178), 0, 0, MIB(68)}, lean = {MIB(134), MIB(174), MIB(214), MIB(68)};
+    uint64_t take = 0;
+    bool passed = false;
+    const auto kept = [&](uint64_t pool) { return (int64_t)K - (int64_t)take - (int64_t)pool; };
+    CHECK(f5_tier_w(K, K, ALL, N1440, motion, f5_asks{true, false, false}, F5_ONE_MOTION, &passed, &take) == F5_TIER_BOTH &&
+              take == ALL && passed && kept(MIB(178)) == (int64_t)MIB(82),
+          "all18, MOTION x2: BOTH, 82 kept, x3 passed over");
+    CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{}, F5_ONE_FSR3, &passed, &take) == F5_TIER_BOTH && take == ALL &&
+              !passed && kept(MIB(134)) == (int64_t)MIB(126),
+          "all18, FSR3 x2 lean: BOTH, 126 kept");
+    CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{true, false, false}, F5_ONE_FSR3, &passed, &take) == F5_TIER_X3 &&
+              take == N1440 && kept(MIB(174)) == (int64_t)MIB(204),
+          "all18, FSR3 x3 lean at 1440P: X3, 204 kept");
+    CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{false, true, false}, F5_ONE_FSR3, &passed, &take) == F5_TIER_X4 &&
+              take == N1440 && kept(MIB(214)) == (int64_t)MIB(164),
+          "all18, FSR3 x4 lean at 1440P: X4, 164 kept");
+    CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{true, false, false}, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG &&
+              take == N1440 && passed && kept(MIB(68)) == (int64_t)MIB(310),
+          "all18, LSFG without the 4K ask: LSFG at 1440P, 310 kept, x3 passed over");
+    CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_4K &&
+              take == ALL && !passed && kept(MIB(68)) == (int64_t)MIB(192),
+          "all18, LSFG with the 4K ask: LSFG_4K, 192 kept");
+    const f5_pools placed = {MIB(178), 0, 0, MIB(70)};
+    CHECK(f5_tier_w(K, K, ALL, N1440, placed, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) ==
+                  F5_TIER_LSFG_4K &&
+              kept(MIB(70)) == (int64_t)MIB(190),
+          "all18, LSFG 4K with the store + tags placed (70): 190 kept");
+    /* the 4K ask short, 1440P fits: LSFG at 1440P; neither fits: NONE, never MOTION's layout */
+    CHECK(f5_tier_w(MIB(400), MIB(400), ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) ==
+                  F5_TIER_LSFG &&
+              take == N1440,
+          "LSFG 4K short (46 kept), 1440P fits: LSFG");
+    CHECK(f5_tier_w(MIB(300), MIB(300), ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) ==
+                  F5_TIER_NONE &&
+              take == ALL,
+          "LSFG fits nowhere (64 kept at 1440P): NONE, FSR4 with all its pairs");
+    CHECK(f5_tier_w(K, K, ALL, 0, lean, f5_asks{}, F5_ONE_LSFG, &passed, &take) == F5_TIER_NONE,
+          "LSFG without a 1440p pair and without the 4K ask: NONE");
+    CHECK(f5_tier_w(K, K, ALL, 0, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_4K,
+          "LSFG without a 1440p pair, the 4K ask: LSFG_4K");
+    CHECK(f5_tier_w(K, ALL - 1u, ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) ==
+              F5_TIER_LSFG,
+          "LSFG 4K: the largest block a byte under FSR4's 286 - LSFG at 1440P");
+    {
+        const uint64_t edge = ALL + MIB(68) + F5_HEADROOM;
+        CHECK(f5_tier_w(edge, edge, ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) ==
+                  F5_TIER_LSFG_4K,
+              "LSFG 4K at the edge: fits");
+        CHECK(f5_tier_w(edge - 1u, edge - 1u, ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed,
+                        &take) == F5_TIER_LSFG,
+              "LSFG 4K a byte short: 1440P");
+    }
+    CHECK(!f5_holds_1440(F5_TIER_LSFG_4K) && !f5_holds_1440(F5_TIER_NONE) && f5_holds_1440(F5_TIER_LSFG),
+          "LSFG_4K and NONE: Output not held; LSFG: held");
+    CHECK(f5_tier_pool(F5_TIER_LSFG_4K, lean) == MIB(68) && f5_tier_pool(F5_TIER_LSFG, lean) == MIB(68) &&
+              f5_tier_pool(F5_TIER_X3, lean) == MIB(174) && f5_tier_pool(F5_TIER_X4, lean) == MIB(214) &&
+              f5_tier_pool(F5_TIER_BOTH, lean) == MIB(134) && f5_tier_pool(F5_TIER_BOTH_M8, lean) == MIB(134) &&
+              f5_tier_pool(F5_TIER_F4N, lean) == 0 && f5_tier_pool(F5_TIER_NONE, lean) == 0,
+          "f5_tier_pool: each tier's pool");
+    int n_4k = 0, n_none = 0;
+    for (int i = 0; i < 200000; i++)
+    {
+        const uint64_t sum = rnd() % MIB(700), big = rnd() % 4u == 0u ? rnd() % (sum + 1u) : sum;
+        const uint64_t all = rnd() % MIB(320), n1440 = rnd() % 5u == 0u ? 0u : rnd() % (all + 1u);
+        f5_pools p = {};
+        p.x2 = rnd() % 6u == 0u ? 0u : rnd() % MIB(260);
+        p.x3 = rnd() % MIB(300);
+        p.x4 = rnd() % MIB(320);
+        p.lsfg = rnd() % 6u == 0u ? 0u : rnd() % MIB(120);
+        const f5_asks a = {(rnd() & 1u) != 0, (rnd() & 1u) != 0, (rnd() & 1u) != 0};
+        uint64_t t0 = 0, t1 = 0;
+        bool ps = true;
+        /* MOTION: f5_tier without the asks, to the byte */
+        const int m = f5_tier_w(sum, big, all, n1440, p, a, F5_ONE_MOTION, &ps, &t1);
+        CHECK(m == f5_tier(sum, big, all, n1440, p.x2, p.x3, p.x4, false, false, &t0) && t0 == t1 && ps == (a.x3 || a.x4),
+              "MOTION: f5_tier without the x3 / x4 asks, to the byte");
+        /* FSR3: f5_tier with the asks, to the byte (its lean pools are the caller's) */
+        const int f = f5_tier_w(sum, big, all, n1440, p, a, F5_ONE_FSR3, &ps, &t1);
+        CHECK(f == f5_tier(sum, big, all, n1440, p.x2, p.x3, p.x4, a.x3, a.x4, &t0) && t0 == t1 && !ps,
+              "FSR3: f5_tier with the asks, to the byte");
+        /* LSFG: only its own tiers, the 4K one only when asked */
+        const int l = f5_tier_w(sum, big, all, n1440, p, a, F5_ONE_LSFG, &ps, &t1);
+        CHECK(l == F5_TIER_LSFG_4K || l == F5_TIER_LSFG || l == F5_TIER_NONE, "LSFG: never a MOTION / FSR3 tier");
+        CHECK(l != F5_TIER_LSFG_4K || a.lsfg_4k, "LSFG_4K only when asked");
+        CHECK((l == F5_TIER_LSFG_4K) == (a.lsfg_4k && f5_fits_all(sum, big, all, p.lsfg)), "LSFG_4K exactly when it fits");
+        CHECK((l == F5_TIER_NONE) == (!(a.lsfg_4k && f5_fits_all(sum, big, all, p.lsfg)) &&
+                                      !f5_fits_1440(sum, big, n1440, p.lsfg)),
+              "NONE exactly when neither fits");
+        CHECK(l != F5_TIER_LSFG || t1 == n1440, "LSFG: the 1440p pairs");
+        CHECK(l == F5_TIER_LSFG ? t1 == n1440 : t1 == all, "LSFG_4K / NONE: all the pairs");
+        n_4k += l == F5_TIER_LSFG_4K;
+        n_none += l == F5_TIER_NONE;
+        /* every tier with a pool keeps the game's 80 after FSR4's take and that pool, the largest block holding each */
+        const int tiers[3] = {m, f, l};
+        for (int k = 0; k < 3; k++)
+        {
+            uint64_t tk = 0;
+            bool pk = false;
+            const int g = k == 0 ? F5_ONE_MOTION : k == 1 ? F5_ONE_FSR3 : F5_ONE_LSFG;
+            (void)f5_tier_w(sum, big, all, n1440, p, a, g, &pk, &tk);
+            const uint64_t pool = f5_tier_pool(tiers[k], p);
+            if (tiers[k] == F5_TIER_F4N || tiers[k] == F5_TIER_NONE)
+                continue;
+            CHECK(pool != 0 && (int64_t)sum - (int64_t)tk - (int64_t)pool >= (int64_t)F5_HEADROOM && big >= tk && big >= pool,
+                  "a tier with a pool keeps 80 and the largest block holds each");
+        }
+    }
+    CHECK(n_4k > 1000 && n_none > 1000, "the random kernels reach LSFG_4K and NONE");
+    printf("(9) f5_tier_w: all18 MOTION 82, FSR3 x2 126 / x3 204 / x4 164 (lean), LSFG 310 / 4K 192 (store + tags placed: "
+           "190); 200 000 random kernels (LSFG_4K %d, NONE %d)\n",
+           n_4k, n_none);
+}
+/* (10) f4o_gate_need: (2, off) 72, (3, off) 8, (any, on) 8 */
+static void test_gate_need(void)
+{
+    CHECK(f4o_gate_need(2, false) == MIB(72), "2 chunks, keep-stack off: 72");
+    CHECK(f4o_gate_need(3, false) == MIB(8), "3 chunks: 8");
+    for (int c = 0; c <= 6; c++)
+    {
+        CHECK(f4o_gate_need(c, true) == MIB(8), "keep-stack on: 8 whatever the chunks");
+        CHECK(f4o_gate_need(c, false) == (c >= 3 ? MIB(8) : MIB(72)), "keep-stack off: 72 until the third chunk");
+    }
+    printf("(10) f4o_gate_need\n");
+}
+/* (11) f4o_block: every row of design 3's table, and all 16 inputs */
+static void test_block(void)
+{
+    CHECK(f4o_block(false, false, false, false) == F4O_B_COPY_ONLY, "not built yet / failed / LEAK: real frame only");
+    CHECK(f4o_block(true, true, true, false) == F4O_B_WHOLE, "a reset / Focus / capture hold: whole");
+    CHECK(f4o_block(false, false, true, false) == F4O_B_WHOLE, "a hold, not built: whole");
+    CHECK(f4o_block(true, true, false, true) == F4O_B_COPY_ONLY, "g_fg_copy: real frame only");
+    CHECK(f4o_block(true, false, false, false) == F4O_B_COPY_ONLY, "HDR without 10-bit views / held back: real only");
+    CHECK(f4o_block(true, true, false, false) == F4O_B_GENERATE, "built and can: generates");
+    for (int m = 0; m < 16; m++)
+    {
+        const bool built = m & 1, can = m & 2, hold = m & 4, copy = m & 8;
+        const int b = f4o_block(built, can, hold, copy);
+        CHECK((b == F4O_B_WHOLE) == hold, "WHOLE exactly when held");
+        CHECK((b == F4O_B_GENERATE) == (built && can && !hold && !copy), "GENERATE exactly when built, can, no hold, no copy");
+        const int w = f4o_nogen_why(built, can, copy);
+        CHECK(hold || (b == F4O_B_COPY_ONLY) == (w != F4O_NG_NONE), "a reason exactly for a copy-only block");
+        CHECK(w >= 0 && w < F4O_NG_COUNT, "a reason in range");
+        CHECK(built || w == F4O_NG_NOT_BUILT, "not built: that reason first");
+    }
+    printf("(11) f4o_block: design 3's rows, 16 inputs\n");
+}
+/* (12) the Generator row's values <-> F5_ONE_*, both ways */
+static void test_map(void)
+{
+    CHECK(F4O_ROW_MOTION == 0 && F4O_ROW_LSFG == 1 && F4O_ROW_FSR3 == 2, "the row's values as menu_draw.h's GEN_*");
+    CHECK(F5_ONE_MOTION == 0 && F5_ONE_FSR3 == 1 && F5_ONE_LSFG == 2, "F5_ONE_* as f5_pick.h has them");
+    CHECK(f4o_one_of_row(F4O_ROW_MOTION) == F5_ONE_MOTION && f4o_one_of_row(F4O_ROW_LSFG) == F5_ONE_LSFG &&
+              f4o_one_of_row(F4O_ROW_FSR3) == F5_ONE_FSR3,
+          "row -> F5_ONE_*");
+    CHECK(f4o_row_of_one(F5_ONE_MOTION) == F4O_ROW_MOTION && f4o_row_of_one(F5_ONE_LSFG) == F4O_ROW_LSFG &&
+              f4o_row_of_one(F5_ONE_FSR3) == F4O_ROW_FSR3,
+          "F5_ONE_* -> row");
+    for (int v = 0; v < 3; v++)
+    {
+        CHECK(f4o_row_of_one(f4o_one_of_row(v)) == v, "row -> one -> row");
+        CHECK(f4o_one_of_row(f4o_row_of_one(v)) == v, "one -> row -> one");
+    }
+    CHECK(f4o_row_of_one(-1) == -1 && f4o_row_of_one(3) == -1, "no generator: -1");
+    CHECK(f4o_one_of_row(-1) == F5_ONE_MOTION && f4o_one_of_row(3) == F5_ONE_MOTION, "an unknown row: MOTION");
+    printf("(12) GEN_* <-> F5_ONE_*\n");
+}
+/* (13) f4t_pick / f4s_block_gen with the session's generator in place of the row (design 4.3): the row equal to it is
+ *      today's rule to the value; a row that differs never gets its own generator shown */
+static void test_session_pick(void)
+{
+    int cases = 0;
+    const int wins[4] = {-1, F4T_GEN_FSR3, F4T_GEN_LSFG, F4T_GEN_MOTION};
+    for (uint32_t gens = 0; gens <= 3; gens++)
+        for (int wi = 0; wi < 4; wi++)
+            for (int m = 0; m < 32; m++)
+                for (int run = F5_ONE_MOTION; run <= F5_ONE_LSFG; run++)
+                    for (int row = 0; row < 3; row++)
+                    {
+                        const bool frz = m & 1, fc = m & 2, lo = m & 4, lc = m & 8, ld = m & 16;
+                        const int rr = f4o_row_of_one(run);
+                        const int g = f4t_pick(gens, wins[wi], frz, rr, fc, lo, lc, ld);
+                        if (row == rr)
+                            CHECK(g == f4t_pick(gens, wins[wi], frz, row, fc, lo, lc, ld), "row == run: today's rule");
+                        else if (wins[wi] < 0)
+                        {
+                            const int row_live = row == F4O_ROW_FSR3 ? F4T_GEN_FSR3_LIVE
+                                                 : row == F4O_ROW_LSFG ? F4T_GEN_LSFG_LIVE
+                                                                       : -1;
+                            CHECK(g != row_live, "row != run: never the row's generator shown");
+                        }
+                        cases++;
+                    }
+    CHECK(cases == 4 * 4 * 32 * 3 * 3, "every case");
+    printf("(13) f4t_pick with the session's generator: %d cases\n", cases);
+}
+
 int main(void)
 {
     test_random();
@@ -306,6 +512,11 @@ int main(void)
     test_free_due();
     test_build_wait();
     test_model();
+    test_tier_w();
+    test_gate_need();
+    test_block();
+    test_map();
+    test_session_pick();
     printf("f4o_pick_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

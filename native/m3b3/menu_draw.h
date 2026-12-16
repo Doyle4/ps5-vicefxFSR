@@ -161,6 +161,7 @@ enum
     GEN_LSFG,
     GEN_FSR3
 };
+#define MD_GEN_RUN_PICK (-2) /* F4W S2: md_state.gen_run not given - the row's pick runs (no one-generator rule) */
 /* F4s step 4: FSR3's state this session, for the F4 builds' Generator row (fsr4/fsr4_f4s.inc f4s_menu_state) */
 enum
 {
@@ -175,7 +176,7 @@ enum
 /* F4t (fsr4/fsr4_f4t.inc, G6_FSR4_LSFG=1): LSFG's state for the Generator row - F4S_MS_*, then two of its own */
 enum
 {
-    MD_F4T_MS_4K = F4S_MS_COUNT, /* LSFG picked at Output 4K without /data/ps5-fg-f4t-4k: MOTION there */
+    MD_F4T_MS_4K = F4S_MS_COUNT, /* LSFG picked at Output 4K with /data/ps5-fg-f4t-no4k: MOTION there */
     MD_F4T_MS_SDR,               /* 10-bit buffers and no usable 10-bit views: MOTION in HDR */
     MD_F4T_MS_COUNT
 };
@@ -539,19 +540,43 @@ static const char *const MD_GEN_F4_MOTION_HELP =
 static const char *const MD_GEN_F4_LSFG_HELP =
     "LSFG is not in the FSR4 build: MOTION runs.\nLeft / right picks MOTION or FSR3.";
 #if G6_FSR4_LSFG
-/* F4t: LSFG offered in the Generator row (/data/ps5-fg-f4t-on) - [F4S_MS_*, MD_F4T_MS_*] while it is picked */
+/* F4t: LSFG offered in the Generator row (F8: always, unless /data/ps5-fg-f4t-off) - [F4S_MS_*, MD_F4T_MS_*] while it is picked */
 static const char *const MD_GEN_F4T_HELP[MD_F4T_MS_COUNT] = {
     "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
     "LSFG is being built: a few seconds without\ngenerated frames. MOTION runs until then.",
     "LSFG: no room to build it now. Leave it picked\nand restart the game. MOTION runs meanwhile.",
     "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
+    "LSFG could not start: is Lossless.dll in\n/data/ps5-lsfg? MOTION runs (the log says why).",
     "LSFG cannot run this session (the FSR4 log says\nwhy). MOTION runs.",
-    "LSFG cannot run this session (the FSR4 log says\nwhy). MOTION runs.",
-    "LSFG is not cleared for Output 4K beside FSR4:\nMOTION runs at 4K, LSFG at 1440P.",
+    "LSFG held at 1440P (/data/ps5-fg-f4t-no4k):\nMOTION runs at 4K, LSFG at 1440P.",
     "LSFG needs SDR on this console: its 10-bit path\nfailed. MOTION runs in HDR."};
+/* F4W S3: the same states in an LSFG session without MOTION (md_state.gen_lean): real frames where MOTION ran */
+static const char *const MD_GEN_F4T_LEAN_HELP[MD_F4T_MS_COUNT] = {
+    "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
+    "LSFG is being built: a few seconds without\ngenerated frames. Real frames only until then.",
+    "LSFG: no room to build it this session. Restart\nthe game. Real frames only meanwhile.",
+    "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
+    "LSFG could not start: is Lossless.dll in\n/data/ps5-lsfg? Real frames only this session.",
+    "LSFG cannot run this session (the FSR4 log says\nwhy). Real frames only: no MOTION this session.",
+    "LSFG held at 1440P (/data/ps5-fg-f4t-no4k):\nreal frames only at 4K, LSFG at 1440P.",
+    "LSFG needs SDR on this console: real frames only\nin HDR. Pick FSR3 or MOTION and restart."};
 #endif
 static const char *const MD_GEN_F4_OFF_HELP =
     "Frame gen does not run this session (Frame gen row).\nThe generator is picked while it runs.";
+/* F4W S2 (THIET-KE-F4W-ONE-GEN.md 4.1): one generator a session - the row shows the pick, which applies at the next
+ * launch. [pick][run]: the pick differs from the generator this session runs (GEN_*; the diagonal is never shown) */
+static const char *const MD_GEN_NEXT_HELP[3][3] = {
+    {nullptr, "MOTION at the next launch: restart the game to apply.\nLSFG runs until then.",
+     "MOTION at the next launch: restart the game to apply.\nFSR3 runs until then."},
+    {"LSFG at the next launch: restart the game to apply.\nMOTION runs until then.", nullptr,
+     "LSFG at the next launch: restart the game to apply.\nFSR3 runs until then."},
+    {"FSR3 at the next launch: restart the game to apply.\nMOTION runs until then.",
+     "FSR3 at the next launch: restart the game to apply.\nLSFG runs until then.", nullptr}};
+/* ... and no frame gen this session (Frame gen ON at the next launch, nothing built now): [pick] */
+static const char *const MD_GEN_NONE_HELP[3] = {
+    "MOTION at the next launch: restart the game to apply.\nNo frame gen this session (the FSR4 log says why).",
+    "LSFG at the next launch: restart the game to apply.\nNo frame gen this session (the FSR4 log says why).",
+    "FSR3 at the next launch: restart the game to apply.\nNo frame gen this session (the FSR4 log says why)."};
 /* F6f: the Multiplier row while the Generator row is on MOTION (x2 only) */
 static const char *const MD_FGMULT_X2_HELP =
     "MOTION is x2 only: 1 generated after each real frame.\nPick Generator FSR3 for DYNAMIC / X3 / X4.";
@@ -639,11 +664,20 @@ struct md_state
     bool rcas_f4 = false; /* F4l: the upscaler is FSR4 (either): the Sharpness row drives the chain's RCAS */
     int f4s_gen = 0;      /* F4s step 4: FSR3's state for the Generator row (F4S_MS_*, fsr4/fsr4_f4s.inc) */
     int f4t_gen = -1;     /* F4t: LSFG's state for the row (F4S_MS_* / MD_F4T_MS_*); -1: LSFG not offered */
+    /* F4W S2: the generator this session runs (GEN_*), -1: none this session; MD_GEN_RUN_PICK: the row's pick (no
+     * one-generator rule - the help and the Multiplier row as before F4W) */
+    int gen_run = MD_GEN_RUN_PICK;
+    bool gen_lean = false; /* F4W S3: an LSFG session without MOTION - LSFG's helps say real frames, not MOTION */
     /* the VI-Patch page's cross-check (md_vp_builtin_set): the Game patches row (IT_FOV, IT_WSTORY, IT_OVERLAY) whose
      * change switched a VI-Patch pick off, and that row's help saying so; -1 none */
     int vp_note_item = -1;
     const char *vp_note_help = nullptr;
 };
+/* F4W S2: the generator the Multiplier row follows - the one this session runs; with none (or no rule), the pick */
+static inline int md_gen_mult(const md_state &s)
+{
+    return s.gen_run >= 0 ? s.gen_run : s.v[IT_GEN];
+}
 /* the Generator row's press in an FSR4 build (menu.inc): MOTION <-> FSR3, LSFG stepped over (it is not beside FSR4);
  * F4t, LSFG offered (/data/ps5-fg-f4t-on): MOTION -> FSR3 -> LSFG and back - FSR3 before LSFG, for passing over LSFG
  * would start its build. n: the row's values (3 with FSR3, 2 without); cur outside them: an end */
@@ -764,19 +798,29 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
 #if G6_FSR4_F4
         else if (id == IT_GEN) /* F4s step 4: MOTION / FSR3 beside FSR4 (menu.inc steps over LSFG) */
         {
-            it.greyed = !s.f4fg_now;
-            it.help = !s.f4fg_now    ? MD_GEN_F4_OFF_HELP
+            /* F4W S2: one generator a session - the pick applies at the next launch. Greyed only while nothing runs and
+             * the Frame gen row is OFF (with it ON, the pick is the next launch's generator) */
+            const bool rule = s.gen_run != MD_GEN_RUN_PICK;
+            const int pk = v >= GEN_MOTION && v <= GEN_FSR3 ? v : GEN_MOTION;
+            const int run = !rule ? (s.f4fg_now ? pk : -1) : s.gen_run >= GEN_MOTION && s.gen_run <= GEN_FSR3 ? s.gen_run
+                            : s.gen_run < 0                                                                ? -1
+                                                                                                           : pk;
+            it.greyed = !s.f4fg_now && (!rule || s.v[IT_F4FG] < 1);
+            it.help = it.greyed       ? MD_GEN_F4_OFF_HELP
+                      : run < 0       ? MD_GEN_NONE_HELP[pk]
+                      : run != pk     ? MD_GEN_NEXT_HELP[pk][run]
                       : v == GEN_FSR3 ? MD_GEN_F4_FSR3_HELP[s.f4s_gen >= 0 && s.f4s_gen < F4S_MS_COUNT ? s.f4s_gen : 0]
 #if G6_FSR4_LSFG
                       : v == GEN_LSFG && s.f4t_gen >= 0 /* F4t: offered (/data/ps5-fg-f4t-on) */
-                          ? MD_GEN_F4T_HELP[s.f4t_gen < MD_F4T_MS_COUNT ? s.f4t_gen : 0]
+                          ? (s.gen_lean ? MD_GEN_F4T_LEAN_HELP : MD_GEN_F4T_HELP)[s.f4t_gen < MD_F4T_MS_COUNT ? s.f4t_gen : 0]
 #endif
                       : v == GEN_LSFG ? MD_GEN_F4_LSFG_HELP
                                       : MD_GEN_F4_MOTION_HELP;
         }
         /* F6f (owner 12-12): DYNAMIC / X3 / X4 are FSR3's, so every value reads X2, greyed, while the Generator row is
-         * on MOTION - a pick for the next launch too */
-        else if (id == IT_FGMULT && s.v[IT_GEN] != GEN_FSR3)
+         * on MOTION - a pick for the next launch too. F4W S2: while the generator this session runs is not FSR3 (with
+         * none running, the pick's) */
+        else if (id == IT_FGMULT && md_gen_mult(s) != GEN_FSR3)
         {
             it.greyed = true;
             for (int j = 0; j < it.nvals && j < MD_MAX_VALS; j++)

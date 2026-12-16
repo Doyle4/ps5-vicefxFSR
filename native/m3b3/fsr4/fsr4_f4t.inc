@@ -44,7 +44,8 @@ static_assert(F4T_SAME(F4T_MS_NONE, F4S_MS_NONE) && F4T_SAME(F4T_MS_WAIT, F4S_MS
 #define F4T_FLAG_MS "/data/ps5-fg-f4t-ms"
 #define F4T_FLAG_ON "/data/ps5-fg-f4t-on"
 #define F4T_FLAG_OFF "/data/ps5-fg-f4t-off"
-#define F4T_FLAG_4K "/data/ps5-fg-f4t-4k"
+#define F4T_FLAG_4K "/data/ps5-fg-f4t-4k" /* F8: not needed any more - the 4K layout is the default */
+#define F4T_FLAG_NO4K "/data/ps5-fg-f4t-no4k" /* F8: an LSFG session holds Output at 1440P (the old default) */
 #define F4T_FLAG_FLOW38 "/data/ps5-fg-f4t-flow38"
 #define F4T_FLAG_RAWCHECK "/data/ps5-fg-f4t-rawcheck"
 #define F4T_BUILDING "/data/ps5-fg-f4t-building"
@@ -156,7 +157,8 @@ extern "C" const char *lsfg_f4t_compile_check(void)
     g_f4t_bc.stop = st;
     snprintf(g_f4t_bc.why, sizeof(g_f4t_bc.why), "the LSFG build stopped before compile %u - %s (kernel free %.1f -> %.1f MiB)",
              n, f4t_stop_name(st), f4s_mib(g_f4t_bc.kfree0), f4s_mib(k));
-    f4s_log("F4t: %s - the chain is taken down, MOTION stays, the game runs on\n", g_f4t_bc.why);
+    f4s_log("F4t: %s - the chain is taken down, %s, the game runs on\n", g_f4t_bc.why,
+            g_fg_nomotion ? "real frames only (no MOTION this session)" : "MOTION stays");
     return g_f4t_bc.why;
 }
 
@@ -192,18 +194,29 @@ static bool f4t_offered_now(void)
 {
     return __atomic_load_n(&g_f4t.started, __ATOMIC_ACQUIRE) && __atomic_load_n(&g_f4t.offered, __ATOMIC_ACQUIRE);
 }
-static bool f4t_offered(void) /* menu.inc: the Generator row steps through LSFG */
+/* F8: LSFG is offered by default - what /data/ps5-fg-f4t-on (F4T_FLAG_ON) used to switch on; F4T_FLAG_OFF takes it away */
+static bool f4t_on_switch(void)
 {
-    return f4t_offered_now();
+    return true;
+}
+static bool f4t_offered(void) /* menu.inc: the Generator row steps through LSFG (for the next launch: f4t_row_offer) */
+{
+    if (f4t_offered_now())
+        return true;
+    struct stat st;
+    const f4t_guard_out gd =
+        f4t_guard(stat(F4T_BUILDING, &st) == 0, stat(F4T_DRYRUN, &st) == 0, stat(F4T_LIVE, &st) == 0, true);
+    return f4t_row_offer(false, f4t_on_switch(), sw_on(F4T_FLAG_OFF), gd.show);
 }
 static int f4t_menu_gen(void) /* menu.inc -> md_state.f4t_gen */
 {
     return __atomic_load_n(&g_f4t_menu, __ATOMIC_ACQUIRE);
 }
-/* the row is LSFG and LSFG is offered */
+/* the row is LSFG and LSFG is offered - F4W S2: this session's generator is LSFG (the legacy layout: the row's live
+ * pick, f4o_pick_row) */
 static bool f4t_want(void)
 {
-    return f4t_offered_now() && g_ival[IT_GEN] == GEN_LSFG;
+    return f4t_offered_now() && f4o_pick_row() == GEN_LSFG;
 }
 /* F4o (fsr4_f4s.inc): LSFG's chain is built and placed */
 static bool f4t_built(void)
@@ -214,7 +227,7 @@ static bool f4t_built(void)
  * f4t_start's guard takes away */
 static bool f4t_launch_pick(void)
 {
-    if (!sw_on(F4T_LSFG_FLAG) || !sw_on(F4T_FLAG_ON) || sw_on(F4T_FLAG_OFF))
+    if (!sw_on(F4T_LSFG_FLAG) || !f4t_on_switch() || sw_on(F4T_FLAG_OFF))
         return false;
     struct stat st;
     const f4t_guard_out gd =
@@ -231,8 +244,10 @@ static f4t_can_in f4t_can_state(void)
     c.built = f4t_ok();
     c.leak = g_f4t.leak;
     c.diet = g_f4q_diet;
-    c.fg_on = g_fg_on;
-    c.fg_ready = g_fg_ready;
+    /* F4W S3: without MOTION (an LSFG session) Frame gen runs when the store's path is up: g_fg_on / g_fg_ready are
+     * MOTION's own there, never set */
+    c.fg_on = g_fg_nomotion ? __atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) : g_fg_on;
+    c.fg_ready = g_fg_nomotion ? g_fg_store_ready : g_fg_ready;
     c.fg_copy = g_fg_copy;
     c.hdr = g_fg_hdr;
     c.views_ok = g_f4t.views_ok;
@@ -248,26 +263,38 @@ static bool f4t_can_now(bool dry)
 static const char *f4t_why_not(void)
 {
     const f4t_can_in c = f4t_can_state();
-    return g_ival[IT_GEN] != GEN_LSFG            ? "the Generator row is not LSFG"
+    return f4o_pick_row() != GEN_LSFG            ? (g_f4o_live ? "the Generator row is not LSFG"
+                                                               : "this session runs another generator (the row: next launch)")
            : g_f4t.build == 0                    ? "not built yet"
            : g_f4t.build != 1 || g_f4t.slots_bad ? "not built this session (the F4t lines say why)"
            : c.leak                              ? "the build did not give the kernel its memory back (LEAK)"
            : !c.diet || !c.fg_on || !c.fg_ready  ? "Frame gen is not running"
            : c.fg_copy                           ? "the real frame is written through"
            : c.hdr && !c.views_ok                ? "10-bit buffers and no usable 10-bit views: SDR only"
-           : c.out4k && !c.allow4k               ? "Output 4K without " F4T_FLAG_4K
+           : c.out4k && !c.allow4k               ? "Output 4K with " F4T_FLAG_NO4K
                                                  : "it cannot run this block";
 }
 /* the build is still to come at the session's start: FSR3's waits for it, and so does the measure */
 static bool f4t_first(void)
 {
     if (!__atomic_load_n(&g_f4t.started, __ATOMIC_ACQUIRE))
-        return !sw_on(F4T_FLAG_OFF) && (sw_on(F4T_FLAG_MS) || (sw_on(F4T_FLAG_ON) && sw_on(F4T_LSFG_FLAG)));
+        return !sw_on(F4T_FLAG_OFF) && (sw_on(F4T_FLAG_MS) || (f4t_on_switch() && sw_on(F4T_LSFG_FLAG)));
     return (g_f4t.ms || g_f4t.want0) && g_f4t.build == 0 && !g_f4t.gate_gave_up;
 }
 static bool f4t_holds_4k(void)
 {
     return f4t_first();
+}
+/* F4W S3 (fsr4_f4.inc f4q_diet_decide): with LSFG picked, its 4K layout is asked - F8: by default, unless
+ * /data/ps5-fg-f4t-no4k is there at launch */
+static bool f4t_4k_asked(void)
+{
+    return !sw_on(F4T_FLAG_NO4K);
+}
+/* F4W S3: what runs in LSFG's place when it cannot - MOTION, or real frames only in an LSFG session (no MOTION) */
+static const char *f4t_instead(void)
+{
+    return g_fg_nomotion ? "real frames only" : "MOTION stays";
 }
 /* the measure's switch, before f4t_start has read it (f4s_holds_4k: FSR3's window is built before the 4K reset too) */
 static bool f4t_ms_asked(void)
@@ -320,8 +347,10 @@ static void f4t_start(void)
             __atomic_add_fetch(&g_menu_change, 1u, __ATOMIC_RELEASE);
         }
     }
-    const bool off = sw_on(F4T_FLAG_OFF), ms = sw_on(F4T_FLAG_MS), on = sw_on(F4T_FLAG_ON);
-    g_f4t.allow4k = sw_on(F4T_FLAG_4K);
+    /* F8: LSFG is offered with no /data/ps5-fg-f4t-on (the player brings Lossless.dll; F4T_FLAG_OFF takes it away), and
+     * runs at Output 4K with no /data/ps5-fg-f4t-4k (F4T_FLAG_NO4K holds it at 1440P) */
+    const bool off = sw_on(F4T_FLAG_OFF), ms = sw_on(F4T_FLAG_MS), on = f4t_on_switch();
+    g_f4t.allow4k = !sw_on(F4T_FLAG_NO4K);
     g_f4t.rawcheck = sw_on(F4T_FLAG_RAWCHECK);
     g_f4t.last_seq = ~0ull;
     const bool fg = __atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE);
@@ -335,12 +364,13 @@ static void f4t_start(void)
     g_f4t.ms = !why && ms && gd.measure;
     g_f4t.offered = !why && on && gd.show;
     g_f4t.build = why ? -2 : 0;
-    g_f4t.want0 = g_f4t.offered && g_ival[IT_GEN] == GEN_LSFG;
+    g_f4t.want0 = g_f4t.offered && f4o_pick_row() == GEN_LSFG; /* F4W S2: this session's generator */
     __atomic_store_n(&g_f4t_menu, !g_f4t.offered ? -1 : g_f4t.want0 ? F4T_MS_WAIT : F4T_MS_NONE, __ATOMIC_RELEASE);
     __atomic_store_n(&g_f4t.started, true, __ATOMIC_RELEASE);
-    f4s_log(F4T_TAG ": built with G6_FSR4_LSFG=1 (the owner's console only); switches %s%s%s%s%s\n",
-            ms ? F4T_FLAG_MS " " : "", on ? F4T_FLAG_ON " " : "", off ? F4T_FLAG_OFF " " : "",
-            g_f4t.allow4k ? F4T_FLAG_4K " " : "", g_f4t.rawcheck ? F4T_FLAG_RAWCHECK : "");
+    f4s_log(F4T_TAG ": built with G6_FSR4_LSFG=1 (the player's own Lossless.dll in /data/ps5-lsfg); offered, Output 4K "
+            "%s; switches %s%s%s\n",
+            g_f4t.allow4k ? "open" : "held at 1440P (" F4T_FLAG_NO4K ")", ms ? F4T_FLAG_MS " " : "",
+            off ? F4T_FLAG_OFF " " : "", g_f4t.rawcheck ? F4T_FLAG_RAWCHECK : "");
     if (why)
     {
         f4s_log("F4t: LSFG beside FSR4: off this session (%s)%s\n", why,
@@ -350,8 +380,11 @@ static void f4t_start(void)
     if (g_f4t.ms || g_f4t.want0)
         f4s_log("F4t: LSFG is built on the worker now that Frame gen is READY (%s; Output 4K waits for it)\n",
                 g_f4t.ms ? F4T_FLAG_MS ": measured dry against MOTION and FSR3" : "the Generator row is LSFG");
+    else if (g_f4o_live)
+        f4s_log("F4t: LSFG is offered in the Generator row (F8: by default): built when the row picks it\n");
     else
-        f4s_log("F4t: LSFG is offered in the Generator row (" F4T_FLAG_ON "): built when the row picks it\n");
+        f4s_log("F4t: LSFG is offered in the Generator row (F8: by default): not built this session (F4W: one generator "
+                "a session - the row picks it for the next launch)\n");
 }
 
 /* ================================================================ the build */
@@ -403,7 +436,7 @@ static bool f4t_place_after(bool made)
             g_f4t.made_img, g_f4t.made_buf, f4s_mib(g_f4t.made_bytes), f4s_mib(g_f4t.largest),
             v == F4T_PLACED_YES ? "YES " : "NO (", why, v == F4T_PLACED_YES ? "" : "; ", g_f4t.type,
             f4s_mib(g_f4t.unused0), f4s_mib(u1), f4s_mib(g_f4t.kfree0), f4s_mib(k1), g_f4t.blocks0, b1,
-            v == F4T_PLACED_YES ? "" : ") - LSFG unavailable, MOTION stays");
+            v == F4T_PLACED_YES ? "" : g_fg_nomotion ? ") - LSFG unavailable, real frames only" : ") - LSFG unavailable, MOTION stays");
     return v == F4T_PLACED_YES;
 }
 /* the 10-bit words of P and the output (lsfg_hdr.inc lh_words: tiled 64KB_R_X 3840x2160 at the mapping; as lh_init) */
@@ -436,7 +469,8 @@ static void f4t_build(void)
         if (stat(F4T_BUILDING, &st) != 0)
         {
             const f4t_guard_out gd = f4t_guard(false, false, false, false);
-            f4s_log("F4t: could not make " F4T_BUILDING " (errno %d) - %s; LSFG unavailable, MOTION stays\n", errno, gd.why);
+            f4s_log("F4t: could not make " F4T_BUILDING " (errno %d) - %s; LSFG unavailable, %s\n", errno, gd.why,
+                    f4t_instead());
             return;
         }
     }
@@ -520,7 +554,7 @@ static void f4t_build(void)
     }
     if (!placed)
     {
-        f4s_log("F4t: LSFG unavailable - MOTION stays (%s)%s\n", err.empty() ? "placed NO" : err.c_str(),
+        f4s_log("F4t: LSFG unavailable - %s (%s)%s\n", f4t_instead(), err.empty() ? "placed NO" : err.c_str(),
                 g_f4t.no_room ? "; the row says: no room, restart the game" : "");
         return;
     }
@@ -544,7 +578,7 @@ static void f4t_menu_note(bool short_k)
         __atomic_store_n(&g_f4t_menu, -1, __ATOMIC_RELEASE);
         return;
     }
-    const bool want = g_ival[IT_GEN] == GEN_LSFG;
+    const bool want = f4o_pick_row() == GEN_LSFG; /* F4W S2: this session's generator (legacy: the row) */
     const int b = g_f4t.build == 1 && (g_f4t.leak || g_f4t.slots_bad) ? -1 : g_f4t.build;
     const int st = f4t_menu_state(want, b, short_k || g_f4t.no_room, f5_out_4k() && !g_f4t.allow4k,
                                   g_fg_hdr && !g_f4t.views_ok);
@@ -611,8 +645,9 @@ static void f4t_poll(void)
         return;
     f4t_live_marker_poll();
     const bool want = f4t_want();
-    /* F4o: LSFG's measure (f4t-ms) runs it whatever the row says: never freed then */
-    if (g_f4t.build == 1 && f4o_free_due(true, want, g_f4t.ms, f4o_settled_ms(), f4o_gpu_done(1)))
+    /* F4o: LSFG's measure (f4t-ms) runs it whatever the row says: never freed then. F4W S2: freed on the legacy layout
+     * only - one generator a session keeps its generator for the session */
+    if (g_f4o_live && g_f4t.build == 1 && f4o_free_due(true, want, g_f4t.ms, f4o_settled_ms(), f4o_gpu_done(1)))
         f4t_free();
     if (g_f4t.build != 0 || (!g_f4t.ms && !want))
     {
@@ -629,8 +664,8 @@ static void f4t_poll(void)
     }
     char why[200] = "";
     const uint64_t since = __atomic_load_n(&g_flip_seq, __ATOMIC_ACQUIRE) - g_f4s.reset_seq;
-    if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) || !g_fg_ready)
-        snprintf(why, sizeof(why), "Frame gen is not running");
+    if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) || !(g_fg_nomotion ? g_fg_store_ready : g_fg_ready))
+        snprintf(why, sizeof(why), "Frame gen is not running"); /* F4W S3: the store's path in an LSFG session */
     else if (g_f4.phase == F4P_BUILDING)
         snprintf(why, sizeof(why), "an FSR4 chain is being built");
     else if (__atomic_load_n(&g_f4q_fg_hold, __ATOMIC_ACQUIRE) != 0u)
@@ -740,7 +775,7 @@ static bool f4t_lsfg_block(VkCommandBuffer cmd, uint64_t seq, int gen)
         g_f4t.slots_bad = true;
         g_f4t.slot_errors++;
         f4s_log("F4t: block %llu kept %d raw-view slot(s) - LSFG off this session (MOTION / FSR3 would read wrong "
-                "words)\n",
+                "words; without MOTION: real frames only)\n",
                 (unsigned long long)seq, f4t_slots_held);
     }
     if (g_f4t.first_said < 3u)
@@ -779,9 +814,11 @@ static void f4t_live_note(int gen, bool running)
     if (live)
         g_f4t.ms_said = 0; /* its first blocks' ms, one line each */
     if (live)
-        f4s_log("F4t: live: LSFG ON (the Generator row is LSFG)\n");
+        f4s_log("F4t: live: LSFG ON (%s)\n", g_f4o_live ? "the Generator row is LSFG"
+                                             : g_fg_nomotion ? "this session's generator, no MOTION"
+                                                             : "this session's generator");
     else
-        f4s_log("F4t: live: LSFG off - MOTION (%s)\n", f4t_why_not());
+        f4s_log("F4t: live: LSFG off - %s (%s)\n", g_fg_nomotion ? "real frames only" : "MOTION", f4t_why_not());
 }
 /* one active LSFG block's stamps (f4s_harvest): the first ones of a window / of LSFG ON, one line each */
 static void f4t_block_ms(uint64_t seq, int gen, double ms, double sh, double ge, double cp, uint32_t words)
