@@ -905,7 +905,7 @@ static void f4k_arm_fg(void)
         /* s8.84 (THIET-KE-F4Q 7.2 point 3): mvcalib.inc cap_alloc takes CAP_IMGS display buffers from the kernel -
          * only with 64 MiB left beside them for the game (with Frame gen built the kernel stands at ~84) */
         uint64_t big = 0, k = 0;
-        f4fg_free(&big, &k);
+        f4_kernel_free(&big, &k); /* cap_alloc's buffers are the kernel's, not Vulkan memory: never the Pro's pool */
         const uint64_t need = (uint64_t)CAP_IMGS * (uint64_t)g_buf_bytes + (64ull << 20);
         if (k < need)
         {

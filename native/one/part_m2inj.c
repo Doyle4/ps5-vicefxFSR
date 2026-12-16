@@ -5,6 +5,9 @@
 #define M2INJ_LOG one_log_line       /* ps5fg.c: m2inj's lines in the loader log too (players read that file) */
 #define M2INJ_CAVE one_cave_reghook  /* ps5fg.c (cave.inc): the reghook blob's place, around other mods (v0.6) */
 uintptr_t one_cave_reghook(int pid, uintptr_t base);
+/* VI-Patch step 2 (ps5fg.c codemem.inc): the first stage's setup and its handshake in the registration wait */
+#define M2INJ_STAGE one_stage_setup
+#define M2INJ_STAGE_POLL one_stage_poll
 #define main m2inj_main
 int m2inj_main(void);
 #include "m2inj.c"
@@ -12,3 +15,11 @@ int m2inj_main(void);
 /* the blob's size, for cave.inc's layout (ps5fg.c cannot include reghook_blob.h: one copy of the blob) */
 unsigned one_reghook_len(void);
 unsigned one_reghook_len(void) { return reghook_blob_len; }
+/* VI-Patch step 2: the launch hook's bytes, its placeholder, and the first stage's source hash - the image codemem.inc
+ * writes is built from these (one copy of each lives in this translation unit) */
+const uint8_t *one_reghook_bytes(void);
+const uint8_t *one_reghook_bytes(void) { return reghook_blob; }
+uint64_t one_reghook_placeholder(void);
+uint64_t one_reghook_placeholder(void) { return REG_PLACEHOLDER; }
+const char *one_stage_hash(void);
+const char *one_stage_hash(void) { return STAGE_SRC_HASH; }

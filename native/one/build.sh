@@ -101,6 +101,17 @@ want=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(b"".join(open(p,"
   "$M2R/reghook.c" "$M2R/reg_shared.h")
 grep -q "REGHOOK_SRC_HASH \"$want\"" "$M2R/reghook_blob.h" || {
   echo "m2r/reghook_blob.h is stale (not built from the current reghook.c + reg_shared.h): run native/m2r/build.sh first"; exit 1; }
+# the same for the first stage of VI-Patch step 2 (stage.c + stage_shared.h -> stage_blob.h). Nothing includes
+# stage_blob.h yet, so the check runs only where the file is.
+if [ -f "$M2R/stage_blob.h" ]; then
+  want=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(b"".join(open(p,"rb").read().replace(b"\r",b"") for p in sys.argv[1:])).hexdigest()[:16])' \
+    "$M2R/stage.c" "$M2R/stage_shared.h")
+  grep -q "STAGE_SRC_HASH \"$want\"" "$M2R/stage_blob.h" || {
+    echo "m2r/stage_blob.h is stale (not built from the current stage.c + stage_shared.h): run native/m2r/build-stage.sh first"; exit 1; }
+  # VI-Patch step 2: cave.inc reserves the first stage's real length in the padding (its budget 768 otherwise)
+  stage_len=$(sed -n 's/.*stage_blob_len = \([0-9]*\).*/\1/p' "$M2R/stage_blob.h")
+  [ -n "$stage_len" ] && DEFS="$DEFS -DONE_STAGE_LEN=$stage_len"
+fi
 DLLO=("$M3/lossless_blob.o")
 if [ "$NODLL" = 1 ]; then DEFS="$DEFS -DM3B3C_EMBED_DLL=0"; DLLO=(); fi
 if [ "$TESTER" = 1 ]; then

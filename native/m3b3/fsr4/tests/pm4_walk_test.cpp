@@ -4,6 +4,7 @@
  * The ranges are made here, shaped like the console's census (DMA_DATA first, two DISPATCH_DIRECT, two RELEASE_MEM,
  * two WAIT_REG_MEM, two ACQUIRE_MEM); what the console's waits really are is only known from its log. */
 #include "../fsr4_f4_pm4.h"
+#include "../../golden_c0.h" /* 6.7: the driver's golden compute dispatch, as our block's words */
 #include <vector>
 
 static int g_checks = 0, g_failed = 0;
@@ -423,6 +424,123 @@ int main()
         CHECK(f1080.disp_w[2][0] == 120u && f1080.disp_w[2][1] == 68u, "Focus' third pass: half the render / 8");
         CHECK(!f4q_shape_ok(&f1440, 2560, 1440, 2560, 1440), "Focus at native 1440p, 143 words: odd");
         CHECK(f1440.disp_w[2][0] == 160u && f1440.disp_w[2][1] == 90u, "Focus' third pass at 1440p: 160 x 90");
+        /* 6.6 focus-mid: our block goes right behind the second dispatch, the game's 44-word tail after it */
+        CHECK(f4q_mid_split(&f1080, 1920, 1080, 2560, 1440) == 99u, "Focus at 1080p: the block goes at word 99");
+        CHECK(f4q_mid_split(&f1440, 2560, 1440, 2560, 1440) == 99u, "Focus at native 1440p: word 99 too");
+        CHECK(f4q_mid_split(&f1080, 1920, 1080, 3840, 2160) == 0u, "Focus words judged against another pair: no place");
+        CHECK(f4q_mid_split(&q1080, 1920, 1080, 2560, 1440) == 0u, "a plain range: no mid place (the end is the place)");
+        CHECK(f4q_mid_split(&n1440, 2560, 1440, 2560, 1440) == 0u, "a plain native range: no mid place");
+        for (int which = 0; which < 2; which++)
+        {
+            const uint32_t *src = which ? k_dump_24642 : k_dump_4330;
+            const f4_taa_rec &fr = which ? f1440 : f1080;
+            /* a stand-in block: two type-3 NOPs (9 + 4 words), then a DISPATCH_DIRECT of 30x17 */
+            uint32_t blk[18];
+            blk[0] = 0xc0001000u | (7u << 16);
+            for (int k = 1; k < 9; k++)
+                blk[k] = 0x11110000u + (uint32_t)k;
+            blk[9] = 0xc0001000u | (2u << 16);
+            blk[10] = blk[11] = blk[12] = 0x22220000u;
+            blk[13] = 0xc0031500u, blk[14] = 30u, blk[15] = 17u, blk[16] = 1u, blk[17] = 0x41u;
+            const uint32_t n = 18u, sp = f4q_mid_split(&fr, which ? 2560 : 1920, which ? 1440 : 1080, 2560, 1440);
+            uint32_t buf[143 + 18];
+            memcpy(buf, src, 143u * 4u);
+            for (uint32_t k = 143; k < 143u + n; k++)
+                buf[k] = 0xdeadbeefu; /* the reserved words: all of them must be written over */
+            f4q_mid_place(buf, 143u, sp, blk, n, nullptr, 0u);
+            CHECK(memcmp(buf, src, (size_t)sp * 4u) == 0, "focus-mid: the game's words before the place unchanged");
+            CHECK(memcmp(buf + sp, blk, (size_t)n * 4u) == 0, "focus-mid: the block at the place");
+            CHECK(memcmp(buf + sp + n, src + sp, (size_t)(143u - sp) * 4u) == 0, "focus-mid: the game's tail behind it");
+            f4_taa_rec m;
+            f4_taa_walk(buf, 143u + n, &m);
+            CHECK(m.verdict == F4W_OK && m.ndisp == 4u && m.disp_at[1] == 94u && m.disp_at[2] == sp + 13u &&
+                      m.disp_at[3] == 138u + n && m.disp_w[3][0] == fr.disp_w[2][0],
+                  "focus-mid: the range walks whole: pass 1, pass 2, our dispatch, then the extra pass");
+        }
+    }
+    /* 12. F4q 6.7: the game's USER_DATA_0/1 at the block's place, put back behind it (all15 crashed without) */
+    {
+        /* the group's first dispatch, as the 12-03 job buffer has it: the shader's table, then 0x240 x4 (0/1 the
+         * global table, 2/3 its own), a 1x1x1 dispatch; then a NOP whose payload holds a fake SET_SH_REG of 0x240
+         * that does not walk (a type-1 word behind it); then the Focus range as the console recorded it */
+        const uint32_t G0 = 0x09b64990u, G1 = 0x10u;
+        std::vector<uint32_t> pre = {0xc0036300u, 0x08428260u, 0x10u, 0x80000000u, 10u,
+                                     0xc0047600u, 0x240u, G0, G1, 0x4c59fb80u, 0x10u,
+                                     0xc0031500u, 1u, 1u, 1u, 0x8041u,
+                                     0xc0051000u, 0xc0017600u, 0x240u, 0x1u, 0x40000000u, 0x2u, 0x3u};
+        auto stream = [&](const std::vector<uint32_t> &head) {
+            std::vector<uint32_t> v = head;
+            v.insert(v.end(), k_dump_4330, k_dump_4330 + 143);
+            return v;
+        };
+        const std::vector<uint32_t> g = stream(pre);
+        const uint32_t base = (uint32_t)pre.size(), sp = 99u;
+        f4q_ud game = {};
+        CHECK(f4q_ud_at(g.data(), g.data() + base + sp, F4Q_UD_NEED, &game), "6.7: the game's USER_DATA_0/1 found");
+        CHECK(game.v[0] == G0 && game.v[1] == G1, "6.7: the group's global table, not the fake in the NOP");
+        CHECK((game.known & 0xfu) == 0xfu && game.v[2] == 0x4c63d728u && game.v[3] == 0x10u,
+              "6.7: 2/3 as the second pass left them");
+        /* our block: the driver's golden compute dispatch (0x240 x3: 0, 0, its table) */
+        f4q_ud ours = {};
+        CHECK(f4q_ud_walk(k_golden_cmd, k_golden_cmd_words, &ours) && ours.wrote == 0x7u,
+              "6.7: the driver's words write USER_DATA_0..2");
+        uint32_t rst[F4Q_RST_MAX];
+        const int rn = f4q_ud_restore(&game, ours.wrote, F4Q_UD_NEED, rst);
+        CHECK(rn == 5 && rst[0] == 0xc0037600u && rst[1] == 0x240u && rst[2] == G0 && rst[3] == G1 &&
+                  rst[4] == 0x4c63d728u,
+              "6.7: one SET_SH_REG of 0x240 x3 puts them back");
+        for (int with = 0; with < 2; with++)
+        {
+            const uint32_t n = k_golden_cmd_words, e = with ? (uint32_t)rn : 0u;
+            std::vector<uint32_t> b = g;
+            b.resize(g.size() + n + e, 0xdeadbeefu);
+            f4q_mid_place(b.data() + base, 143u, sp, k_golden_cmd, n, rst, e);
+            f4_taa_rec m;
+            f4_taa_walk(b.data() + base, 143u + n + e, &m);
+            CHECK(m.verdict == F4W_OK && m.ndisp == 4u && m.disp_at[3] == 138u + n + e,
+                  "6.7: the range walks whole, the extra pass last");
+            /* what the third pass's dispatch finds in the user data */
+            f4q_ud at3 = {};
+            CHECK(f4q_ud_walk(b.data(), base + m.disp_at[3], &at3), "6.7: the words up to the third pass walk");
+            if (with)
+                CHECK(at3.v[0] == G0 && at3.v[1] == G1, "6.7: the third pass finds the game's global table");
+            else
+                CHECK(at3.v[0] == 0u && at3.v[1] == 0u, "6.7: without it, the third pass finds 0 (the all15 crash)");
+        }
+        /* a later SET of only USER_DATA_1: walked over from the whole one before it */
+        {
+            std::vector<uint32_t> p2 = pre;
+            const uint32_t add[] = {0xc0017600u, 0x241u, 0x77u};
+            p2.insert(p2.end(), add, add + 3);
+            const std::vector<uint32_t> g2 = stream(p2);
+            f4q_ud u = {};
+            CHECK(f4q_ud_at(g2.data(), g2.data() + p2.size() + sp, F4Q_UD_NEED, &u) && u.v[0] == G0 && u.v[1] == 0x77u,
+                  "6.7: USER_DATA_1 set alone later: 0 from the whole SET, 1 from the later one");
+        }
+        /* no SET of 0x240 at all; a call into other words after it; a load that covers it; past `lo`: not found */
+        {
+            std::vector<uint32_t> p3(pre.begin() + 11, pre.end()); /* from the dispatch on: the SET is gone */
+            const std::vector<uint32_t> g3 = stream(p3);
+            f4q_ud u = {};
+            CHECK(!f4q_ud_at(g3.data(), g3.data() + p3.size() + sp, F4Q_UD_NEED, &u), "6.7: no SET of 0x240: not found");
+            std::vector<uint32_t> p4 = pre;
+            const uint32_t ib[] = {0xc0023f00u, 0x1000u, 0x10u, 0x100u};
+            p4.insert(p4.end(), ib, ib + 4);
+            const std::vector<uint32_t> g4 = stream(p4);
+            CHECK(!f4q_ud_at(g4.data(), g4.data() + p4.size() + sp, F4Q_UD_NEED, &u),
+                  "6.7: an INDIRECT_BUFFER after the SET: not known");
+            std::vector<uint32_t> p5 = pre;
+            const uint32_t ld[] = {0xc0036300u, 0x1000u, 0x10u, 0x240u, 2u}; /* offset-and-size form, 0x240 x2 */
+            p5.insert(p5.end(), ld, ld + 5);
+            const std::vector<uint32_t> g5 = stream(p5);
+            CHECK(!f4q_ud_at(g5.data(), g5.data() + p5.size() + sp, F4Q_UD_NEED, &u),
+                  "6.7: a LOAD_SH_REG_INDEX of 0x240 by offset and size after the SET: not known");
+            CHECK(!f4q_ud_at(g.data() + 11, g.data() + base + sp, F4Q_UD_NEED, &u),
+                  "6.7: the buffer's bottom after the SET: not found");
+            f4q_ud none = {};
+            CHECK(f4q_ud_restore(&none, 0x7u, F4Q_UD_NEED, rst) == -1, "6.7: not known -> -1 (the block is held)");
+            CHECK(f4q_ud_restore(&none, 0x0u, F4Q_UD_NEED, rst) == 0, "6.7: a block that writes none: nothing to put");
+        }
     }
     /* 11. F4r (THIET-KE-F4R P4): the first DMA_DATA - the TAA's 208-byte constants' source, from the console's words */
     {

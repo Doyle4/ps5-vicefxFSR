@@ -26,6 +26,10 @@
 #include "reg_shared.h"
 #include "fw_profiles.h"
 #include "proc_write.h"
+#ifdef M2INJ_STAGE
+#include "stage_blob.h"   /* VI-Patch step 2: the first stage's blob (one copy; the stage goes on the GOT slot) */
+#include "stage_shared.h" /* struct m2inj_stage_in, STAGE_MAGIC / STAGE_PLACEHOLDER / STAGE_VA_SHARED */
+#endif
 
 #define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
@@ -265,6 +269,23 @@ int M2INJ_VERIFY(int pid, uintptr_t base);
  * and before anything else (the game check included); 0 = the game's code is not readable yet */
 int M2INJ_PATCH(int pid);
 #endif
+#ifdef M2INJ_STAGE
+/* the one payload (native/one codemem.inc): VI-Patch step 2's code memory. M2INJ_STAGE sets up the first stage (the
+ * image file + stage_shared) and returns its place in the code padding, or 0 = step 1 (mode OFF / no room). When it
+ * returns a place, the first stage goes on the GOT slot instead of the launch hook. M2INJ_STAGE_POLL runs the handshake
+ * in the registration wait: 1 = answered (go on), 0 = still waiting, < 0 = the stage went to the game's own function
+ * (no frame generation this launch, main returns 5). */
+uintptr_t M2INJ_STAGE(int pid, uintptr_t base, const struct m2inj_stage_in *in);
+int M2INJ_STAGE_POLL(int pid, uintptr_t base);
+static int g_hook_is_stage; /* the first stage is on the GOT slot (the handshake is polled, the watch is its bytes) */
+/* stage_shared lies inside reg_shared's footprint (sizeof 0x1368: h2[64]) but above the hook's log (REG_H2_MAX entries):
+ * try_install's staging write goes around it. If either moves, that write must be looked at again. */
+_Static_assert(STAGE_VA_SHARED - VA_DATA >= __builtin_offsetof(struct reg_shared, h2) +
+                                               REG_H2_MAX * sizeof(((struct reg_shared *)0)->h2[0]),
+               "stage_shared overlaps the launch hook's allocation log");
+_Static_assert(STAGE_VA_SHARED - VA_DATA + sizeof(struct stage_shared) <= sizeof(struct reg_shared),
+               "stage_shared is no longer inside reg_shared's footprint: try_install's split write would underflow");
+#endif
 
 /* Try to install the hook on `pid`. Returns 1 if installed (or already ours), 0 if the process is not ready yet,
  * -1 (M2INJ_VERIFY builds only) if the game is not the build these addresses are for - nothing written. */
@@ -404,6 +425,78 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
 #ifdef NO_LATE_ALLOC
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
 #endif
+#ifdef M2INJ_STAGE
+    /* VI-Patch step 2: when code memory may be used at this launch, set up the first stage (the image file +
+     * stage_shared, built by the one payload) and put the stage on the GOT slot instead of the launch hook. The launch
+     * hook and the module loader then run from a block the stage maps and fills from the image. 0 = step 1 below. */
+    {
+        struct m2inj_stage_in in;
+        in.orig = cur;
+        in.fn_alloc = fa;
+        in.fn_map = fm;
+        in.fn_open = lib_sym(pid, kl, 3, "open");
+        in.fn_read = lib_sym(pid, kl, 3, "read");
+        in.fn_close = lib_sym(pid, kl, 3, "close");
+        in.fn_usleep = lib_sym(pid, kl, 3, "sceKernelUsleep");
+        const uintptr_t stage_at =
+            (in.fn_open && in.fn_read && in.fn_close && in.fn_usleep) ? M2INJ_STAGE((int)pid, base, &in) : 0;
+        if (stage_at) {
+            s.hook2_addr = 0; /* the handshake writes it once the block is executable (the block's address) */
+            static uint8_t sblob[STAGE_MAX];
+            if (stage_blob_len > sizeof(sblob)) {
+                g_why = "the first stage is larger than its budget";
+                return 0;
+            }
+            memcpy(sblob, stage_blob, stage_blob_len);
+            int sph = 0;
+            for (unsigned i = 0; i + 8 <= stage_blob_len; i++) {
+                uint64_t v;
+                memcpy(&v, sblob + i, 8);
+                if (v == STAGE_PLACEHOLDER) {
+                    uint64_t sa = base + STAGE_VA_SHARED;
+                    memcpy(sblob + i, &sa, 8);
+                    sph++;
+                }
+            }
+            if (sph < 1) {
+                out("ABORT: first-stage placeholder x%d (need >=1)\n", sph);
+                return 0;
+            }
+            /* reg_shared as step 1 writes it, less stage_shared's 256 bytes. sizeof(struct reg_shared) is 0x1368
+             * (h2[64]; the hook logs only REG_H2_MAX entries, below 0xb00), so the whole struct runs over stage_shared
+             * at page offset 0xc40 (h2[35..39], zeros here), which one_stage_setup has just written. Written whole
+             * (all10 to all12), it zeroed stage_shared: at the game's first registration the stage read target 0,
+             * skip_load 0 (even under the alloc test) and fn_alloc 0, and called address 0. */
+            const size_t so = STAGE_VA_SHARED - VA_DATA, se = so + sizeof(struct stage_shared);
+            if (wr(pid, data, &s, so) != 0 || wr(pid, data + se, (const uint8_t *)&s + se, sizeof(s) - se) != 0 ||
+                wr(pid, stage_at, sblob, stage_blob_len) != 0) {
+                g_why = "writing the first stage into the game failed";
+                return 0;
+            }
+            /* never point the GOT slot at the stage unless its struct reads back whole; otherwise step 1 below */
+            struct stage_shared chk;
+            memset(&chk, 0, sizeof(chk));
+            const int whole = rd(pid, base + STAGE_VA_SHARED, &chk, sizeof(chk)) == 0 && chk.magic == STAGE_MAGIC &&
+                              chk.orig == cur && chk.fn_alloc == in.fn_alloc && chk.fn_usleep == in.fn_usleep;
+            if (whole) {
+                if (set_got(pid, got, stage_at) != 0) {
+                    g_why = "pointing RegisterBuffers2 at the first stage failed";
+                    return 0;
+                }
+                g_hook_bytes = sblob, g_hook_at = stage_at, g_hook_base = base, g_hook_got = got, g_hook_orig = cur;
+                g_hook_len = stage_blob_len;
+                g_hook_is_stage = 1;
+                out("hooked pid %d via the first stage at %#lx (code memory)\n", (int)pid,
+                    (unsigned long)(stage_at - base));
+                return 1;
+            }
+            out("code memory: stage_shared did not read back whole after the writes (magic %#llx, orig %#llx) - the "
+                "first stage is not used at this launch; the launch hook goes in as with code memory off\n",
+                (unsigned long long)chk.magic, (unsigned long long)chk.orig);
+            s.hook2_addr = cave + REG_HOOK2_OFF;
+        }
+    }
+#endif
     if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0) {
         g_why = "writing the hook into the game failed";
         return 0;
@@ -505,6 +598,15 @@ int main(void) {
             out("the game process ended before registering\nm2inj: done\n");
             return 1;
         }
+#ifdef M2INJ_STAGE
+        /* VI-Patch step 2: the first stage's handshake. < 0 = it went to the game's own function (no frame generation
+         * this launch); the one payload's codemem.inc has reported why in the "code memory" lines. */
+        if (g_hook_is_stage && M2INJ_STAGE_POLL((int)hooked, g_hook_base) < 0) {
+            out("code memory: the game runs its own display registration at this launch - frame generation is off this "
+                "launch\nm2inj: done\n");
+            return 5;
+        }
+#endif
         rd(hooked, data, &s, sizeof(s));
         if (s.seen_calls > 0)
             break;
@@ -519,24 +621,85 @@ int main(void) {
                 a++;
             while (b > a && now[b - 1] == g_hook_bytes[b - 1])
                 b--;
-            const int back = set_got(hooked, g_hook_got, g_hook_orig) == 0;
+            /* Did another patcher overwrite live code, or is the game's address space gone? proc_alive is not enough:
+             * a dying or zombie process still reports running (the all12 run: pid live, yet code reads 0, stage_shared
+             * unreadable, the GOT write failed). Judge by what is actually readable and writable - the changed bytes,
+             * stage_shared and the GOT slot. In the staging path stage_shared also says how far the first stage got. */
+            int shared_ok = 0;
+#ifdef M2INJ_STAGE
+            const int is_stage = g_hook_is_stage;
+            if (is_stage) {
+                struct stage_shared ss;
+                shared_ok = rd(hooked, g_hook_base + STAGE_VA_SHARED, &ss, sizeof(ss)) == 0 && ss.magic == STAGE_MAGIC;
+                if (shared_ok)
+                    out("code memory: when the first stage's bytes changed - stage_shared state %d calls %llu (alloc rc "
+                        "%#x, map rc %#x at %#llx, open %lld, read %llu of %llu, target %#llx)\n",
+                        (int)ss.state, (unsigned long long)ss.calls, (unsigned)(uint32_t)ss.alloc_rc,
+                        (unsigned)(uint32_t)ss.map_rc, (unsigned long long)ss.base, (long long)ss.open_rc,
+                        (unsigned long long)ss.got, (unsigned long long)ss.image_bytes, (unsigned long long)ss.target);
+                else
+                    out("code memory: when the first stage's bytes changed - stage_shared could not be read (the game's "
+                        "address space is going away)\n");
+            }
+#else
+            const int is_stage = 0;
+#endif
+            /* the changed region read back as all zeros = a dead read, not another patcher's code */
+            int zeros = 1;
+            for (unsigned k = 0; k < g_hook_len; k++)
+                if (now[k]) {
+                    zeros = 0;
+                    break;
+                }
+            /* put the game's own function back; whether the write lands also says if the address space is still there */
+            const int got_ok = set_got(hooked, g_hook_got, g_hook_orig) == 0;
+            const int gone = zeros || !got_ok || (is_stage && !shared_ok);
             rd(hooked, data, &s, sizeof(s));
-            out("the launch hook's code was written over after it went in: game code %#lx..%#lx (of the hook's "
-                "%#lx..%#lx) changed - another patcher writes into the game's code padding (the PS Patch System "
-                "writes the entries switched on in its settings after frame generation's code goes in)\n",
-                (unsigned long)(g_hook_at - g_hook_base + a), (unsigned long)(g_hook_at - g_hook_base + b),
-                (unsigned long)(g_hook_at - g_hook_base), (unsigned long)(g_hook_at - g_hook_base + g_hook_len));
-            out("%s (seen_calls %lu)\nm2inj: done\n",
-                back ? "the game's own RegisterBuffers2 is back in its slot: the game runs without frame generation at "
-                       "this launch"
-                     : "putting the game's own RegisterBuffers2 back FAILED: close the game",
-                (unsigned long)s.seen_calls);
+            out("%s's code changed after it went in: game code %#lx..%#lx (of %#lx..%#lx) differs, first change at "
+                "+%#x (0x%02x -> 0x%02x)\n",
+                is_stage ? "the first stage" : "the launch hook", (unsigned long)(g_hook_at - g_hook_base + a),
+                (unsigned long)(g_hook_at - g_hook_base + b), (unsigned long)(g_hook_at - g_hook_base),
+                (unsigned long)(g_hook_at - g_hook_base + g_hook_len), (unsigned)a, (unsigned)g_hook_bytes[a],
+                (unsigned)now[a]);
+            if (gone)
+                out("the game's address space is gone (changed bytes read %s, the GOT write %s%s%s): it crashed or "
+                    "exec'd during startup, not an overwrite; its RegisterBuffers2 was not restored (seen_calls %lu)\n"
+                    "m2inj: done\n",
+                    zeros ? "all 0x00" : "non-zero", got_ok ? "succeeded" : "failed",
+                    is_stage ? (shared_ok ? ", stage_shared readable" : ", stage_shared unreadable") : "",
+                    proc_alive(hooked) ? "; the pid still reports running (dying or zombie)" : "; the pid has ended",
+                    (unsigned long)s.seen_calls);
+            else
+                out("another patcher wrote over it while the game runs (the PS Patch System writes the entries switched "
+                    "on in its settings after frame generation's code goes in); the game's own RegisterBuffers2 is back "
+                    "in its slot: the game runs without frame generation this launch (seen_calls %lu)\nm2inj: done\n",
+                    (unsigned long)s.seen_calls);
             return 4;
         }
         sleep_ms(POLL_MS);
         if (i % (8000 / POLL_MS) == (8000 / POLL_MS) - 1)
             out("...hooked pid %d, waiting for its registration (%ds)\n", hooked, (i + 1) * POLL_MS / 1000);
     }
+#ifdef M2INJ_STAGE
+    /* VI-Patch step 2: settle the first stage's handshake before going on. The stage looks for the answer every 1 ms,
+     * so the launch hook it jumps to has usually bumped seen_calls by the time the loop above reads it, and the loop
+     * ends with the stage's target never read back (all15: "the game asked", "executable", then seen_calls 1 - no
+     * "IN USE", the module loader went to the padding and the launch stayed in flight). With seen_calls > 0 the stage
+     * has set its target, so the first poll here decides; the poll returns the same result once decided. */
+    if (g_hook_is_stage) {
+        int st = 0;
+        for (int k = 0; k < 1000 / POLL_MS && (st = M2INJ_STAGE_POLL((int)hooked, g_hook_base)) == 0; k++)
+            sleep_ms(POLL_MS);
+        if (st < 0 && s.seen_calls == 0) {
+            out("code memory: the game runs its own display registration at this launch - frame generation is off this "
+                "launch\nm2inj: done\n");
+            return 5;
+        }
+        if (st == 0)
+            out("code memory: the first stage's target could not be read back within 1 s (seen_calls %lu)\n",
+                (unsigned long)s.seen_calls);
+    }
+#endif
     /* seen_calls is bumped at the TOP of the hook; the buffer allocation and the combined registration happen
      * afterwards on the game's thread. The first poll can catch it mid-flight (alloc fields still zero, count 0),
      * so wait for the hook to finish before reading the result. */

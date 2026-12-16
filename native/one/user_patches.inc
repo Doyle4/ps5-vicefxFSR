@@ -14,12 +14,30 @@
  *              not on one of frame generation's own sites (hook stubs, GOT and vtable slots, the code cave, the
  *              upscaler code the motion vectors come from, the shared data), not on a built-in patch applied at this
  *              launch, not on another of the player's entries - unless it writes the bytes already there;
- *            - every line is logged with the bytes it replaced. */
+ *            - every line is logged with the bytes it replaced;
+ *            - an entry whose code points at memory frame generation keeps its live data in is not usable (R10,
+ *              up_ours_hit), and one with lines in the game's code padding is written only when frame generation's
+ *              own code still has a place beside it (the room gate, vp_room.h): no place = SKIPPED, so frame generation
+ *              always starts.
+ *   VI-Patch (ps5-fsr4-lite THIET-KE-VIPATCH-MENU.md, step 1): the first file whose entries are VI-Patch's
+ *            (vipatch_rows.h: at least 8 of VI-Patch's own rows) gets the menu's VI-Patch page. Its known entries are
+ *            picked by slot, /data/ps5-fg-vp-<slot>, whatever their id (a newer VI-Patch file keeps the picks; an old
+ *            /data/ps5-fg-xml-<id> counts too), listed in /data/ps5-framegen-logs/ps5-fg-vp-list.txt (up_write_vp_list)
+ *            and no longer in ps5-fg-xml-list.txt. An entry claimed to be a built-in patch is shown as one only when
+ *            every line of it is inside that built-in's lines with the same bytes. Entries not tested with frame
+ *            generation yet (VP_F_U) apply only with /data/ps5-fg-vp-untested. A new pick (or one whose entry changed)
+ *            is on trial for one launch: its slot goes into /data/ps5-fg-vp-trying before it is written, the file goes
+ *            when the game reaches its world (up_vp_world_reached), and a launch that finds it takes those picks away
+ *            ("held") - an entry that crashes the game while it loads costs one launch, not a loop. */
 #include <dirent.h>
 
 #define UP_APPVER "01.002.001" /* the build every address here is for (game_patches.h, fingerprint.h) */
 #define XP_PSP_APPVER UP_APPVER /* xml_patches.h: the AppVer item the PS Patch System matches on this build */
 #include "xml_patches.h"
+#include "seriess_build.h" /* the Series S words (SS_RNG_V2 / V3) and ss_words_hit_rng (up_words_hit) */
+#include "ssk_build.h"     /* SSK_KEYHIT */
+#include "vipatch_rows.h"  /* VI-Patch's entries: slots, names, families, flags */
+#include "vp_room.h"       /* the room gate: cave_layout.h's cl_place for our three needed pieces */
 
 /* the paths: overridable for the host test (tests/user_patches_test.c) */
 #ifndef UP_PSP_XML
@@ -41,16 +59,50 @@
 #endif
 #define UP_PSP_SUBDIR "xml_prospero"
 #define UP_PSP_FILE TITLE_ID ".xml"
+/* VI-Patch's page (vipatch_rows.h): its list, the picks by slot, the untested switch, the trial file and the ids the
+ * picks were last tried with (the payload's own record: the menu's switches are folders, they hold no text) */
+#ifndef UP_VP_LIST
+#define UP_VP_LIST "/data/ps5-framegen-logs/ps5-fg-vp-list.txt"
+#endif
+#ifndef UP_VP_PREFIX
+#define UP_VP_PREFIX "/data/ps5-fg-vp-" /* + the entry's slot: picked (the menu writes it) */
+#endif
+#ifndef UP_VP_UNTESTED
+#define UP_VP_UNTESTED "/data/ps5-fg-vp-untested" /* the VI-Patch page's "Untested entries: SHOW" */
+#endif
+#ifndef UP_VP_TRYING
+#define UP_VP_TRYING "/data/ps5-fg-vp-trying" /* the slots on trial at this launch, one a line */
+#endif
+#ifndef UP_VP_IDS
+#define UP_VP_IDS "/data/ps5-fg-vp-ids.txt" /* "slot<TAB>id": the id each pick last reached the world with */
+#endif
+#ifndef UP_CAVEMOVE
+#define UP_CAVEMOVE "/data/ps5-fg-test-cavemove" /* cave.inc's test switch: the launch hook's usual place is taken */
+#endif
 #define UP_MAX_FILES 16
 #define UP_MAX_BYTES (1u << 20) /* one file */
-#define UP_MAX 64               /* entries kept */
+#define UP_MAX 96               /* entries kept (VI-Patch v1.9.5 alone has 33) */
 #define UP_MAX_RANGES 512       /* lines of the player's entries written at one launch */
 
 enum { UP_NA, UP_OFF, UP_WANT, UP_APPLIED, UP_ALREADY, UP_SKIPPED };
+/* the VI-Patch list's flags (ps5-fg-vp-list.txt) */
+#define UP_VP_B 1u  /* byte for byte the built-in patch up_ent.bi (proven) */
+#define UP_VP_X 2u  /* not usable here (the detail says why) */
+#define UP_VP_U 4u  /* not tested with frame generation yet */
+#define UP_VP_S 8u  /* its code uses the Series S words: the Series S / Game graphics settings step aside */
+#define UP_VP_N 16u /* picked, and the entry changed since (a newer file): applied, on trial */
+#define UP_VP_H 32u /* held: the game did not reach its world with it on trial; its pick was taken away */
 struct up_ent {
     struct xp_entry e;
     int file, state;
     char why[XP_WHY_MAX + 48];
+    /* VI-Patch's file only: the slot ("" = none - the generic rule, /data/ps5-fg-xml-<id>), the list's flags, the
+     * built-in it is (GP_PATCHES index, -1), 1 = picked and new or changed since its last launch (on trial now), and the
+     * id it last reached the world with (0 = never) */
+    char slot[VP_SLOT_MAX];
+    unsigned vpf;
+    int bi, vp_new;
+    uint32_t vp_was;
 };
 static struct {
     char name[96];
@@ -261,6 +313,69 @@ static int up_res_entry(const char *b, const struct xp_entry *e) {
     return 0;
 }
 
+/* does a line (its bytes at eboot va) write into the ranges [lo, hi), or point at them from its code? Every 4-byte
+ * window read as a rel32, no instruction decoding (seriess_build.h ss_words_hit_rng; seriess.inc's ss_words_taken asks
+ * the same function): a false hit costs an entry, a missed one a corrupted value. */
+static inline int up_words_hit(uint32_t va, const uint8_t *b, uint32_t len, const uint32_t (*rng)[2], int n) {
+    return ss_words_hit_rng(va, b, len, rng, n);
+}
+/* R10 (THIET-KE-VIPATCH-MENU.md 4.2): the memory frame generation keeps its live data in, in the page tail after the
+ * image's bss. An entry whose code points at any of it (or writes into it) is not usable here. The Series S words keep
+ * their own rule: that feature steps aside (seriess.inc ss_words_taken; the list's S flag). ps5fg.c checks these
+ * numbers against the structs. */
+#define UP_OUR_PUB 0xe7c5500u     /* inputs_report.inc VA_PUB: the upscaler inputs the module publishes ... */
+#define UP_OUR_PUB_LEN 216u       /* ... sizeof(struct pub_view) */
+#define UP_OUR_REG 0xe7c6000u     /* VA_REG_DATA: the launch hook's reg_shared, up to its allocation log's end */
+#define UP_OUR_REG_LEN 0xb00u     /* (m2r/reg_shared.h REG_H2_END): VI-Patch's Gyro aim keeps its state at 0xe7c6b00 */
+#define UP_OUR_ALLOC 0xe7c7000u   /* VA_ALLOC_DATA: the module loader's alloc_shared ... */
+#define UP_OUR_ALLOC_LEN 0x258u   /* ... sizeof(struct alloc_shared) */
+#define UP_OUR_PROBE 0xe7c7f10u   /* gfxprobe_build.h GPB_SLOT_PTR, GPB_SLOT_CNT: the settings probe's two words */
+/* VI-Patch step 2's first stage: its struct stage_shared, behind Gyro aim's state in the launch hook's data page
+ * (THIET-KE-VIPATCH-STEP2.md 2.2; native/m2r/stage_shared.h has the struct) */
+#define UP_OUR_STAGE 0xe7c6c40u
+#define UP_OUR_STAGE_LEN 248u
+static const struct {
+    uint32_t va, len;
+    const char *what;
+} UP_OURS[] = {
+    {UP_OUR_PUB, UP_OUR_PUB_LEN, "the upscaler inputs"},
+    {UP_OUR_REG, UP_OUR_REG_LEN, "the launch hook's data"},
+    {UP_OUR_STAGE, UP_OUR_STAGE_LEN, "the first stage's data"},
+    {UP_OUR_ALLOC, UP_OUR_ALLOC_LEN, "the module loader's data"},
+    {SSK_KEYHIT, 4u, "the Series X key test's word"},
+    {UP_OUR_PROBE, 16u, "the settings probe's words"},
+    {VA_EBOOT_END - 8u, 8u, "the world-wait counter"},
+};
+#define UP_OURS_WHY "its code uses memory frame generation uses" /* + " (0x..., what)" */
+static int up_ours_hit(const char *b, const struct xp_entry *e, char *why, size_t cap) {
+    static struct xp_line l;
+    size_t pos = e->body;
+    char lwhy[XP_WHY_MAX];
+    while (xp_entry_line(e, b, &pos, &l, lwhy, sizeof(lwhy)) == XP_LINE_OK) {
+        if (l.addr < GP_BASE)
+            continue;
+        for (size_t r = 0; r < sizeof(UP_OURS) / sizeof(UP_OURS[0]); r++) {
+            const uint32_t rng[1][2] = {{UP_OURS[r].va, UP_OURS[r].va + UP_OURS[r].len}};
+            if (up_words_hit(l.addr - GP_BASE, l.bytes, l.len, rng, 1)) {
+                snprintf(why, cap, UP_OURS_WHY " (%#x, %s)", UP_OURS[r].va, UP_OURS[r].what);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+/* the list's S flag: its code uses the Series S words (v2 or v3), so seriess.inc skips that feature while it is on */
+static int up_ss_hit(const char *b, const struct xp_entry *e) {
+    static struct xp_line l;
+    size_t pos = e->body;
+    char lwhy[XP_WHY_MAX];
+    while (xp_entry_line(e, b, &pos, &l, lwhy, sizeof(lwhy)) == XP_LINE_OK)
+        if (l.addr >= GP_BASE && (up_words_hit(l.addr - GP_BASE, l.bytes, l.len, SS_RNG_V2, 2) ||
+                                  up_words_hit(l.addr - GP_BASE, l.bytes, l.len, SS_RNG_V3, 3)))
+            return 1;
+    return 0;
+}
+
 static void up_load_file(const char *path, const char *shown) {
     if (up_nfiles >= UP_MAX_FILES) {
         out("your patches: more than %d files, %s not read\n", UP_MAX_FILES, shown);
@@ -311,6 +426,7 @@ static void up_load_file(const char *path, const char *shown) {
             continue;
         }
         u->file = f;
+        u->slot[0] = 0, u->vpf = 0, u->bi = -1, u->vp_new = 0, u->vp_was = 0; /* up_vp_detect fills them */
         const struct xp_entry *e = &u->e;
         char why[sizeof(u->why)] = ""; /* built here, then copied: its parts are in *u too */
         u->state = UP_NA;
@@ -326,6 +442,8 @@ static void up_load_file(const char *path, const char *shown) {
             snprintf(why, sizeof(why), "%s", UP_CRASH_WHY);
         else if (up_res_entry(b, e))
             snprintf(why, sizeof(why), "%s", UP_RES_WHY);
+        else if (up_ours_hit(b, e, why, sizeof(why)))
+            ; /* R10: why says which of our memory */
         else {
             char flag[512];
             struct stat st;
@@ -341,6 +459,241 @@ static void up_load_file(const char *path, const char *shown) {
         dup ? " (some also in another file, listed once)" : "", up_n >= UP_MAX ? " (the list is full)" : "");
 }
 
+/* ---- VI-Patch's page (vipatch_rows.h; THIET-KE-VIPATCH-MENU.md 1.4, 4.3, 4.4) ---- */
+static int up_vp_file = -1;  /* VI-Patch's file (up_files index), -1 none */
+static int up_vp_entries;    /* its entries */
+static int up_vp_known;      /* of them, the ones with a slot */
+static int up_vp_untested;   /* /data/ps5-fg-vp-untested: the untested entries apply */
+#define UP_VP_HELD_MAX 48
+static char up_vp_held[UP_VP_HELD_MAX][VP_SLOT_MAX]; /* the slots the trial rule took away at this launch */
+static int up_vp_nheld;
+static uint8_t up_pad_snap[CL_HI - CL_LO]; /* up_snapshot_padding */
+static int up_pad_snap_ok;
+#define UP_HELD_WHY "held: the game did not reach its world with it at the last launch"
+#define UP_UNTESTED_WHY "not tested with frame generation yet (VI-Patch page: Untested entries SHOW)"
+
+static int up_vp_slot_ok(const char *s) {
+    size_t n = 0;
+    for (; s[n]; n++)
+        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '-'))
+            return 0;
+    return n > 0 && n < VP_SLOT_MAX;
+}
+/* a switch off as the menu does it: a folder (its sw_set makes one) or a file */
+static void up_vp_unswitch(const char *path) {
+    (void)rmdir(path);
+    (void)unlink(path);
+}
+/* a small text file of "slot" or "slot<TAB>id" lines: slots[] and ids[] (0 when there is no id); how many */
+static int up_vp_read_slots(const char *path, char (*slots)[VP_SLOT_MAX], uint32_t *ids, int cap) {
+    char buf[4096];
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    ssize_t got = 0;
+    for (ssize_t r; got < (ssize_t)sizeof(buf) - 1 && (r = read(fd, buf + got, sizeof(buf) - 1 - (size_t)got)) > 0;)
+        got += r;
+    close(fd);
+    buf[got > 0 ? got : 0] = 0;
+    int n = 0;
+    for (char *s = buf, *nl; *s && n < cap; s = nl) {
+        nl = strchr(s, '\n');
+        nl = nl ? (*nl = 0, nl + 1) : s + strlen(s);
+        char *cr = strchr(s, '\r');
+        if (cr)
+            *cr = 0;
+        char *tab = strchr(s, '\t');
+        uint32_t id = 0;
+        if (tab) {
+            *tab = 0;
+            id = (uint32_t)strtoul(tab + 1, NULL, 16);
+        }
+        if (!up_vp_slot_ok(s))
+            continue;
+        memcpy(slots[n], s, strlen(s) + 1); /* up_vp_slot_ok: shorter than VP_SLOT_MAX */
+        if (ids)
+            ids[n] = id;
+        n++;
+    }
+    return n;
+}
+/* 1 = every line of the entry lies inside a line of the built-in patch gi with the same bytes (GP_PATCHES' new bytes;
+ * no game memory needed): the entry is that built-in patch, or part of it */
+static int up_vp_proven(const struct up_ent *u, int gi) {
+    static struct xp_line l;
+    size_t pos = u->e.body;
+    char lwhy[XP_WHY_MAX];
+    int r, n = 0;
+    while ((r = xp_entry_line(&u->e, up_files[u->file].buf, &pos, &l, lwhy, sizeof(lwhy))) != XP_LINE_NONE) {
+        if (r != XP_LINE_OK)
+            return 0;
+        int in = 0;
+        for (uint32_t j = 0; j < GP_PATCHES[gi].nlines && !in; j++) {
+            const struct gp_line *g = &GP_PATCHES[gi].lines[j];
+            in = l.addr >= g->addr && (uint64_t)l.addr + l.len <= (uint64_t)g->addr + g->len &&
+                 memcmp(l.bytes, g->patch + (l.addr - g->addr), l.len) == 0;
+        }
+        if (!in)
+            return 0;
+        n++;
+    }
+    return n > 0;
+}
+static const char *up_vp_or(const char *s, const char *none) {
+    return s && s[0] ? s : none;
+}
+
+/* after every file is read: which one is VI-Patch's, its entries' slots and flags, the picks, the trial rule */
+static void up_vp_detect(void) {
+    struct stat st;
+    up_vp_file = -1, up_vp_entries = up_vp_known = up_vp_nheld = 0;
+    up_vp_untested = stat(UP_VP_UNTESTED, &st) == 0;
+    for (int f = 0; f < up_nfiles; f++) { /* the PS Patch System's first, then ours in name order (up_load) */
+        int hits = 0;
+        for (int k = 0; k < up_n; k++)
+            hits += up_ents[k].file == f && vp_detect_hit(up_ents[k].e.name);
+        if (hits < VP_DETECT_MIN)
+            continue;
+        if (up_vp_file < 0)
+            up_vp_file = f;
+        else
+            out("VI-Patch: %s looks like VI-Patch's file too (%d of its entries): it stays on the Your XML patches "
+                "page - the VI-Patch page shows %s\n", up_files[f].name, hits, up_files[up_vp_file].name);
+    }
+    /* the trial rule (4.4): the slots tried at the last launch whose game never reached its world lose their pick */
+    up_vp_nheld = up_vp_read_slots(UP_VP_TRYING, up_vp_held, NULL, UP_VP_HELD_MAX);
+    if (stat(UP_VP_TRYING, &st) == 0) {
+        for (int i = 0; i < up_vp_nheld; i++) {
+            char p[512];
+            snprintf(p, sizeof(p), "%s%s", UP_VP_PREFIX, up_vp_held[i]);
+            up_vp_unswitch(p);
+            out("VI-Patch: \"%s\" HELD - the game did not reach its world with it at the last launch, so it is switched "
+                "off (pick it again to retry)\n", up_vp_held[i]);
+        }
+        up_vp_unswitch(UP_VP_TRYING);
+    }
+    if (up_vp_file < 0) {
+        up_want = 0;
+        for (int k = 0; k < up_n; k++)
+            up_want += up_ents[k].state == UP_WANT;
+        return;
+    }
+    static char rec_slot[UP_MAX][VP_SLOT_MAX];
+    static uint32_t rec_id[UP_MAX];
+    const int nrec = up_vp_read_slots(UP_VP_IDS, rec_slot, rec_id, UP_MAX);
+    int picked = 0;
+    for (int k = 0; k < up_n; k++) {
+        struct up_ent *u = &up_ents[k];
+        if (u->file != up_vp_file)
+            continue;
+        up_vp_entries++;
+        struct vp_hit h;
+        if (!vp_lookup(u->e.name, &h))
+            continue; /* not in the table: the generic rule (Your XML patches, /data/ps5-fg-xml-<id>) */
+        int taken = 0;
+        for (int j = 0; j < k && !taken; j++)
+            taken = up_ents[j].file == up_vp_file && strcmp(up_ents[j].slot, h.slot) == 0;
+        if (taken) {
+            out("VI-Patch: a second \"%s\" in %s: it is listed as a new entry\n", u->e.name, up_files[u->file].name);
+            continue;
+        }
+        int bi = -1;
+        if (h.builtin) {
+            for (int i = 0; i < GP_COUNT && bi < 0; i++)
+                if (strcmp(GP_PATCHES[i].id, h.builtin) == 0)
+                    bi = i;
+            if (bi < 0 || !up_vp_proven(u, bi)) {
+                out("VI-Patch: \"%s\" is not byte for byte the built-in \"%s\" any more: it is listed as a new entry\n",
+                    u->e.name, bi < 0 ? h.builtin : GP_PATCHES[bi].name);
+                continue;
+            }
+        }
+        snprintf(u->slot, sizeof(u->slot), "%s", h.slot);
+        u->bi = bi;
+        up_vp_known++;
+        u->vpf = (bi >= 0 ? UP_VP_B : 0u) | (h.flags & VP_F_U ? UP_VP_U : 0u) | (h.flags & VP_F_X ? UP_VP_X : 0u);
+        if (up_ss_hit(up_files[u->file].buf, &u->e))
+            u->vpf |= UP_VP_S;
+        if (u->state == UP_NA && bi < 0)
+            u->vpf |= UP_VP_X; /* a rule refuses it (the detail says which) */
+        char p[512], xflag[512];
+        snprintf(p, sizeof(p), "%s%s", UP_VP_PREFIX, u->slot);
+        snprintf(xflag, sizeof(xflag), "%s%08x", UP_FLAG_PREFIX, u->e.id);
+        int held = 0;
+        for (int i = 0; i < up_vp_nheld && !held; i++)
+            held = strcmp(up_vp_held[i], u->slot) == 0;
+        if (held) {
+            u->vpf |= UP_VP_H;
+            up_vp_unswitch(xflag); /* its old Your XML patches switch too */
+            if (u->state == UP_WANT || u->state == UP_OFF) {
+                u->state = UP_OFF;
+                snprintf(u->why, sizeof(u->why), "%s", UP_HELD_WHY);
+            }
+            continue;
+        }
+        if (u->state != UP_OFF && u->state != UP_WANT)
+            continue; /* not usable here: the reason stays */
+        const int by_xml = u->state == UP_WANT; /* an old /data/ps5-fg-xml-<id> counts as a pick */
+        const int want = stat(p, &st) == 0 || by_xml;
+        if (!want) {
+            u->state = bi >= 0 ? UP_NA : UP_OFF; /* a built-in one is switched where the built-in is */
+            continue;
+        }
+        if ((u->vpf & UP_VP_U) && !up_vp_untested) {
+            u->state = UP_SKIPPED;
+            snprintf(u->why, sizeof(u->why), "%s", UP_UNTESTED_WHY);
+            out("VI-Patch \"%s\" (%s): picked, SKIPPED - %s\n", u->e.name, u->slot, UP_UNTESTED_WHY);
+            continue;
+        }
+        uint32_t was = 0;
+        for (int i = 0; i < nrec && !was; i++)
+            if (strcmp(rec_slot[i], u->slot) == 0)
+                was = rec_id[i];
+        u->vp_was = was;
+        u->vp_new = was != u->e.id;
+        if (was && was != u->e.id)
+            u->vpf |= UP_VP_N;
+        u->state = UP_WANT;
+        picked++;
+        out("VI-Patch \"%s\" (%s, by %s, version %s): picked%s%s\n", u->e.name, u->slot, up_vp_or(u->e.author, "?"),
+            up_vp_or(u->e.patchver, "?"), by_xml && stat(p, &st) != 0 ? " (by its old Your XML patches switch)" : "",
+            was && was != u->e.id ? " - updated since it was last applied: on trial at this launch"
+                                  : !was ? " - new: on trial at this launch" : "");
+    }
+    up_want = 0;
+    for (int k = 0; k < up_n; k++)
+        up_want += up_ents[k].state == UP_WANT;
+    out("VI-Patch: %s is VI-Patch's file (github.com/ZiZc3/VI-Patch, by ZiZc3 and its contributors): %d entr%s, %d "
+        "known, %d picked%s%s\n", up_files[up_vp_file].name, up_vp_entries, up_vp_entries == 1 ? "y" : "ies",
+        up_vp_known, picked, up_vp_untested ? ", untested entries allowed" : "",
+        up_vp_nheld ? ", some held (above)" : "");
+}
+
+/* the game reached its world (ps5fg.c, wait_for_world returned 1): the picks on trial passed. The trial file goes, and
+ * the ids the picks reached the world with are kept (the next launch's N flag and trial rule). */
+__attribute__((unused)) /* ps5fg.c; a host test that only loads does not call it */
+static void up_vp_world_reached(void) {
+    up_vp_unswitch(UP_VP_TRYING);
+    if (up_vp_file < 0)
+        return;
+    char tmp[320];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", UP_VP_IDS);
+    const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0)
+        return;
+    for (int k = 0; k < up_n; k++) {
+        const struct up_ent *u = &up_ents[k];
+        if (u->file != up_vp_file || !u->slot[0] || (u->state != UP_APPLIED && u->state != UP_ALREADY))
+            continue;
+        char line[64];
+        const int n = snprintf(line, sizeof(line), "%s\t%08x\n", u->slot, u->e.id);
+        if (n > 0 && n < (int)sizeof(line))
+            (void)!write(fd, line, (size_t)n);
+    }
+    close(fd);
+    (void)rename(tmp, UP_VP_IDS);
+}
+
 static int up_cmp(const void *a, const void *b) {
     return strcmp((const char *)a, (const char *)b);
 }
@@ -349,6 +702,7 @@ static void up_load(void) {
     for (int f = 0; f < up_nfiles; f++)
         free(up_files[f].buf);
     up_nfiles = up_n = up_want = 0;
+    up_pad_snap_ok = 0; /* a new game process: its padding is read again (patches.inc) */
     up_load_file(UP_PSP_XML, UP_PSP_SHOWN);
     up_psp_settings_load();
     if (up_nfiles) { /* the PS Patch System's file was read: which of its entries it writes itself at this launch */
@@ -388,6 +742,7 @@ static void up_load(void) {
         snprintf(shown, sizeof(shown), "ps5-fg-patches/%s", names[i]);
         up_load_file(p, shown);
     }
+    up_vp_detect();
     if (!up_nfiles)
         out("your patches: none found (put .xml files in %s/)\n", UP_DIR);
     else
@@ -518,6 +873,93 @@ __attribute__((unused)) static void up_psp_on_names(char *outs, size_t cap, uint
     }
 }
 
+/* frame generation's pieces' sizes in this launch's mode, in vp_room.h's order (VP_P_*): cave.inc, which places them.
+ * Code memory's mode at this launch (vp_room.h VP_CM_*) and its reason for the list: cave.inc too. */
+static void one_cave_sizes(uint32_t *len);
+static int one_codemem_mode(void);
+static const char *one_codemem_why(void);
+/* an entry the room gate skips in mode TRIAL that the room of mode PROVEN would take (THIET-KE-VIPATCH-STEP2.md 4.1) */
+#define UP_TRIAL_ROOM_WHY "no room beside frame generation's code (code memory is on trial on this console: one launch)"
+
+/* the padding as the game had it before this launch wrote anything into it (patches.inc, before the built-in
+ * patches): the list's #taken starts from it (a baked-in mod, say). up_pad_snap and up_pad_snap_ok: above up_load. */
+__attribute__((unused)) static void up_snapshot_padding(pid_t pid, uintptr_t base) {
+    up_pad_snap_ok = rd(pid, base + CL_LO, up_pad_snap, sizeof(up_pad_snap)) == 0;
+}
+
+/* the ranges frame generation's code must keep clear of besides what is in the padding now (cave.inc's extra[]):
+ * the known VI-Patch pieces present in area (taken whole), the lines of the entries written so far, the lines the PS
+ * Patch System writes itself at this launch, the cave test switch's range. How many were filled. */
+static int up_room_extra(const uint8_t *area, uint8_t pad, struct cl_range *x, int cap) {
+    int n = cl_known_present(area, pad, x, cap < (int)CL_NKNOWN ? cap : (int)CL_NKNOWN, NULL);
+    static uint32_t va[CL_MAX_EXTRA], len[CL_MAX_EXTRA];
+    const int lim = cap - n < CL_MAX_EXTRA ? cap - n : CL_MAX_EXTRA;
+    int m = up_written_ranges(va, len, lim, CL_LO, CL_HI);
+    for (int i = 0; i < m && n < cap; i++)
+        x[n].va = va[i], x[n].len = len[i], n++;
+    m = up_psp_padding_ranges(va, len, cap - n < CL_MAX_EXTRA ? cap - n : CL_MAX_EXTRA, CL_LO, CL_HI, 1);
+    for (int i = 0; i < m && n < cap; i++)
+        x[n].va = va[i], x[n].len = len[i], n++;
+    struct stat st;
+    if (n < cap && stat(UP_CAVEMOVE, &st) == 0)
+        x[n].va = 0x8f6a000u, x[n].len = 0x40u, n++;
+    return n;
+}
+/* the room gate (THIET-KE-VIPATCH-MENU.md section 3, step 1): with this entry's lines in the padding as well, do our
+ * needed pieces still have a place (cave.inc's rule, vp_room.h)? Which ones: this launch's mode's
+ * (THIET-KE-VIPATCH-STEP2.md 4.1) - OFF the launch hook, the module loader and the world-wait counters; TRIAL those
+ * three and the first stage; PROVEN the counters and the first stage. 1 = yes; 0 = no (why says which piece, or in
+ * mode TRIAL, when the room of mode PROVEN would take it, that it waits for one good launch), so the entry is skipped
+ * and frame generation still starts. */
+static int up_room_ok(pid_t pid, uintptr_t base, const struct up_ent *u, char *why, size_t cap) {
+    static uint8_t area[CL_HI - CL_LO];
+    if (rd(pid, base + CL_LO, area, sizeof(area)) != 0) {
+        snprintf(why, cap, "the game's code padding cannot be read (frame generation's code needs room there)");
+        return 0;
+    }
+    static struct cl_range x[CL_MAX_EXTRA];
+    const uint8_t pad = cl_pad_byte(area);
+    int n = up_room_extra(area, pad, x, CL_MAX_EXTRA);
+    static struct xp_line l;
+    size_t pos = u->e.body;
+    char lwhy[XP_WHY_MAX];
+    while (xp_entry_line(&u->e, up_files[u->file].buf, &pos, &l, lwhy, sizeof(lwhy)) == XP_LINE_OK)
+        if (l.addr >= GP_BASE && l.addr - GP_BASE < CL_HI && l.addr - GP_BASE + l.len > CL_LO) {
+            if (n >= CL_MAX_EXTRA) {
+                snprintf(why, cap, "too many lines in the game's code padding to check the room for frame "
+                                   "generation's code");
+                return 0;
+            }
+            x[n].va = l.addr - GP_BASE, x[n].len = l.len, n++;
+        }
+    uint32_t sz[VP_NPIECES];
+    one_cave_sizes(sz);
+    const int bad = vp_room_place(area, x, n, sz, NULL);
+    if (bad >= 0) {
+        uint32_t proven[VP_NPIECES];
+        memcpy(proven, sz, sizeof(proven));
+        vp_mode_sizes(VP_CM_PROVEN, proven);
+        if (one_codemem_mode() == VP_CM_TRIAL && vp_room_place(area, x, n, proven, NULL) < 0)
+            snprintf(why, cap, "%s", UP_TRIAL_ROOM_WHY);
+        else
+            snprintf(why, cap, "no room beside frame generation's code (%s %u bytes)", VP_PIECE_NAME[bad], sz[bad]);
+        return 0;
+    }
+    return 1;
+}
+/* a VI-Patch pick on trial (4.4): its slot goes into the trial file before anything of it is written */
+static void up_vp_trying_add(const char *slot) {
+    const int fd = open(UP_VP_TRYING, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0)
+        return;
+    char line[VP_SLOT_MAX + 2];
+    const int n = snprintf(line, sizeof(line), "%s\n", slot);
+    if (n > 0 && n < (int)sizeof(line))
+        (void)!write(fd, line, (size_t)n);
+    (void)fsync(fd);
+    close(fd);
+}
+
 static void up_apply(pid_t pid, uintptr_t base, const int *gp_want) {
     if (!up_want)
         return;
@@ -543,7 +985,7 @@ static void up_apply(pid_t pid, uintptr_t base, const int *gp_want) {
         }
         /* pass 1: every line checked, nothing written */
         size_t pos = u->e.body;
-        int line = 0, noop = 0;
+        int line = 0, noop = 0, pad_change = 0;
         uint32_t undo_need = 0; /* bytes the lines that change something will overwrite */
         char lwhy[XP_WHY_MAX] = "";
         u->why[0] = 0;
@@ -566,6 +1008,7 @@ static void up_apply(pid_t pid, uintptr_t base, const int *gp_want) {
             noop += same;
             if (same)
                 continue; /* the bytes already there: changes nothing, whoever owns them */
+            pad_change |= va < CL_HI && va + l.len > CL_LO;
             undo_need += l.len;
             if (undo_need > UP_UNDO_BYTES || line - noop >= (int)UP_UNDO_LINES) {
                 snprintf(u->why, sizeof(u->why), "too large to apply safely (over %u bytes or %u lines)", UP_UNDO_BYTES,
@@ -588,6 +1031,9 @@ static void up_apply(pid_t pid, uintptr_t base, const int *gp_want) {
                     memcpy(u->why, w, sizeof(w));
                 }
         }
+        /* the room gate: an entry that changes the padding goes in only if frame generation's code still fits */
+        if (!u->why[0] && pad_change)
+            (void)up_room_ok(pid, base, u, u->why, sizeof(u->why));
         if (u->why[0]) {
             u->state = UP_SKIPPED;
             out("your patch \"%s\": SKIPPED - %s\n", u->e.name, u->why);
@@ -602,6 +1048,8 @@ static void up_apply(pid_t pid, uintptr_t base, const int *gp_want) {
         pos = u->e.body;
         int n = 0, failed = 0;
         uint32_t nundo = 0, undo_off = 0;
+        if (u->slot[0] && u->vp_new)
+            up_vp_trying_add(u->slot); /* on trial (4.4): before anything of it is in the game */
         out("your patch \"%s\" (%s, %d line%s):\n", u->e.name, up_files[u->file].name, line, line == 1 ? "" : "s");
         if (u->e.imagebase != XP_BASE)
             out("  (its ImageBase is %#x: the addresses below are moved to the usual base %#x)\n", u->e.imagebase,
@@ -679,6 +1127,8 @@ static void up_write_list(void) {
     (void)!write(fd, line, (size_t)n);
     for (int k = 0; k < up_n; k++) {
         const struct up_ent *u = &up_ents[k];
+        if (u->slot[0])
+            continue; /* a VI-Patch entry with a slot: on the VI-Patch page (up_write_vp_list) */
         char name[XP_NAME_MAX], note[XP_NOTE_MAX], why[sizeof(u->why)];
         up_clean(name, sizeof(name), u->e.name);
         up_clean(note, sizeof(note), u->e.note);
@@ -690,4 +1140,156 @@ static void up_write_list(void) {
     }
     close(fd);
     (void)rename(tmp, UP_LIST);
+}
+
+/* an entry's lines in the padding, as the VI-Patch list writes them ("8f692e0:156,8f69580:378", "-" for none) */
+static void up_cave_text(const struct up_ent *u, char *s, size_t cap) {
+    static struct xp_line l;
+    struct cl_range r[64];
+    int n = 0;
+    size_t pos = u->e.body;
+    char lwhy[XP_WHY_MAX];
+    while (n < (int)(sizeof(r) / sizeof(r[0])) &&
+           xp_entry_line(&u->e, up_files[u->file].buf, &pos, &l, lwhy, sizeof(lwhy)) == XP_LINE_OK)
+        if (l.addr >= GP_BASE && l.addr - GP_BASE < CL_HI && l.addr - GP_BASE + l.len > CL_LO)
+            r[n].va = l.addr - GP_BASE, r[n].len = l.len, n++;
+    if (vp_format_ranges(s, cap, r, n) != 0)
+        snprintf(s, cap, "-");
+}
+/* the list's #taken: the padding in use that is neither a VI-Patch entry with a slot nor a menu row's code
+ * (vp_room.h VP_BUILTIN_CODE; the menu adds both live): what was there before this launch wrote anything (a baked-in
+ * mod; the known VI-Patch pieces whole), the lines the PS Patch System writes itself at this launch, the other XML
+ * entries written at this launch, the cave test switch's range. Their union, as sorted runs; how many. */
+static int up_vp_taken(struct cl_range *out, int cap) {
+    static uint8_t mark[CL_HI - CL_LO];
+    memset(mark, 0, sizeof(mark));
+    static struct cl_range r[CL_MAX_EXTRA];
+    int n = 0;
+    if (up_pad_snap_ok) {
+        const uint8_t pad = cl_pad_byte(up_pad_snap);
+        n = vp_used_runs(up_pad_snap, pad, r, CL_MAX_EXTRA);
+        n += cl_known_present(up_pad_snap, pad, r + n, CL_MAX_EXTRA - n, NULL);
+    }
+    static uint32_t va[CL_MAX_EXTRA], len[CL_MAX_EXTRA];
+    int m = up_psp_padding_ranges(va, len, CL_MAX_EXTRA - n, CL_LO, CL_HI, 1);
+    for (int i = 0; i < m; i++)
+        r[n].va = va[i], r[n].len = len[i], n++;
+    static struct xp_line l;
+    for (int k = 0; k < up_n && n < CL_MAX_EXTRA; k++) {
+        const struct up_ent *u = &up_ents[k];
+        if (u->slot[0] || (u->state != UP_APPLIED && u->state != UP_ALREADY))
+            continue;
+        size_t pos = u->e.body;
+        char lwhy[XP_WHY_MAX];
+        while (n < CL_MAX_EXTRA && xp_entry_line(&u->e, up_files[u->file].buf, &pos, &l, lwhy, sizeof(lwhy)) == XP_LINE_OK)
+            if (l.addr >= GP_BASE && l.addr - GP_BASE < CL_HI && l.addr - GP_BASE + l.len > CL_LO)
+                r[n].va = l.addr - GP_BASE, r[n].len = l.len, n++;
+    }
+    struct stat st;
+    if (n < CL_MAX_EXTRA && stat(UP_CAVEMOVE, &st) == 0)
+        r[n].va = 0x8f6a000u, r[n].len = 0x40u, n++;
+    for (int i = 0; i < n; i++)
+        for (uint64_t x = r[i].va; x < (uint64_t)r[i].va + r[i].len; x++)
+            if (x >= CL_LO && x < CL_HI)
+                mark[x - CL_LO] = 1;
+    int o = 0;
+    for (uint32_t i = 0; i < CL_HI - CL_LO && o < cap;) {
+        if (!mark[i]) {
+            i++;
+            continue;
+        }
+        uint32_t j = i;
+        while (j < CL_HI - CL_LO && mark[j])
+            j++;
+        out[o].va = CL_LO + i, out[o].len = j - i, o++;
+        i = j;
+    }
+    return o;
+}
+/* the VI-Patch page's list (THIET-KE-VIPATCH-MENU.md 1.6), written at every launch beside ps5-fg-xml-list.txt, ASCII,
+ * tab-separated:
+ *   # ... (a comment: any line that starts with '#' and is not one of the four below)
+ *   #file    <VI-Patch's file as the log names it, or -> <its entries> <of them known: with a slot>
+ *   #pieces  <launch hook> <module loader> <world-wait counters> <tab> <probe> <Series S> <key net> <first stage>
+ *            (bytes at this launch's mode, cave.inc one_cave_sizes: the first stage 0 in mode OFF, the launch hook and
+ *            the module loader 0 in mode PROVEN - the menu's room check skips a piece of length 0)
+ *   #codemem <off|trial|proven> <the reason, or ->   (code memory's mode at this launch, THIET-KE-VIPATCH-STEP2.md 4.5)
+ *   #taken   <va:len,... or ->   (up_vp_taken; VA hex, length decimal)
+ *   <slot or -> <na|off|on|applied|already|skipped> <id %08x> <flags, comma-separated, or -> <cave: va:len,... or ->
+ *              <name> [<detail>]
+ * flags: B:<built-in id> X U S N H (UP_VP_*); a row with slot "-" is not in vipatch_rows.h (or not proven to be the
+ * built-in it names): it keeps the generic rule (/data/ps5-fg-xml-<id>) and is on ps5-fg-xml-list.txt too. A held
+ * pick is "off" with flag H. pieces: one_cave_sizes' VP_NPIECES numbers. */
+__attribute__((unused)) static void up_write_vp_list(const uint32_t *pieces) {
+    char tmp[320];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", UP_VP_LIST);
+    const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0)
+        return;
+    static const char *const ST[] = {"na", "off", "on", "applied", "already", "skipped"};
+    static char line[2048];
+    int n = snprintf(line, sizeof(line), "# VI-Patch's entries as found at the last launch (written by the payload; the "
+                                         "in-game menu reads it): slot state id flags cave name detail\n");
+    (void)!write(fd, line, (size_t)n);
+    char fname[96];
+    up_clean(fname, sizeof(fname), up_vp_file >= 0 ? up_files[up_vp_file].name : "-");
+    n = snprintf(line, sizeof(line), "#file\t%s\t%d\t%d\n", fname, up_vp_file >= 0 ? up_vp_entries : 0,
+                 up_vp_file >= 0 ? up_vp_known : 0);
+    (void)!write(fd, line, (size_t)n);
+    n = snprintf(line, sizeof(line), "#pieces");
+    for (int k = 0; k < VP_NPIECES; k++)
+        n += snprintf(line + n, sizeof(line) - (size_t)n, "\t%u", pieces[k]);
+    n += snprintf(line + n, sizeof(line) - (size_t)n, "\n");
+    (void)!write(fd, line, (size_t)n);
+    {
+        const int cm = one_codemem_mode();
+        char why[160];
+        up_clean(why, sizeof(why), one_codemem_why());
+        n = snprintf(line, sizeof(line), "#codemem\t%s\t%s\n", VP_CM_NAME[cm >= 0 && cm < VP_CM_N ? cm : VP_CM_OFF],
+                     why[0] ? why : "-");
+        if (n > 0 && n < (int)sizeof(line))
+            (void)!write(fd, line, (size_t)n);
+    }
+    {
+        static struct cl_range t[CL_MAX_EXTRA];
+        const int nt = up_vp_taken(t, CL_MAX_EXTRA);
+        static char txt[1600];
+        if (vp_format_ranges(txt, sizeof(txt), t, nt) != 0)
+            snprintf(txt, sizeof(txt), "-");
+        n = snprintf(line, sizeof(line), "#taken\t%s\n", txt);
+        if (n > 0 && n < (int)sizeof(line))
+            (void)!write(fd, line, (size_t)n);
+    }
+    for (int k = 0; up_vp_file >= 0 && k < up_n; k++) {
+        const struct up_ent *u = &up_ents[k];
+        if (u->file != up_vp_file)
+            continue;
+        char flags[64] = "", cave[1100], name[XP_NAME_MAX], why[sizeof(u->why)];
+        unsigned f = u->vpf;
+        if (!u->slot[0]) { /* the generic rule: only what applies to any entry */
+            f = u->state == UP_NA ? UP_VP_X : 0u;
+            if (up_ss_hit(up_files[u->file].buf, &u->e))
+                f |= UP_VP_S;
+        }
+        if (f & UP_VP_B)
+            snprintf(flags, sizeof(flags), "B:%s", GP_PATCHES[u->bi].id);
+        static const struct {
+            unsigned bit;
+            const char *s;
+        } FL[] = {{UP_VP_X, "X"}, {UP_VP_U, "U"}, {UP_VP_S, "S"}, {UP_VP_N, "N"}, {UP_VP_H, "H"}};
+        for (size_t i = 0; i < sizeof(FL) / sizeof(FL[0]); i++)
+            if ((f & FL[i].bit) && !(FL[i].bit == UP_VP_X && (f & UP_VP_B))) {
+                const size_t l = strlen(flags);
+                snprintf(flags + l, sizeof(flags) - l, "%s%s", l ? "," : "", FL[i].s);
+            }
+        up_cave_text(u, cave, sizeof(cave));
+        up_clean(name, sizeof(name), u->e.name);
+        up_clean(why, sizeof(why), u->why);
+        n = snprintf(line, sizeof(line), "%s\t%s\t%08x\t%s\t%s\t%s%s%s\n", u->slot[0] ? u->slot : "-", ST[u->state],
+                     u->e.id, flags[0] ? flags : "-", cave, name, why[0] ? "\t" : "", why);
+        if (n > 0)
+            (void)!write(fd, line, (size_t)(n < (int)sizeof(line) ? n : (int)sizeof(line) - 1));
+    }
+    close(fd);
+    (void)rename(tmp, UP_VP_LIST);
 }

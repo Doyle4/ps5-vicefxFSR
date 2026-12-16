@@ -23,6 +23,14 @@ The compass is protected per pixel with 8-bit buffers (MOTION and FSR3): its cen
 game's own alpha, its letters by colour, its line by its rows - so the world behind it is interpolated like the rest of
 the picture instead of being held as a rectangle. With 10-bit buffers its box is kept from the nearer real frame.
 
+**Moving shadows** (issue #4; on by default, `/data/ps5-fg-noshadowfade` turns it off, live; MOTION only). The game's vectors move
+surfaces, not the shadows on them, so MOTION showed a pedestrian's or a passing car's shadow where the nearer real
+frame had it: ahead of its caster on every other frame, or behind it, or past it and back, at half the output rate.
+With the switch, where the same surface point is darker in one real frame than in the other (every channel by about the
+same amount, and its neighbours too) the two warped samples are blended by time, as FSR3 does. Pass 6 of
+`native/m3b3/mvfg.comp`, rule 21 (`-DMVFG_SHADOW_FADE=0` compiles it out); host test
+`native/m3b3/tests/run_shadow_fg_test.sh` (lavapipe, the console's SPIR-V on scenes with a known truth).
+
 **Sharpening and colour** (the menu's Sharpness and Color & contrast rows; RCAS). With MOTION or FSR3 the real frame
 is sharpened once and the generated frames are built from the sharpened pictures: one full-screen pass a real frame,
 where v0.7 ran five. 10-bit buffers too (`/data/ps5-fg-sharp1-hdr-off` keeps the old way there); LSFG sharpens every
@@ -138,8 +146,12 @@ as applied by LPZ Framegen.
 
 ## The menu, settings, presets and reports
 
-**In-game menu**: hold **L1 + R1 and click the touchpad**. Up / Down select, Left / Right / Cross change, Circle
-goes back a page (and closes the menu on the main page); the game gets no input while it is open. Every row is one or
+**In-game menu**: hold **L1 + R1 and click the touchpad** - or the buttons picked in Tuning > **Menu button**
+(`HOLD 1 S`: the same three held for 1 second; `L3+R3`: both stick clicks together; `L3+R3 HOLD`: both held for
+1 second; live, `/data/ps5-fg-menukey-hold` / `-l3r3` / `-l3r3-hold`, none or more than one = the default;
+`native/m3b3/menu_key.h`). Up / Down select, Left / Right / Cross change, Circle goes back a page (and closes the menu
+on the main page); the game gets no input while it is open, nor while all of the picked buttons are down (a HOLD value's
+whole second included; a button on its own still reaches the game). Every row is one or
 more of the `/data/ps5-fg-*` switches, written at once and kept for the next launch; a row whose switches were set by
 hand to a mix no value stands for shows OTHER / MIXED and leaves them alone until it is changed. Four pages, each
 showing only the rows that apply now (a row that cannot change anything at the moment is greyed, with the reason):
@@ -148,12 +160,15 @@ showing only the rows that apply now (a row that cannot change anything at the m
 - **Tuning:** HUD (`DETECT` / `ALWAYS` / `SOFT`), UI masks (`ON` / `OFF` / `SHOW`: exact masks from the game's own UI
   layer in SDR and HDR, found at run time), Scene changes (menus, pauses and camera cuts: `REAL` / `BLEND`),
   Character guard (MOTION in SDR, and LSFG), LSFG flow scale and LSFG in HDR (with LSFG), **Anti-Lag** (`OFF` / `ON`,
-  the pre-input pacer, `/data/ps5-fg-antilag`, see `docs/fsr3.md`), and **Save as preset**.
+  the pre-input pacer, `/data/ps5-fg-antilag`, see `docs/fsr3.md`), **Menu button** (`L1+R1+TOUCH` / `HOLD 1 S` /
+  `L3+R3` / `L3+R3 HOLD`, above; in a build with LSFG it moves to Game patches while LSFG runs in HDR, where Tuning is
+  full), and **Save as preset**.
 - **Upscaling:** Upscaler (`OFF` / `GAME TAA`; on a Pro with PSSR: `PSSR 35%` / `GAME TAA`), Output (`1440P` / `4K`),
   Render resolution (`1440P` / `1080P` / `720P`, from the launch render down), Texture detail (`OFF` / `AUTO`), Keep
   after restart (`OFF` / `ON`).
 - **Game patches:** Overlay (`STATS`, the game's own FPS counter, or both), Motion blur, Skip intro logos, Dynamic
-  weather, Field of view (`110 %` .. `140 %`: a wider third-person view, next launch), Auto-launch (`OFF`: the
+  weather, Field of view (`70 %` .. `140 %`: a narrower or wider third-person view, next launch; once its code is in,
+  at once through the code's live word), Auto-launch (`OFF`: the
   auto-launcher lets launches run without frame generation until it is started again), Your XML patches.
 
 A status banner in the top-right corner says FRAME GEN STARTING / ON and each live resolution change
@@ -271,8 +286,9 @@ intro logos (ZiZc3's patch), dynamic weather (HSgod's `weather_fix` + 181-cycle 
 Story Mode Weather Fix (VI-Patch's Weather fix 3.3 by ZiZc3, TaPiOn- and idarius: the season follows the story chapter with
 the game's own season setter, 506 bytes of code at 0x0936a400 hooked at 0x0191bf25; `/data/ps5-fg-patch-weather-story`; one
 weather patch at a time, the story fix when both are on), field of view
-(ZiZc3's VI-Patch view cave: third person 10-40 % wider, first person as shipped; `/data/ps5-fg-patch-fov-110|120|130|140`,
-one at a time), GPU
+(ZiZc3's VI-Patch view cave: third person 10-30 % narrower or 10-40 % wider, first person as shipped;
+`/data/ps5-fg-patch-fov-70|80|90|110|120|130|140`, one at a time; while the code is in, the menu writes a new pick to its
+live word 0xe7c7f80 at once - ViceTuner's narrow values, HSgod), GPU
 memory -1 GiB (no menu row: on by itself on a base PS5, and on a Pro that keeps PSSR) and the close game fix
 (Eizovoid's patch: no hang / CE-108255-1 closing after a save; on by default since v0.7, `/data/ps5-fg-patch-closefix-off`
 turns it off). The payload applies
@@ -282,6 +298,32 @@ holds the original bytes; a patch the PS Patch System already applied is left al
 **120 Hz output: FORCED** makes the call the PS Patch System's "120 Hz forced" makes (`sceVideoOutConfigureOutput`
 with request 15), from the module before it measures the refresh. Tested on a PS5 Pro, 13.00, without the PS Patch
 System loaded: frame-rate unlock + 120 Hz forced gave the full 40 -> 120 (2 generated frames per real one at 119.9 Hz).
+
+**Quality lock and LOD lock** (the LOOK & WORLD page, from Tuning's last row): two game patches generated from
+ViceTuner's anti-downgrade tables (HSgod, `vt_antidowngrade.c`; research by OverkillLabs3): 23 and 13 sites, each
+re-pointing one rip-relative operand from a timecycle render word to a constant the game already has (no new code,
+no new data). `/data/ps5-fg-patch-qualitylock`, `-lodlock`, off by default, next launch like every entry above.
+
+**The look tick** (the same page; ViceTuner's timecycle override, ported): with `/data/ps5-fg-look` at the launch, the
+payload (`native/one/lookhook.inc`) checks the 18 bytes at 0x64b3f68 (three whole instructions right after the prologue
+of the function that builds the post-effect constants) and writes `movabs r11, lk_thunk ; jmp r11` + 5 nop over them in
+three steps, as the Trainer's tick. The module's thunk (`native/m3b3/lookfx.inc`) replays the three instructions, keeps
+every caller-saved register and ymm0-15, calls `lk_apply` and jumps back to 0x64b3f7a. `lk_apply` applies up to 64
+entries (index, SET / MUL / ADD, value) to both timecycle float arrays (0xd799580 and +0x16c0) once a frame, just
+before the game loads them - ViceTuner's cave rule, in C. The table is ViceTuner's `vt_build_shm` (`native/m3b3/vt_look.h`)
+from the page's rows - Look (its 16 looks, their names and values unchanged: a look picked here gives ViceTuner's
+own table, `tests/lookfx_test.cpp` checks it against a snapshot of theirs), Saturation, Exposure, Warmth, Bloom, Film
+grain, Lens effects (OFF also drops the lens distortion, index 820, one entry more than their looks) - published to
+the tick by a buffer swap; the rows are kept in `/data/ps5-fg-look.txt`, and
+`/data/ps5-fg-look` is there while they are not at the game's own. Any other bytes at the site: nothing is written,
+State OFF. Without the switch the game's code is not touched. Log: `look:` lines in `ps5-fg-loader.txt` (the site)
+and `ps5-worker.txt` (the ticks, the table).
+
+**Season** (the Trainer page, with its script tick; ViceTuner's `weather_chapter_tick`, HSgod): Cross on FOG / RAIN /
+SUNNY / STORM makes the tick call the game's season setter 0x53bacd0(set hash, cycle hash) with the lock at 0xe6b6f10
+taken (0x1050 / 0x1000), only while no mission or script owns the weather (0xd796d50, 0xd796d68, 0xd796d4c), at most
+3 times 15 s apart until the active cycle is the one asked for. The payload checks the three functions' first bytes
+at the launch (read only); other bytes grey the row. GAME stops our tries. The pick: `/data/ps5-fg-tr-season`.
 
 ## Adding a firmware row
 

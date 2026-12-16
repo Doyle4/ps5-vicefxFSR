@@ -40,7 +40,8 @@ static const char *const FG_SETTINGS[] = {
     "profile-1080", "profile-720", "launch-upscale", /* F4g (FSR4 fork): patches.inc, launch upscale */
     "patch-fps-unlock", "patch-fps-40", "patch-fps-full", "patch-120hz", "patch-noblur", "patch-fpscounter",
     "patch-gpumem", "patch-skipintro", "patch-closefix", "patch-weather", "patch-fov-110", "patch-fov-120",
-    "patch-fov-130", "patch-fov-140", "patch-weather-story", "patch-gfxtab", "patch-lightgfx",
+    "patch-fov-130", "patch-fov-140", "patch-fov-70", "patch-fov-80", "patch-fov-90" /* V1 */,
+    "patch-qualitylock", "patch-lodlock" /* V2 */, "patch-weather-story", "patch-gfxtab", "patch-lightgfx",
     "patch-noblur-off", "patch-seriess", "patch-seriess-low", "patch-seriess-off", "patch-seriess-pro", "patch-gamegfx" /* F4z2 */,
     "patch-seriesx", "patch-gamegfx-full" /* F4z3 */,
     "fan-70", "fan-65", "fan-60", "fan-55", "fan-50" /* F5f: the Fan row (fan_switch.h) */,

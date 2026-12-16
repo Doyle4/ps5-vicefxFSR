@@ -1,10 +1,12 @@
 """Preview the in-game menu with its console code (menu_draw.h via menu_preview.cpp) over a real frame, in SDR and in
 HDR (the frame is PQ-encoded, run through the menu's HDR path, decoded back for the PNG). Run in WSL (needs g++, PIL,
 numpy):
-    python3 native/m3b3/menu_preview.py <frame.png> <out-prefix> [selected-row] [values, a digit an item (IT_*)] [page 0-5]
+    python3 native/m3b3/menu_preview.py <frame.png> <out-prefix> [selected-row] [values, a digit an item (IT_*)] [page 0-17]
         [the output the game runs at: 0 1440p, 1 4K]
         [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row]
 Writes <out-prefix>-sdr.png, -hdr.png (1920 x 1080) and -sdr-crop.png, -hdr-crop.png (the menu at full size).
+Pages 6-10: the Trainer's five pages. Pages 11-17: the VI-Patch page (11 hub, 12-15 the groups, 16 Built in, 17 no
+VI-Patch file; MD_VP_HIDE=1: Untested entries HIDE), from a sample list (menu_preview.cpp).
 MD_DEFS (environment) adds compiler definitions, e.g. MD_DEFS='-DMD_VERSION="V0.9"' for pictures without the TEST label;
 MD_PRO=1 / MD_PRO_TAA=1 draw a PS5 Pro's Upscaling page (menu_preview.cpp). MD_BAR=1 / 2 (F4z): the OnionHEN-look stats
 bar at the top / bottom centre, also cropped to -sdr-bar.png / -hdr-bar.png; MD_BAR_WORST=1 its widest values."""

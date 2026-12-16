@@ -1,33 +1,75 @@
 #version 460
 #extension GL_EXT_samplerless_texture_functions : require
-// F4 (FSR4 fork): the exposure - F2b's formula on the GPU, with no CPU readback. ONE dispatch of ONE workgroup
-// (F4f; up to F4e it was two kernels, f4_exp_a.comp and f4_exp_b.comp, each with its dispatch and its barrier in
-// front of the chain's first kernel).
+// F4 (FSR4 fork): the exposure, on the GPU, with no CPU readback. ONE dispatch of ONE workgroup (F4f; up to F4e it
+// was two kernels, f4_exp_a.comp and f4_exp_b.comp, each with its dispatch and its barrier in front of the chain's
+// first kernel).
 //
-// The mean luminance of the game's colour (the image its TAA reads, through the game's own descriptor): 32 x 32
-// cells spread evenly over the image, each the average of a 4 x 4 grid of samples (128 x 128 samples in all). The 64
-// invocations of the one workgroup (8 x 8: one wave) take 16 cells each and leave each cell's value in the group's
-// shared memory; after the barrier invocation 0 adds the 1024 values up in row order and updates the state. The
-// samples, each cell's sum and the order of the final sum are exactly the two kernels' (which stored the cells in a
-// 32 x 32 r32f image in between): the same numbers come out. The size comes from the descriptor (textureSize), never
-// from gl_NumWorkGroups (it reads 0 on this driver: F1c).
+// The luminance of the game's colour (the image its TAA reads, through the game's own descriptor) at 128 x 128
+// samples spread evenly over the image, in 32 x 32 cells of 4 x 4 samples. The 64 invocations of the one workgroup
+// (8 x 8: one wave) take 16 cells each. Two means come out of the same samples:
+//   - the ARITHMETIC mean, as up to F7c: each cell's average goes to the group's shared memory and invocation 0 adds
+//     the 1024 values up in row order after the barrier - the same samples, cell sums and order as F4e's two
+//     kernels, so the same number comes out, bit for bit. STEP, SMOOTH F7C and the RCAS pass's Color pivot (texel 1)
+//     use it.
+//   - the GEOMETRIC mean (i6, issue #6): a weighted mean of log2(luminance), the weight rising smoothly from 0 at
+//     2^-12 to 1 at 2^-8 (smoothstep in log2). Black bars, a black sky and the HUD's dark plates weigh nothing, so
+//     they do not pull it down, and a sample fading through the floor fades out of the mean instead of leaving it in
+//     one frame (a hard floor is a cliff of its own: 10 % of the samples crossing it would move the mean ~1.2 stops).
+//     Each invocation adds its 256 samples' weights and weighted logs; invocation 0 adds the 64 partial sums. When
+//     the weights add up to less than 1/64 of the samples (a black frame) the mean keeps its value.
+// The size comes from the descriptor (textureSize), never from gl_NumWorkGroups (it reads 0 on this driver: F1c).
 //
-//   F2b (CPU, one frame): ev = 1 when the mean luminance is in 0.02..2.0, else 0.18 / mean.
 // The chain stores its history multiplied by the exposure (mu-law) and divides its output by it (m3/fsr4_prepost.py),
-// as FSR4 does in a game whose auto-exposure moves a little every frame. The mean is smoothed (1/8 a frame) and the
-// formula's value for it is the target.
-//   SMOOTH (F4e, the default; UBO word 27 == 0): the exposure moves towards the target in the log domain, 1/16 of the
-//   way a frame (ev *= (target / ev)^(1/16), four square roots), and the chain's history is NOT reset: it only starts
-//   over on a state that does not carry this build's tag (new, or left over memory). A reset the CPU asked for (UBO
-//   word 18: a cut, a gap) takes the target at once - the history starts over anyway.
-//   STEP (F4c / F4d, UBO word 27 != 0, /data/ps5-fg-fsr4-exp-step): the exposure is derived from an anchor mean, and
-//   the anchor only moves when the smoothed mean leaves anchor / 2 .. anchor * 2 (one stop). When the exposure does
-//   change, this kernel raises the UBO's reset word itself, so the chain starts its history over in the new exposure.
-//   GTA's colour mean is ~13, so the formula is 0.18 / mean nearly always and every stop of change was a full reset
-//   (a frame of un-accumulated picture) - the reason for SMOOTH.
-//   state (4 x 1, r32f): [0] the exposure the chain reads (its binding 6, texel 0) [1] the smoothed mean [2] the
-//   anchor [3] the build tag - UBO word 26 (byte 104). Words 26 and 27 are past what the chain's kernels read (their
-//   MLSR_Optimized_Constants ends at byte 104; the buffer is 112 bytes).
+// as FSR4 does. Since 2b (issue #6) f4_hist.comp rescales the history right after this kernel, from texel 6 (the
+// exposure before this block) to texel 0 (this block's), so the paragraph below is the history up to i6b - FSR4 v07: its
+// LoadExposureValue() is exposure / preExposure (pre and post alike, so the UBO's preExposure is just one more factor
+// on the exposure), and previous preExposure is written by the CPU and read by no kernel. So every change of the
+// exposure is a step the network sees between its history and the new frame, in the same mu-law scale; it reads it
+// as "the scene changed" and accumulates less: a shimmer. An exposure that stays bit-identical from frame to frame in
+// a steady scene is the main goal here, more than a smooth brightness. (Rescaling the history in the pre kernel by
+// ev / previous ev would not need retraining - the input would look as if the exposure had stood still - but it is a
+// change to the chain generator for every network pair; texel 6 keeps the previous exposure for it - 2b does it in a
+// kernel of its own instead, f4_hist.comp, and leaves the chain as it is.)
+//
+// UBO word 27 = the mode (i6; F4e..F7c: 0 SMOOTH F7C, 1 STEP):
+//   0 SMOOTH (the default, i6): the target is K / geometric mean, K = 0.075 (on the kittygasm dumps the geometric mean
+//     is ~0.36 of the arithmetic one, so the networks see the level they were trained at under F2b's 0.18 /
+//     arithmetic mean), within 2^-10 .. 2^6. F2b's band (ev = 1 for an arithmetic mean in 0.02..2.0, else 0.18 /
+//     mean) is gone: at its upper edge the exposure jumped x11 in a frame. The log of the geometric mean is smoothed
+//     (1/8 a frame); the exposure only starts moving when it is more than 1/4 stop off the target, then moves 1/32 of
+//     the way a frame (in log, at most 1/16 stop a frame) until it is within 1/8 stop, or until the target is on the
+//     other side of it (i6b), and is held again. i6 stopped only within 1/32 stop: in a still scene the target wanders
+//     (leaves in the wind, a lamp, a car) and the exposure kept chasing it by a hair a frame - the same shimmer as
+//     F7c's - until a pan took it through the target (the owner's console, 2026-12-14: still trees flickered in i6
+//     and not in HOLD). Mode 4 keeps i6's rule, to compare. No history
+//     reset for a large gap: a frame of un-accumulated picture in HDR is worse than a second or two off the level.
+//     Offline (m3kg dumps, ps5-fsr4-lite THIET-KE-I6) the geometric mean changes ~2x less from frame to frame than
+//     the arithmetic one on average and ~6x less at p99.
+//   1 STEP (F4c / F4d, /data/ps5-fg-fsr4-exp-step): unchanged. The exposure is derived from an anchor arithmetic mean
+//     by F2b's formula, and the anchor only moves when the smoothed mean leaves anchor / 2 .. anchor * 2 (one stop).
+//     When the exposure does change, this kernel raises the UBO's reset word itself, so the chain starts its history
+//     over in the new exposure.
+//   2 SMOOTH F7C (/data/ps5-fg-fsr4-exp-f7c): F4e..F7c's default, unchanged - F2b's formula on the smoothed
+//     arithmetic mean, followed 1/16 of the way a frame (four square roots) with no reset. The way back, should a
+//     network pair do worse at the new level.
+//   3 HOLD (/data/ps5-fg-fsr4-exp-hold, a diagnostic): the exposure does not move at all - a new state takes mode 0's
+//     target once, then nothing changes it, not even a cut. A scene that still flickers in HOLD is not flickering for
+//     the exposure.
+//   4 SMOOTH i6a (/data/ps5-fg-fsr4-exp-i6a, a diagnostic): mode 0 as i6 had it - it stops only within 1/32 stop.
+//   Any mode: a reset the CPU asked for (UBO word 18: a cut, a gap) takes the target at once (HOLD: keeps it) - the
+//   history starts over anyway. The chain's history is reset here for a state that does not carry this build's tag
+//   (new, or left over memory), and by STEP. Both means are kept up to date in every mode, so a switch is smooth.
+// state (8 x 1, r32f; 4 x 1 up to F7c): [0] the exposure the chain reads (its binding 6, texel 0) [1] the smoothed
+// arithmetic mean (RCAS's pivot) [2] the STEP anchor [3] the build tag - UBO word 26 (byte 104) [4] the smoothed log2
+// of the geometric mean [5] +1 / -1 while mode 0 (or 4) is moving the exposure up / down, else 0 (i6: 1 / 0)
+// [6] the exposure of the frame before
+// (nothing reads it yet) [7] spare. Words 26 and 27 are past what the chain's kernels read (their
+// MLSR_Optimized_Constants ends at byte 104; the buffer is 112 bytes). i6b: at its end the kernel writes back what it
+// did, for the log: word 27 = bit 31 (this kernel wrote it), bit 30 the exposure is moving after this frame, bit 29 it
+// changed in this frame, bits 0-13 / 14-27 the smoothed log2 of the geometric / arithmetic mean (a half float's top
+// 14 bits); word 22 (previous preExposure: the CPU writes 1, no kernel reads it - f4_rcas.comp declares it only) =
+// log2 of the exposure. The CPU reads them back with word 18 (8 blocks later), then writes its own words again for
+// the block's next use.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform texture2D src;
 layout(set = 0, binding = 1, r32f) uniform image2D state;
@@ -36,6 +78,37 @@ layout(set = 0, binding = 2, std430) buffer U
     uint w[28];
 } ubo;
 shared float part[1024];
+shared float lpart[64];
+shared float wpart[64];
+
+const float K = 0.075;                    // mode 0: target = K / geometric mean
+const float LO = -12.0;                   // log2 luminance where a sample starts to count...
+const float HI = -8.0;                    // ...and where it counts fully
+const float MIN_W = 128.0 * 128.0 / 64.0; // less weight than this in all: keep the mean
+const float T_MIN = 1.0 / 1024.0;         // the target's range (2^-10 .. 2^6)
+const float T_MAX = 64.0;
+const float ENTER = 0.25;      // stops off the target before the exposure starts moving
+const float LEAVE = 1.0 / 8.0;  // stops off the target where it stops (i6b; i6: 1/32)
+const float LEAVE_I6A = 1.0 / 32.0;
+const float RATE = 1.0 / 32.0;  // the share of the way (log) it moves a frame...
+const float MAX_STEP = 1.0 / 16.0; // ...at most this many stops a frame
+
+bool finite_pos(float v)
+{
+    return v > 0.0 && !isinf(v);
+}
+
+bool finite(float v)
+{
+    return !isnan(v) && !isinf(v);
+}
+
+// F2b's formula on the arithmetic mean (STEP and SMOOTH F7C)
+float f2b(float sm)
+{
+    return (sm > 0.02 && sm < 2.0) ? 1.0 : (sm > 0.0 ? 0.18 / sm : 1.0);
+}
+
 void main()
 {
     // one workgroup is dispatched; an invocation of any other would have its own shared memory and must not touch
@@ -44,6 +117,7 @@ void main()
         return;
     const int t = int(gl_GlobalInvocationID.y) * 8 + int(gl_GlobalInvocationID.x);
     const ivec2 s = textureSize(src, 0);
+    float lsum = 0.0, wsum = 0.0;
     for (int k = 0; k < 16; k++)
     {
         const int cell = t * 16 + k;
@@ -59,11 +133,21 @@ void main()
                 float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
                 if (!(l >= 0.0) || isinf(l)) // NaN, negative, infinite: not light
                     l = 0.0;
-                sum += min(l, 65504.0);
+                l = min(l, 65504.0);
+                sum += l;
+                if (l > 1.0 / 4096.0) // 2^LO: below it the weight is 0 (and log2(0) is not a number)
+                {
+                    const float a = log2(l);
+                    const float w = smoothstep(LO, HI, a);
+                    lsum += w * a;
+                    wsum += w;
+                }
             }
         }
         part[cell] = sum * (1.0 / 16.0);
     }
+    lpart[t] = lsum;
+    wpart[t] = wsum;
     barrier();
     if (t != 0)
         return;
@@ -72,24 +156,47 @@ void main()
         for (int x = 0; x < 32; x++)
             sum += part[y * 32 + x];
     float mean = sum * (1.0 / 1024.0);
+    float gl = 0.0, gw = 0.0;
+    for (int i = 0; i < 64; i++)
+    {
+        gl += lpart[i];
+        gw += wpart[i];
+    }
     float ev = imageLoad(state, ivec2(0, 0)).r;
     float sm = imageLoad(state, ivec2(1, 0)).r;
     float anchor = imageLoad(state, ivec2(2, 0)).r;
     const float tag = imageLoad(state, ivec2(3, 0)).r;
+    float lg = imageLoad(state, ivec2(4, 0)).r;
+    const float mv = imageLoad(state, ivec2(5, 0)).r;
+    bool moving = mv == 1.0 || mv == -1.0;
+    float dir = mv; // i6b: the way it is moving (+1 up, -1 down)
+    const float ev_before = ev;
     const float build = float(ubo.w[26]);
-    const bool step_mode = ubo.w[27] != 0u;
-    const bool fresh = tag != build || !(ev > 0.0) || isinf(ev);
-    const bool reset = fresh || ubo.w[18] != 0u || !(sm > 0.0) || !(anchor > 0.0) || isinf(sm) || isinf(anchor);
+    const uint wm = ubo.w[27] & 255u; // the CPU writes the mode alone; the bits above are this kernel's (i6b)
+    const uint mode = wm <= 4u ? wm : 0u;
+    const bool fresh = tag != build || !finite_pos(ev);
+    const bool reset = fresh || ubo.w[18] != 0u || !(sm > 0.0) || !(anchor > 0.0) || isinf(sm) || isinf(anchor) ||
+                       !finite(lg) || !(mv == 0.0 || mv == 1.0 || mv == -1.0);
     if (!(mean >= 0.0) || isinf(mean))
         mean = reset ? 0.0 : sm;
     sm = reset ? mean : mix(sm, mean, 0.125);
-    if (step_mode)
+    // the geometric mean: with too little lit (a black frame) it keeps its value, or starts where the target is 1
+    const bool lit = gw >= MIN_W && finite(gl);
+    const float g = lit ? gl / gw : (reset ? log2(K) : lg);
+    lg = reset ? g : lg + (g - lg) * 0.125;
+    // mode 0's target, also HOLD's start
+    float target = clamp(K * exp2(-lg), T_MIN, T_MAX);
+    if (!finite_pos(target))
+        target = 1.0;
+    if (mode != 0u && mode != 4u)
+        moving = false;
+    if (mode == 1u)
     {
-        // F4c / F4d, as it was
+        // STEP: F4c / F4d, as it was
         if (reset || sm > anchor * 2.0 || sm < anchor * 0.5)
         {
             anchor = sm;
-            const float e = (sm > 0.02 && sm < 2.0) ? 1.0 : (sm > 0.0 ? 0.18 / sm : 1.0);
+            const float e = f2b(sm);
             if (e != ev || fresh)
             {
                 ev = e;
@@ -100,17 +207,54 @@ void main()
     else
     {
         anchor = sm; // not used here; kept sane for a switch to STEP
-        float target = (sm > 0.02 && sm < 2.0) ? 1.0 : (sm > 0.0 ? 0.18 / sm : 1.0);
-        if (!(target > 0.0) || isinf(target)) // NaN, 0, infinite: no exposure
-            target = 1.0;
-        if (reset)
+        if (mode == 2u)
+        {
+            // SMOOTH F7C: F4e..F7c, as it was
+            float t2 = f2b(sm);
+            if (!finite_pos(t2))
+                t2 = 1.0;
+            if (reset)
+                ev = t2;
+            else
+            {
+                // ev > 0 and finite here (else fresh). (target / ev)^(1/16): no log / exp needed
+                const float r = sqrt(sqrt(sqrt(sqrt(t2 / ev))));
+                const float n = ev * r;
+                ev = finite_pos(n) ? n : t2;
+            }
+        }
+        else if (mode == 3u)
+        {
+            // HOLD: a new state starts at mode 0's target; then nothing moves it
+            if (fresh)
+                ev = target;
+        }
+        else if (reset)
+        {
             ev = target; // the history starts over (fresh, or the CPU's reset): nothing to stay consistent with
+            moving = false;
+        }
         else
         {
-            // ev > 0 and finite here (else fresh). (target / ev)^(1/16): no log / exp needed
-            const float r = sqrt(sqrt(sqrt(sqrt(target / ev))));
-            const float n = ev * r;
-            ev = (n > 0.0 && !isinf(n)) ? n : target;
+            // ev > 0 and finite here (else fresh). Mode 0 (i6b) or 4 (i6a, i6's rule)
+            const float leave = mode == 4u ? LEAVE_I6A : LEAVE;
+            const float off = log2(target / ev);
+            if (!moving && abs(off) > ENTER)
+            {
+                moving = true;
+                dir = off > 0.0 ? 1.0 : -1.0;
+            }
+            // i6b: hold once the target is within LEAVE, or has crossed to the other side (the exposure is as close
+            // as a wandering target lets it get). i6a: within 1/32 stop only
+            if (moving && (abs(off) < leave || (mode == 0u && off * dir <= 0.0)))
+                moving = false;
+            if (moving)
+            {
+                const float n = ev * exp2(clamp(off * RATE, -MAX_STEP, MAX_STEP));
+                ev = finite_pos(n) ? n : target;
+                if (abs(log2(target / ev)) < leave)
+                    moving = false;
+            }
         }
         if (fresh)
             ubo.w[18] = 1u; // a new state: the chain's history is whatever the memory held
@@ -119,4 +263,14 @@ void main()
     imageStore(state, ivec2(1, 0), vec4(sm));
     imageStore(state, ivec2(2, 0), vec4(anchor));
     imageStore(state, ivec2(3, 0), vec4(build));
+    imageStore(state, ivec2(4, 0), vec4(lg));
+    imageStore(state, ivec2(5, 0), vec4(moving ? (dir < 0.0 ? -1.0 : 1.0) : 0.0));
+    imageStore(state, ivec2(6, 0), vec4(finite_pos(ev_before) ? ev_before : ev));
+    // i6b: what this frame did, for the CPU's log (see the header)
+    const float lgl = finite(lg) ? clamp(lg, -60.0, 60.0) : 0.0;
+    const float sml = sm > 0.0 && !isinf(sm) ? clamp(log2(sm), -60.0, 60.0) : -60.0;
+    const uint hg = (packHalf2x16(vec2(lgl, 0.0)) & 0xffffu) >> 2;
+    const uint ha = (packHalf2x16(vec2(sml, 0.0)) & 0xffffu) >> 2;
+    ubo.w[22] = floatBitsToUint(finite_pos(ev) ? log2(ev) : -99.0);
+    ubo.w[27] = 0x80000000u | (moving ? 0x40000000u : 0u) | (ev != ev_before ? 0x20000000u : 0u) | hg | (ha << 14);
 }

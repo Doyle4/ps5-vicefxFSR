@@ -273,7 +273,8 @@ static uint32_t ss_table_place(pid_t pid, uintptr_t base, uint32_t tab_len) {
  * writes the ones switched on in ITS settings after us). A rel32 anywhere in a line's bytes whose target falls in the
  * words counts: no instruction decoding, so an immediate after the displacement (up to 4 bytes) is allowed for by a
  * window 4 bytes wider below; a false hit costs a skipped feature, a missed one a corrupted value. F4z3: each feature
- * checks its own ranges (seriess_build.h SS_RNG_V2 / SS_RNG_V3, ssk_build.h SSK_RNG). */
+ * checks its own ranges (seriess_build.h SS_RNG_V2 / SS_RNG_V3, ssk_build.h SSK_RNG). The scan is user_patches.inc's
+ * up_words_hit, the one its rule R10 runs on every XML entry against our own data. */
 static int ss_words_taken(char *who, size_t n, const uint32_t (*rng)[2], int nrng) {
     static struct xp_line l;
     for (int k = 0; k < up_n; k++) {
@@ -288,7 +289,7 @@ static int ss_words_taken(char *who, size_t n, const uint32_t (*rng)[2], int nrn
         while ((r = xp_entry_line(&u->e, up_files[u->file].buf, &pos, &l, lwhy, sizeof(lwhy))) != XP_LINE_NONE) {
             if (r != XP_LINE_OK || l.addr < GP_BASE)
                 continue;
-            if (ss_words_hit_rng((uint32_t)(l.addr - GP_BASE), l.bytes, l.len, rng, nrng)) { /* F4z2b: words used */
+            if (up_words_hit((uint32_t)(l.addr - GP_BASE), l.bytes, l.len, rng, nrng)) { /* F4z2b: words used */
                 snprintf(who, n, "the patch \"%s\"%s", u->e.name, psp ? " (PS Patch System file)" : "");
                 return 1;
             }

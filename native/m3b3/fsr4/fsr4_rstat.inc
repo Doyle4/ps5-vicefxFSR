@@ -65,6 +65,7 @@ struct rs_shadow
     uint64_t t_ret;
     uint32_t lbl_entry;
     uint8_t lbl_known, limited, e_ok, x_ok;
+    uint8_t native; /* I6: a native-paced frame - VideoOut held it, not our limiter */
     volatile uint64_t lbl_n; /* the worker's: written last */
     uint64_t t_lbl;
     uint8_t looked;
@@ -184,8 +185,8 @@ static bool rstat_ts(uint64_t cb, uint64_t n, uint32_t which, uint64_t reserve)
         g_rs_ts_x++;
     return true;
 }
-/* the flip hook, frame n's label in, before g_flip_seq moves to n */
-static inline void rstat_flip_done(uint64_t n, bool e_ok, bool x_ok)
+/* the flip hook, frame n's label in, before g_flip_seq moves to n (native: I6's native pacing paced it) */
+static inline void rstat_flip_done(uint64_t n, bool e_ok, bool x_ok, bool native)
 {
     if (!__atomic_load_n(&g_rs_on, __ATOMIC_ACQUIRE))
         return;
@@ -197,6 +198,7 @@ static inline void rstat_flip_done(uint64_t n, bool e_ok, bool x_ok)
     s->lbl_entry = g_rs_entry_lbl;
     s->lbl_known = g_rs_entry_known;
     s->limited = g_limited != g_rs_entry_limited;
+    s->native = native;
     s->e_ok = e_ok;
     s->x_ok = x_ok;
     s->t_kick = 0; /* F5f: rstat_on_kick sets it */
@@ -503,8 +505,11 @@ static void rs_gpu_tick(void)
         r.n = n;
         r.has_e = s->e_ok;
         r.has_x = s->x_ok;
-        r.limited = s->limited;
         r.lbl_late = s->lbl_known && (int32_t)(s->lbl_entry - (uint32_t)(n - 1u)) < 0;
+        /* I6: a native frame waits for its label on the worker for the GPU's whole frame and our limiter never
+         * counts it, so it would always read GPU bound: it is limited (VideoOut held it) unless the GPU was still on
+         * the frame before when the game handed this one in */
+        r.limited = s->native ? !r.lbl_late : s->limited;
         const uint64_t t_ret = s->t_ret;
         if (__atomic_load_n(&s->lbl_n, __ATOMIC_ACQUIRE) == n)
         {

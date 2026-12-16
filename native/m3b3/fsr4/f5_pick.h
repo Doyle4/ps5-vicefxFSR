@@ -23,7 +23,10 @@ enum
     F5_TIER_BOTH = 1,
     F5_TIER_BOTH_M8 = 2,
     F5_TIER_X3 = 3,
-    F5_TIER_X4 = 4
+    F5_TIER_X4 = 4,
+    F5_TIER_LSFG = 5 /* F4o: FSR4 with its 1440p pairs only + the x2 diet store (P + one output, one pyramid): LSFG picked at
+                      * launch - Output held at 1440P (LSFG runs at 1440P), the 4K pairs' room left to LSFG's build and the
+                      * game */
 };
 #define F5_HEADROOM (80ull << 20) /* left free for the game after both pools (fsr4_f4.inc F4FG_HEADROOM) */
 #define F5_M8 (8ull << 20)
@@ -70,6 +73,40 @@ static inline int f5_tier(uint64_t sum, uint64_t big, uint64_t need_all, uint64_
         return F5_TIER_BOTH_M8;
     }
     return F5_TIER_F4N;
+}
+
+/* ---- F4o (2026-12-14, the owner: only one generator runs at a time, to save memory for other things) ----
+ * The Generator row's pick at launch sizes the layout for that generator only:
+ *   MOTION  the x2 rule as it always was (BOTH: FSR4's 4K pairs beside the diet store, or F4n). The x3 / x4 asks are
+ *           FSR3's (two / three generated frames a real one): they are passed over - MOTION carries one a block.
+ *   FSR3    the x3 / x4 asks as before (f5_tier). FSR3 reads MOTION's pyramid level 1 and keys: MOTION stays under it.
+ *   LSFG    F5_TIER_LSFG when it fits (f5_fits_1440 with the x2 pool): LSFG runs at Output 1440P only, so FSR4's 4K pairs
+ *           would hold memory nothing uses, and LSFG's build wants the kernel's room (fsr4_f4t.inc, f4t_pick.h). Short:
+ *           the x2 rule, as MOTION. The x3 / x4 asks are passed over.
+ * gen: F5_ONE_*; *passed: the x3 / x4 asks this rule passed over (the caller logs them) */
+enum
+{
+    F5_ONE_MOTION = 0,
+    F5_ONE_FSR3 = 1,
+    F5_ONE_LSFG = 2
+};
+static inline int f5_tier_one(uint64_t sum, uint64_t big, uint64_t need_all, uint64_t need_1440, uint64_t pool1,
+                              uint64_t pool2, uint64_t pool3, bool x3_asked, bool x4_asked, int gen, bool *passed,
+                              uint64_t *take)
+{
+    const bool fsr3 = gen == F5_ONE_FSR3;
+    *passed = !fsr3 && (x3_asked || x4_asked);
+    if (gen == F5_ONE_LSFG && f5_fits_1440(sum, big, need_1440, pool1))
+    {
+        *take = need_1440;
+        return F5_TIER_LSFG;
+    }
+    return f5_tier(sum, big, need_all, need_1440, pool1, pool2, pool3, fsr3 && x3_asked, fsr3 && x4_asked, take);
+}
+/* FSR4 holds its 1440p pairs only and Output stays 1440P this session: X3, X4 and F4o's LSFG layout */
+static inline bool f5_holds_1440(int tier)
+{
+    return tier == F5_TIER_X3 || tier == F5_TIER_X4 || tier == F5_TIER_LSFG;
 }
 
 /* ---- F5d S1: the Frame gen pool, placed as fsr4_f4.inc f4fg_build makes it ----

@@ -1,14 +1,23 @@
 /* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
  * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
  * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
- *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-5]
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-17]
  *                [output the game runs at: 0 1440p, 1 4K; default: the Output row's value]
  *                [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row; default 0]
  *                (the output first, then the launch render)
  * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches with sample entries (the console builds it from the
  * payload's list, menu.inc), 4 the same page with no patches found, 5 upscaling (the menu's page 4: Upscaler digit 0 OFF
- * greys the Render resolution row, 1 GAME TAA). The Preset row lists the four built-in presets and
+ * greys the Render resolution row, 1 GAME TAA), 6..10 the trainer's TRAINER, PLAYER, WEAPONS, VEHICLE and WORLD pages
+ * (menu_tr.h md_build_tr_page from a sample: READY, in a vehicle, God mode, Run speed +10% and Infinite ammo ON, a saved
+ * place in slot 1). The Preset row lists the four built-in presets and
  * a sample of the players' own; its digit past them shows CUSTOM.
+ * The VI-Patch page (the menu's pages 18 / 19, menu_draw.h md_vp_build) from a sample list of VI-Patch v1.9.5's
+ * entries (vipatch_rows.h's names, the design's cave ranges; nothing of VI-Patch's file): 11 the hub, 12 Camera &
+ * controls, 13 Characters, 14 Gore, 15 Picture, 16 Built in, 17 the hub with no VI-Patch file (vp_view's own numbers:
+ * these less 5). The sample: Untested
+ * entries SHOW, First person, No camera shake and Ultrawide 21:9 applied at this launch, Dismemberment 50% picked
+ * since; MD_VP_HIDE=1: Untested entries HIDE, only No camera shake picked. Every help line of every VI-Patch view
+ * goes through the fit check.
  * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
 #include <chrono>
 #include <stdlib.h>
@@ -18,6 +27,85 @@
 #define FW 3840u
 #define FH 2176u
 
+/* page 3's first row (menu.inc mx_build_rows: the VI-Patch page's way in) */
+static md_vp g_pvp;
+static void xml_vp_row(md_item &it)
+{
+    static const char *const NONE[4] = {"", "", "", ""};
+    it.icon = "✦", it.label = "VI-Patch", it.nvals = 0, it.help = md_vp_entry_help(g_pvp), it.info = false;
+    it.greyed = false;
+    for (int j = 0; j < MD_MAX_VALS; j++)
+        it.vals[j] = j < 4 ? NONE[j] : "";
+}
+/* the VI-Patch page's sample list, as the payload writes ps5-fg-vp-list.txt (user_patches.inc up_write_vp_list) */
+static bool g_pvp_hide = false;
+static bool vp_sample_on(const char *name, void *)
+{
+    static const char *const ON[] = {"vp-nocamerashake", "vp-firstperson", "vp-uw-219", "vp-untested"};
+    for (size_t k = 0; k < sizeof(ON) / sizeof(ON[0]); k++)
+        if (strcmp(name, ON[k]) == 0)
+            return !g_pvp_hide || k == 0;
+    return false;
+}
+static void vp_samples(bool file)
+{
+    static const struct
+    {
+        const char *slot, *cave;
+    } CAVE[] = {
+        {"firstperson", "8f692e0:156"},
+        {"noclothing", "8f69580:378,8f69800:893,8f6a000:501,8f6a39e:88,8f6ae00:109"},
+        {"char-mandy", "8f69700:233,8f6ac00:286,8f69b80:1127"},
+        {"char-vicky", "8f69700:233,8f6ac00:286,8f69b80:1127"},
+        {"uw-219", "8f6a220:76"},
+        {"uw-329", "8f6a220:76"},
+        {"freecam", "8f6b000:945"},
+        {"gyroaim", "8f6a600:512,8f6a800:308,8f6bc00:458"},
+        {"nobloom", "8f6bf00:90"},
+        {"dism-25", "8f6ab60:59"},
+        {"dism-50", "8f6ab60:59"},
+        {"dism-100", "8f6ab60:59"},
+        {"nocriminalprofile", "8f6aba0:26"},
+    };
+    static char text[8192];
+    g_pvp_hide = getenv("MD_VP_HIDE") != nullptr;
+    size_t o = (size_t)snprintf(text, sizeof(text), "%s#pieces\t3877\t2068\t53\t303\t36\t181\t51\n#taken\t-\n",
+                                file ? "#file\tps5-fg-patches/VI-Patch.xml\t33\t33\n" : "#file\t-\t0\t0\n");
+    for (int r = 0; file && r < VP_NROWS; r++)
+    {
+        const vp_row &w = VP_ROWS[r];
+        const char *cave = "-";
+        for (size_t k = 0; k < sizeof(CAVE) / sizeof(CAVE[0]); k++)
+            if (strcmp(CAVE[k].slot, w.slot) == 0)
+                cave = CAVE[k].cave;
+        char flags[32];
+        const bool x = (w.flags & VP_F_X) != 0, ss = strcmp(w.slot, "freecam") == 0 || strcmp(w.slot, "gyroaim") == 0;
+        if (w.builtin)
+            snprintf(flags, sizeof(flags), "B:%s", w.builtin);
+        else
+            snprintf(flags, sizeof(flags), "%s", x ? "X" : (w.flags & VP_F_U) ? (ss ? "U,S" : "U") : ss ? "S" : "-");
+        o += (size_t)snprintf(text + o, sizeof(text) - o, "%s\t%s\t%08x\t%s\t%s\t%s%s\n", w.slot, w.builtin || x ? "na" : "off",
+                              0x5a000000u + (unsigned)r, flags, cave, w.name,
+                              x ? "\tthe mod sets resolution and frame rate" : "");
+    }
+    g_pvp.model = 2;
+    md_vp_parse(g_pvp, text);
+    md_vp_read_picks(g_pvp, vp_sample_on, nullptr);
+    for (int i = 0; i < g_pvp.n; i++) /* the last launch applied the picks; Dismemberment 50% picked since */
+    {
+        if (g_pvp.e[i].pick)
+            g_pvp.e[i].state = MD_VPS_APPLIED;
+        if (!g_pvp_hide && strcmp(g_pvp.e[i].slot, "dism-50") == 0)
+            g_pvp.e[i].pick = true;
+    }
+}
+/* the VI-Patch view of the preview's page 6-12 (6 / 12 the hub, 7-10 a group, 11 Built in) */
+static void vp_view(int arg)
+{
+    g_pvp.view = arg == 6 || arg == 12 ? MD_VPV_HUB : arg == 11 ? MD_VPV_BUILTIN : MD_VPV_GROUP;
+    g_pvp.group = VP_G_CAMERA + (arg - 7), g_pvp.off = 0, g_pvp.refused = -1;
+    md_vp_build(g_pvp, g_pvp.view == MD_VPV_HUB ? MD_VP : MD_VPG);
+}
 /* page 3's rows as menu.inc's mx_build_rows makes them, from a sample list */
 static void xml_samples(bool empty)
 {
@@ -27,12 +115,13 @@ static void xml_samples(bool empty)
     int r = 0;
     auto row = [&](const char *icon, const char *label, int n, const char *const *vals, const char *help, bool info) {
         md_item &it = g_md_xitems[r++];
-        it.icon = icon, it.label = label, it.nvals = n, it.help = help, it.info = info;
+        it.icon = icon, it.label = label, it.nvals = n, it.help = help, it.info = info, it.greyed = false;
         for (int j = 0; j < MD_MAX_VALS; j++)
             it.vals[j] = j < 4 ? vals[j] : "";
     };
+    xml_vp_row(g_md_xitems[r++]); /* VI-Patch › */
     if (empty)
-        row("◈", "No XML patches found", 0, NONE,
+        row("◈", g_pvp.found ? "No other XML patches" : "No XML patches found", 0, NONE,
             "Put .xml files in /data/ps5-fg-patches/ (or use the PS\nPatch System's file), then launch the game again.",
             true);
     else
@@ -52,6 +141,27 @@ static void xml_samples(bool empty)
         row("↻", "More patches", 0, NONE, "The next patches in the list.\nCircle goes back.", false);
     }
     g_md_xcount = r;
+}
+/* pages 6..10: the trainer's five pages as the worker builds them (trainer.inc tr_poll), from a sample state; returns
+ * the page's row values as menu.inc's tr_row_val gives them */
+static void tr_samples(int page, int *vals)
+{
+    tr_page_state s = {};
+    s.state = TR_ST_READY, s.why = TR_WHY_READY, s.bound = TR_ALL_BOUND, s.season_ok = true, s.in_veh = 1;
+    s.spawn_ok = true;
+    s.clock = "14.35";
+    static const char *const SLOTS[TR_NSLOTS] = {"1  -1234 5678", "2  EMPTY", "3  EMPTY", "4  EMPTY"};
+    for (int k = 0; k < TR_NSLOTS; k++)
+        s.slot_txt[k] = SLOTS[k], s.slot_used[k] = k == 0;
+    s.hold[TR_H_GOD] = 1, s.hold[TR_H_RUN] = 2, s.hold[TR_H_AMMO] = 1;
+    md_build_tr_page(s);
+    int n = 0;
+    (void)md_page_items(page, &n);
+    for (int i = 0; i < n; i++)
+    {
+        const tr_rowdef *rd = tr_rowdef_of(page, i);
+        vals[i] = rd && rd->hold >= 0 ? s.hold[rd->hold] : 0;
+    }
 }
 /* pages 0-2 as menu.inc's menu_refresh builds them, with sample presets */
 static void page_samples(const int *v, bool hdr, int out_now, int render_top)
@@ -147,19 +257,30 @@ int main(int argc, char **argv)
     v.sel = atoi(argv[1]);
     v.hdr = atoi(argv[2]) != 0;
     v.page = argc > 6 ? atoi(argv[6]) : 0;
+    const int arg = v.page;
+    const bool trainer = arg >= 6 && arg <= 10;
+    if (trainer)
+        v.page = MD_TR + (arg - 6);
+    /* the VI-Patch views: 11..17 here, VI-Patch's own numbering below (6 hub .. 12 hub with no file) */
+    const int arg_page = arg >= 11 && arg <= 17 ? arg - 5 : trainer ? -1 : arg;
+    vp_samples(arg_page != 12);
     xml_samples(v.page == 4);
     if (v.page == 4)
         v.page = 3;
     else if (v.page == 5)
         v.page = 4;
+    else if (arg_page >= 6 && arg_page <= 12)
+        v.page = arg_page == 6 || arg_page == 12 ? MD_VP : MD_VPG;
     int ival[IT_COUNT] = {};
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         ival[i] = argv[3][i] - '0';
     page_samples(ival, v.hdr, argc > 7 ? atoi(argv[7]) : -1, argc > 8 ? atoi(argv[8]) : 0);
     int count = 0;
     (void)md_page_items(v.page, &count);
-    for (int i = 0; i < count; i++)
-        v.vals[i] = v.page == 3 ? (i == 0 || i == 4) : ival[g_md_rowid[v.page][i]];
+    for (int i = 0; i < count && !trainer; i++)
+        v.vals[i] = v.page == 3 ? (i == 1 || i == 5) : ival[g_md_rowid[v.page][i]];
+    if (trainer)
+        tr_samples(v.page, v.vals);
     v.real_fps = 40, v.gen_fps = 80;
 
     /* the help lines must fit between the panel's margins: every item's, every value's */
@@ -223,6 +344,31 @@ int main(int argc, char **argv)
         for (int i = 0; i < n; i++)
             check(page == 3 ? "xml row" : "row", i, items[i].help);
     }
+    /* the VI-Patch page: every view's rows (a list's every screen), then the one asked for again */
+    for (int a = 6; a <= 11; a++)
+    {
+        vp_view(a);
+        for (int screen = 0; screen < 3; screen++)
+        {
+            for (int i = 0; i < g_md_xcount; i++)
+                check("vi-patch row", a * 100 + i, g_md_xitems[i].help);
+            if (g_md_xcount < 1 || g_md_vprow[g_md_xcount - 1].kind != MD_VPR_MORE)
+                break;
+            int fov = 0, tp, ts;
+            md_vp_press(g_pvp, MD_VPG, g_md_xcount - 1, 1, &fov, &tp, &ts);
+        }
+    }
+    check("vi-patch page 3 row", 0, md_vp_entry_help(g_pvp));
+    if (arg_page >= 6 && arg_page <= 12)
+    {
+        if (arg_page == 12)
+            vp_samples(false);
+        vp_view(arg_page);
+        for (int i = 0; i < g_md_xcount; i++)
+            v.vals[i] = g_md_vprow[i].val;
+    }
+    else if (v.page == 3)
+        xml_samples(arg_page == 4);
 
     const size_t bytes = (size_t)FW * FH * 4u;
     uint8_t *lin = (uint8_t *)malloc(bytes);

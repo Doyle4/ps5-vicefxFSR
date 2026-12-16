@@ -23,12 +23,16 @@
 #define XP_NAME_MAX 96
 #define XP_NOTE_MAX 256
 #define XP_SHORT_MAX 32
+#define XP_AUTHOR_MAX 64
+#define XP_PATCHVER_MAX 16
 #define XP_WHY_MAX 80
 #define XP_LINE_MAX 4096 /* the bytes one line may write */
 #define XP_BASE 0x400000u  /* the base an entry's addresses are relative to when it has no ImageBase */
 
 struct xp_entry {
     char name[XP_NAME_MAX], note[XP_NOTE_MAX], appver[XP_SHORT_MAX], appelf[XP_SHORT_MAX];
+    /* its Author and PatchVer attributes, cut to fit: for the log and the credit only (not part of the id) */
+    char author[XP_AUTHOR_MAX], patchver[XP_PATCHVER_MAX];
     size_t body, body_end; /* the entry's text between <Metadata ...> and </Metadata> (empty when self-closed) */
     uint32_t id;           /* FNV-1a of the name and every line: an edited patch is a new one (switched off again) */
     uint32_t imagebase;    /* its ImageBase attribute, XP_BASE when there is none */
@@ -510,6 +514,8 @@ static int xp_next_entry(const char *buf, size_t len, size_t *pos, struct xp_ent
     xp_attr_text(t, te, "Note", e->note, sizeof(e->note));
     xp_attr_text(t, te, "AppVer", e->appver, sizeof(e->appver));
     xp_attr_text(t, te, "AppElf", e->appelf, sizeof(e->appelf));
+    xp_attr_text(t, te, "Author", e->author, sizeof(e->author));
+    xp_attr_text(t, te, "PatchVer", e->patchver, sizeof(e->patchver));
     e->psp_sid = xp_sid_attr(t, te, "Title") ^ xp_sid_attr(t, te, "Name") ^ xp_sid_attr(t, te, "AppElf");
 #ifdef XP_PSP_APPVER
     xp_psp_ver(t, te, e);

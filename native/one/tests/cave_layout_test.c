@@ -1,8 +1,13 @@
-/* Host test for cave_layout.h (v0.6): where frame generation's three pieces go in the game's text padding.
+/* Host test for cave_layout.h (v0.6): where frame generation's three pieces go in the game's text padding; and for
+ * cave.inc by code memory's mode (VI-Patch step 2, test_step2): OFF as step 1, TRIAL, PROVEN, the fallback.
  *   bash native/one/tests/run_cave_layout_test.sh */
+#include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 #include "../cave_layout.h"
 #include "../seriess_build.h" /* SS_PREF, SS_LEN */
@@ -50,6 +55,391 @@ static void vipatch_all(void) {
     for (size_t k = 0; k < CL_NKNOWN; k++)
         fill(CL_KNOWN[k].va, CL_KNOWN[k].len, 0x90);
     fill(0x8f6a400u + 440u, 506u - 440u, 0); /* its data at the end reads zero until the game writes it */
+}
+
+/* ---- VI-Patch step 2 (THIET-KE-VIPATCH-STEP2.md 4.1): cave.inc itself, by code memory's mode, on a fake padding ----
+ * What ps5fg.c and user_patches.inc give cave.inc, as stubs: the written ranges, the PS Patch System's lines (all of
+ * its file's, and the ones it writes at this launch), the optional pieces' switches and our blobs' sizes. */
+#define VA_STUB 0x8f6af80u
+#define VA_STUB_PSSR 0x8f6afa0u
+#define STUB_LEN 21u
+static char g_log[1 << 14];
+static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void out(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    const size_t n = strlen(g_log);
+    vsnprintf(g_log + n, sizeof(g_log) - n, fmt, ap);
+    va_end(ap);
+}
+static uint8_t g_pad[CL_HI - CL_LO]; /* the game's padding; base: where the game's VA 0 would be */
+#define BASE ((uintptr_t)0x10000000u)
+static int rd(pid_t pid, uintptr_t addr, void *dst, size_t n) {
+    (void)pid;
+    if (addr < BASE + CL_LO || addr + n > BASE + CL_HI)
+        return -1;
+    memcpy(dst, g_pad + (addr - BASE - CL_LO), n);
+    return 0;
+}
+static struct cl_range g_w[64], g_p[64], g_o[64]; /* written; the PS Patch System's file; the ones it writes now */
+static int g_nw, g_np, g_no;
+static int t_ranges(const struct cl_range *r, int nr, uint32_t *va, uint32_t *len, int cap) {
+    int n = 0;
+    for (int i = 0; i < nr && n < cap; i++)
+        va[n] = r[i].va, len[n] = r[i].len, n++;
+    return n;
+}
+static int up_written_ranges(uint32_t *va, uint32_t *len, int cap, uint32_t lo, uint32_t hi) {
+    (void)lo, (void)hi;
+    return t_ranges(g_w, g_nw, va, len, cap);
+}
+static int up_psp_padding_ranges(uint32_t *va, uint32_t *len, int cap, uint32_t lo, uint32_t hi, int only_on) {
+    (void)lo, (void)hi;
+    return only_on ? t_ranges(g_o, g_no, va, len, cap) : t_ranges(g_p, g_np, va, len, cap);
+}
+static void up_psp_on_names(char *o, size_t cap, uint32_t lo, uint32_t hi) {
+    (void)lo, (void)hi;
+    snprintf(o, cap, "the switched-on ones");
+}
+static int g_want; /* the Graphics tab, the probe and the Series X key test switched on */
+static int gt_wanted(void) { return g_want; }
+static int gpb_wanted(void) { return g_want; }
+static int gp_model(int64_t *mib) { *mib = 12800; return 1; }
+static int ss_keyx_wanted(int model) { (void)model; return g_want; }
+unsigned one_reghook_len(void);
+unsigned one_reghook_len(void) { return REGHOOK_LEN; }
+unsigned one_threadblob_len(void);
+unsigned one_threadblob_len(void) { return THREAD_LEN; }
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function" /* cave.inc's helpers the payload's other parts call */
+#include "../cave.inc"
+#pragma GCC diagnostic pop
+
+/* step 1's rule (cave.inc before step 2), written out: the three pieces around the padding's bytes, the written
+ * ranges and the PS Patch System's lines (all of them, else the switched-on ones, else refused), then the optional
+ * pieces each around all the others. The places, 0 = none. */
+struct s1 {
+    int ok;
+    uint32_t va[3], gt, gpb, ss, ssk;
+};
+static struct s1 step1(void) {
+    struct s1 r = {0};
+    static struct cl_range x[CL_MAX_EXTRA];
+    static uint8_t a[CL_HI - CL_LO];
+    memcpy(a, g_pad, sizeof(a));
+    const uint8_t pad = cl_pad_byte(a);
+    int ne = cl_known_present(a, pad, x, (int)CL_NKNOWN, NULL);
+    for (int i = 0; i < g_nw; i++)
+        x[ne++] = g_w[i];
+    struct cl_piece p[3] = {{"hook", 0x8f6a000u, REGHOOK_LEN, 0}, {"loader", 0x8f6b000u, THREAD_LEN, 0},
+                            {"counters", VA_STUB, CL_STUBS_LEN, 0}};
+    for (int i = 0; i < g_np; i++)
+        x[ne + i] = g_p[i];
+    int bad = cl_place(a, pad, x, ne + g_np, p, 3), clear = g_np > 0;
+    if (bad >= 0 && g_np) {
+        clear = 0;
+        for (int i = 0; i < g_no; i++)
+            x[ne + i] = g_o[i];
+        bad = cl_place(a, pad, x, ne + g_no, p, 3);
+    }
+    if (bad >= 0)
+        return r;
+    r.ok = 1;
+    for (int k = 0; k < 3; k++)
+        r.va[k] = p[k].va;
+    const int n2 = ne + (clear ? g_np : g_no);
+    struct cl_piece q[6] = {p[0], p[1], p[2]};
+    struct cl_piece gt = {"tab", GT_PREF, GT_LEN, 0}, gp = {"probe", GPB_PREF, GPB_LEN, 0}, ss = {"ss", SS_PREF, SS_LEN, 0},
+                    kp = {"ssk", SSK_PREF, SSK_LEN, 0};
+    if (cl_place_one_more(a, pad, x, n2, q, 3, &gt))
+        r.gt = gt.va;
+    int nq = 3;
+    if (r.gt)
+        q[nq++] = gt;
+    if (cl_place_one_more(a, pad, x, n2, q, nq, &gp))
+        r.gpb = gp.va;
+    nq = 3;
+    if (r.gt && g_want)
+        q[nq++] = gt;
+    if (r.gpb && g_want)
+        q[nq++] = gp;
+    if (cl_place_one_more(a, pad, x, n2, q, nq, &ss))
+        r.ss = ss.va;
+    else if (clear && g_no < g_np) {
+        for (int i = 0; i < g_no; i++)
+            x[ne + i] = g_o[i];
+        ss.va = 0;
+        if (cl_place_one_more(a, pad, x, ne + g_no, q, nq, &ss))
+            r.ss = ss.va;
+    }
+    if (r.ss && g_want) {
+        q[nq++] = (struct cl_piece){"ss", r.ss, SS_LEN, r.ss};
+        for (int pass = 0; pass < 2 && !r.ssk; pass++) {
+            const int nl = pass ? g_no : g_np;
+            if (pass && g_no >= g_np)
+                break;
+            for (int i = 0; i < nl; i++)
+                x[ne + i] = pass ? g_o[i] : g_p[i];
+            kp.va = 0;
+            if (cl_place_one_more(a, pad, x, ne + nl, q, nq, &kp))
+                r.ssk = kp.va;
+        }
+    }
+    return r;
+}
+
+/* VI-Patch v1.9.5's nine cave entries (vp_room_test.c) and three built-in rows' code (the Story Mode Weather Fix,
+ * Field of view, the FPS counter) */
+static const struct cl_range E2[9][6] = {
+    {{0x8f692e0u, 156u}},
+    {{0x8f69580u, 378u}, {0x8f69800u, 893u}, {0x8f6a000u, 501u}, {0x8f6a39eu, 88u}, {0x8f6ae00u, 109u}},
+    {{0x8f69700u, 233u}, {0x8f6ac00u, 286u}, {0x8f69b80u, 1127u}},
+    {{0x8f6a220u, 76u}},
+    {{0x8f6b000u, 945u}},
+    {{0x8f6a600u, 512u}, {0x8f6a800u, 308u}, {0x8f6bc00u, 458u}},
+    {{0x8f6bf00u, 90u}},
+    {{0x8f6ab60u, 59u}},
+    {{0x8f6aba0u, 26u}},
+};
+static const struct cl_range B2[3] = {{0x8f6a400u, 440u}, {0x8f6a270u, 302u}, {0x8f6bfa8u, 80u}};
+static void put(struct cl_range r, uint8_t v) {
+    for (uint32_t x = r.va; x < r.va + r.len; x++)
+        if (x >= CL_LO && x < CL_HI)
+            g_pad[x - CL_LO] = (uint8_t)(v ^ (x & 7)); /* never all one byte: no run reads as padding */
+}
+/* scenario s: the built-in rows bi, the entries in set written; the others' lines in the PS Patch System's file
+ * (psp 1: none switched on; 2: the odd entries' switched on) */
+static void scenario(int want, unsigned bi, unsigned set, int psp) {
+    g_want = want;
+    memset(g_pad, 0, sizeof(g_pad));
+    g_nw = g_np = g_no = 0;
+    for (int b = 0; b < 3; b++)
+        if (bi & (1u << b))
+            put(B2[b], 0x90), g_w[g_nw++] = B2[b];
+    for (int e = 0; e < 9; e++)
+        for (int i = 0; i < 6 && E2[e][i].len; i++)
+            if (set & (1u << e))
+                put(E2[e][i], 0x48), g_w[g_nw++] = E2[e][i];
+            else if (psp) {
+                g_p[g_np++] = E2[e][i];
+                if (psp == 2 && (e & 1))
+                    g_o[g_no++] = E2[e][i];
+            }
+}
+static int g_pid2 = 1000;
+static int compute(int mode) {
+    g_codemem_mode = mode;
+    g_codemem_why[0] = 0;
+    g_log[0] = 0;
+    return one_cave_compute(++g_pid2, BASE);
+}
+static int clear_of(uint32_t va, uint32_t len, const struct cl_range *r, int n) {
+    for (int i = 0; i < n; i++)
+        if (overlaps(va, len, r[i].va - CL_MARGIN, r[i].len + 2 * CL_MARGIN))
+            return 0;
+    return 1;
+}
+/* the optional pieces cave.inc placed, written into the padding (as gfxtab.inc, gfxprobe.inc and seriess.inc do
+ * before frame generation's code goes in), with the first stage's bytes */
+static void write_ours(void) {
+    if (g_gt_va && gt_wanted())
+        put((struct cl_range){g_gt_va, GT_LEN}, 0x31);
+    if (g_gpb_va && gpb_wanted())
+        put((struct cl_range){g_gpb_va, GPB_LEN}, 0x32);
+    if (g_ss_va && g_want) /* the Series S settings: written on the models that want them (seriess.inc) */
+        put((struct cl_range){g_ss_va, SS_LEN}, 0x33);
+    if (g_ssk_va && g_want)
+        put((struct cl_range){g_ssk_va, SSK_LEN}, 0x34);
+    if (g_cl[3].va)
+        put((struct cl_range){g_cl[3].va, g_cl[3].len}, 0x35);
+}
+/* a place clear of everything written, of what the placement kept clear and of our other pieces */
+static int fb_clear(uint32_t va, uint32_t len) {
+    if (va < CL_LO || va + len > CL_HI)
+        return 0;
+    for (uint32_t x = va; x < va + len; x++)
+        if (g_pad[x - CL_LO] != g_cl_pad)
+            return 0;
+    return clear_of(va, len, g_cl_x, g_cl_nx) && !overlaps(va, len, g_cl[2].va, g_cl[2].len) &&
+           !overlaps(va, len, g_cl[3].va, g_cl[3].len);
+}
+
+static void test_step2(void) {
+    /* 1. mode OFF is step 1, place for place, over 24,576 layouts: the nine entries, the built-in rows' code, the PS
+     * Patch System's lines (none, all off, some on), the optional pieces' switches off and on */
+    int same = 0, n = 0, placed = 0;
+    for (int want = 0; want < 2; want++)
+        for (unsigned bi = 0; bi < 8; bi++)
+            for (unsigned set = 0; set < 512u; set++)
+                for (int psp = 0; psp < 3; psp++) {
+                    scenario(want, bi, set, psp);
+                    const struct s1 r = step1();
+                    const int ok = compute(VP_CM_OFF);
+                    n++;
+                    placed += ok;
+                    same += ok == r.ok && g_codemem_mode == VP_CM_OFF && g_cl[3].va == 0 && g_cl[3].len == 0 &&
+                            (!ok || (g_cl[0].va == r.va[0] && g_cl[1].va == r.va[1] && g_cl[2].va == r.va[2] &&
+                                     g_gt_va == r.gt && g_gpb_va == r.gpb && g_ss_va == r.ss && g_ssk_va == r.ssk &&
+                                     !strstr(g_log, "first stage")));
+                }
+    printf("step 2, mode OFF: %d of %d layouts as step 1 (%d placed)\n", same, n, placed);
+    CHECK(same == n && placed > 2000, "mode OFF differs from step 1 in %d of %d layouts", n - same, n);
+
+    /* 2. mode TRIAL: step 1's three where step 1 puts them, the first stage around them, clear of the PS Patch
+     * System's lines kept clear; the fallback puts the launch hook and the module loader back at those places once
+     * the optional pieces and the stage are written. With no room for the stage, code memory is off at this launch. */
+    int kept = 0, down = 0, none = 0, bad2 = 0, fb_same = 0;
+    for (unsigned bi = 0; bi < 8; bi++)
+        for (unsigned set = 0; set < 512u; set++)
+            for (int psp = 0; psp < 3; psp++) {
+                scenario(1, bi, set, psp);
+                const struct s1 r = step1();
+                const int ok = compute(VP_CM_TRIAL);
+                if (!ok) {
+                    none++;
+                    bad2 += r.ok; /* step 1 would have started: never */
+                    continue;
+                }
+                if (g_codemem_mode == VP_CM_OFF) {
+                    down++;
+                    bad2 += !r.ok || g_cl[0].va != r.va[0] || g_cl[1].va != r.va[1] || g_cl[3].va || !g_codemem_why[0];
+                    continue;
+                }
+                kept++;
+                int good = r.ok && g_cl[0].va == r.va[0] && g_cl[1].va == r.va[1] && g_cl[2].va == r.va[2] &&
+                           g_cl[3].va >= CL_LO && g_cl[3].va + g_cl[3].len <= CL_HI && g_cl[3].len == ONE_STAGE_LEN &&
+                           clear_of(g_cl[3].va, g_cl[3].len, g_w, g_nw) && clear_of(g_cl[3].va, g_cl[3].len, g_o, g_no);
+                for (int k = 0; k < 3; k++)
+                    good &= !overlaps(g_cl[3].va, g_cl[3].len, g_cl[k].va, g_cl[k].len);
+                bad2 += !good;
+                write_ours();
+                const uintptr_t h = one_cave_fallback(g_pid2, BASE);
+                fb_same += h == BASE + r.va[0] && g_cl[0].va == r.va[0] && g_cl[1].va == r.va[1] &&
+                           one_cave_reghook(g_pid2, BASE) == BASE + r.va[0] &&
+                           one_cave_thread(g_pid2, BASE) == BASE + r.va[1] && one_cave_fallback(g_pid2, BASE) == h;
+            }
+    printf("step 2, mode TRIAL: %d layouts keep the trial, %d without code memory (no room for the stage), %d no room "
+           "(as step 1); the fallback at step 1's places in %d\n",
+           kept, down, none, fb_same);
+    CHECK(bad2 == 0, "mode TRIAL: %d layouts wrong", bad2);
+    CHECK(kept > 1000 && fb_same == kept, "mode TRIAL: the fallback at step 1's places in %d of %d", fb_same, kept);
+
+    /* 3. mode PROVEN: the counters and the stage only (never fewer launches than step 1); code memory's block gives
+     * the module loader; the fallback goes around everything written, the stage included */
+    int pk = 0, pnone = 0, pbad = 0, fb_ok = 0, fb_tried = 0;
+    for (unsigned bi = 0; bi < 8; bi++)
+        for (unsigned set = 0; set < 512u; set++)
+            for (int psp = 0; psp < 3; psp++) {
+                scenario(1, bi, set, psp);
+                const struct s1 r = step1();
+                const int ok = compute(VP_CM_PROVEN);
+                if (!ok) {
+                    pnone++;
+                    pbad += r.ok;
+                    continue;
+                }
+                if (g_codemem_mode != VP_CM_PROVEN) {
+                    pbad++; /* the counters and the stage always fit where step 1's three do */
+                    continue;
+                }
+                pk++;
+                pbad += g_cl[0].va || g_cl[1].va || g_cl[0].len || g_cl[1].len || !g_cl[3].va ||
+                        !clear_of(g_cl[3].va, g_cl[3].len, g_w, g_nw) || !clear_of(g_cl[3].va, g_cl[3].len, g_o, g_no) ||
+                        overlaps(g_cl[3].va, g_cl[3].len, g_cl[2].va, g_cl[2].len) ||
+                        one_cave_reghook(g_pid2, BASE) != 0 || one_cave_stage(g_pid2, BASE) != BASE + g_cl[3].va;
+                g_codemem_block = 0x20000000u;
+                pbad += one_cave_thread(g_pid2, BASE) != 0x20000000u + 0x1000u;
+                g_codemem_block = 0;
+                pbad += one_cave_thread(g_pid2, BASE) != 0; /* no place for the module loader in the padding */
+                write_ours();
+                fb_tried++;
+                const uintptr_t h = one_cave_fallback(g_pid2, BASE);
+                if (h) {
+                    fb_ok++;
+                    pbad += h != BASE + g_cl[0].va || !fb_clear(g_cl[0].va, g_cl[0].len) ||
+                            !fb_clear(g_cl[1].va, g_cl[1].len) ||
+                            overlaps(g_cl[0].va, g_cl[0].len, g_cl[1].va, g_cl[1].len) ||
+                            g_cl[0].len != REGHOOK_LEN || g_cl[1].len != THREAD_LEN ||
+                            one_cave_thread(g_pid2, BASE) != BASE + g_cl[1].va;
+                } else
+                    pbad += g_cl[0].va || g_cl[1].va || !strstr(g_log, "NO ROOM");
+            }
+    printf("step 2, mode PROVEN: %d layouts placed, %d no room; the fallback found room in %d of %d\n", pk, pnone, fb_ok,
+           fb_tried);
+    CHECK(pbad == 0, "mode PROVEN: %d layouts wrong", pbad);
+    CHECK(pk > kept, "mode PROVEN places more layouts than TRIAL (%d, %d)", pk, kept);
+
+    /* 4. a fresh game: TRIAL keeps step 1's places and puts the stage at the bottom; PROVEN puts the stage at its
+     * usual place; its fallback keeps the launch hook's usual place and moves the module loader off the stage */
+    scenario(0, 0, 0, 0);
+    CHECK(compute(VP_CM_TRIAL) && g_codemem_mode == VP_CM_TRIAL && g_cl[0].va == 0x8f6a000u && g_cl[1].va == 0x8f6b000u &&
+              g_cl[2].va == VA_STUB && g_cl[3].va == CL_LO && one_cave_stage(g_pid2, BASE) == BASE + CL_LO &&
+              strstr(g_log, "code area: the first stage at 0x8f69300..0x8f69600 (moved: its usual place is taken)\n"),
+          "fresh, TRIAL: %#x %#x %#x %#x\n%s", g_cl[0].va, g_cl[1].va, g_cl[2].va, g_cl[3].va, g_log);
+    scenario(0, 0, 0, 0);
+    CHECK(compute(VP_CM_PROVEN) && g_cl[3].va == VP_PREF_STAGE && g_cl[2].va == VA_STUB && !g_cl[0].va && !g_cl[1].va &&
+              strstr(g_log, "code area: the first stage at 0x8f6b400..0x8f6b700 (its usual place)\n"),
+          "fresh, PROVEN: stage %#x\n%s", g_cl[3].va, g_log);
+    write_ours();
+    g_log[0] = 0;
+    const uintptr_t h = one_cave_fallback(g_pid2, BASE);
+    printf("step 2, fresh game, PROVEN, the fallback: launch hook %#x, module loader %#x\n", g_cl[0].va, g_cl[1].va);
+    CHECK(h == BASE + 0x8f6a000u && g_cl[1].va && fb_clear(g_cl[1].va, THREAD_LEN) &&
+              strstr(g_log, "code area: the launch hook (m2inj) at 0x8f6a000..0x8f6af25 (its usual place), code memory "
+                            "not used at this launch\n"),
+          "fresh, PROVEN, the fallback: %#lx %#x\n%s", (unsigned long)h, g_cl[1].va, g_log);
+    /* mode OFF: no stage, so no fallback */
+    scenario(0, 0, 0, 0);
+    CHECK(compute(VP_CM_OFF) && one_cave_stage(g_pid2, BASE) == 0 && one_cave_fallback(g_pid2, BASE) == 0 &&
+              one_cave_reghook(g_pid2, BASE) == BASE + 0x8f6a000u,
+          "OFF: no stage, no fallback");
+
+    /* 5. room for step 1's three exactly: no room for the stage, so TRIAL runs as step 1 (code memory off at this
+     * launch, the reason given); PROVEN places the counters and the stage, and its fallback finds no room for the
+     * module loader (the stage is on its place) */
+    {
+        const struct cl_range lo = {CL_LO, 0x8f6a000u - CL_MARGIN - CL_LO},
+                              hi = {0x8f6b000u + THREAD_LEN + CL_MARGIN, CL_HI - (0x8f6b000u + THREAD_LEN + CL_MARGIN)};
+        scenario(0, 0, 0, 0);
+        put(lo, 0x48), put(hi, 0x48);
+        g_w[0] = lo, g_w[1] = hi, g_nw = 2;
+        CHECK(compute(VP_CM_TRIAL) && g_codemem_mode == VP_CM_OFF && g_cl[0].va == 0x8f6a000u && g_cl[1].va == 0x8f6b000u &&
+                  g_cl[3].va == 0 && !strcmp(one_codemem_why(), "no room for the first stage (768 bytes) in the code "
+                                                                 "padding at this launch") &&
+                  strstr(g_log, "code area: no room for frame generation's first stage (768 bytes) between the other "
+                                "patches in the game's code padding: code memory is not used at this launch"),
+              "step 1's room only, TRIAL: mode %d why '%s'\n%s", g_codemem_mode, one_codemem_why(), g_log);
+        scenario(0, 0, 0, 0);
+        put(lo, 0x48), put(hi, 0x48);
+        g_w[0] = lo, g_w[1] = hi, g_nw = 2;
+        CHECK(compute(VP_CM_PROVEN) && g_codemem_mode == VP_CM_PROVEN && g_cl[3].va == VP_PREF_STAGE,
+              "step 1's room only, PROVEN: stage %#x", g_cl[3].va);
+        write_ours();
+        g_log[0] = 0;
+        CHECK(one_cave_fallback(g_pid2, BASE) == 0 && !g_cl[0].va && !g_cl[1].va &&
+                  strstr(g_log, "code area: NO ROOM for frame generation's module loader (2068 bytes) beside the patches "
+                                "and the first stage"),
+              "step 1's room only, PROVEN, the fallback: no room\n%s", g_log);
+        CHECK(one_cave_reghook(g_pid2, BASE) == 0 && one_cave_thread(g_pid2, BASE) == 0, "no places after it");
+    }
+
+    /* 6. the first stage clear of the PS Patch System's lines: a line on the stage's usual place moves it; switched
+     * on and with no room around all lines, it still stays clear of that one */
+    {
+        scenario(0, 0, 0, 0);
+        g_p[0] = (struct cl_range){0x8f6b480u, 64u}, g_np = 1;
+        CHECK(compute(VP_CM_PROVEN) && g_cl[3].va && g_cl[3].va != VP_PREF_STAGE &&
+                  clear_of(g_cl[3].va, g_cl[3].len, g_p, g_np),
+              "a line on the stage's place: stage at %#x", g_cl[3].va);
+        /* every line of the file: only a hole of 1,000 bytes outside them, one switched-on line in the hole */
+        scenario(0, 0, 0, 0);
+        const struct cl_range a = {CL_LO, 0x8f6b000u - CL_LO}, b = {0x8f6b000u + 1000u, CL_HI - 0x8f6b000u - 1000u};
+        g_p[0] = a, g_p[1] = b, g_p[2] = (struct cl_range){0x8f6b200u, 16u}, g_np = 3;
+        g_o[0] = g_p[2], g_no = 1;
+        CHECK(compute(VP_CM_PROVEN) && g_cl[3].va && clear_of(g_cl[3].va, g_cl[3].len, g_o, g_no) &&
+                  clear_of(g_cl[2].va, g_cl[2].len, g_o, g_no),
+              "the switched-on line kept clear: stage at %#x, counters at %#x\n%s", g_cl[3].va, g_cl[2].va, g_log);
+    }
 }
 
 int main(void) {
@@ -275,6 +665,8 @@ int main(void) {
                   "seriess + FOV, tab and probe off: %#x", ss.va);
         }
     }
+
+    test_step2();
 
     printf("%s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;

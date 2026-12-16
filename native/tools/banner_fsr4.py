@@ -40,9 +40,12 @@ subprocess.run(['python3', os.path.join(REPO, 'native', 'm3b3', 'menu_preview.py
 W, H = 1280, 640
 FONTS = '/usr/share/fonts/truetype/dejavu/'
 BOLD, REG = FONTS + 'DejaVuSans-Bold.ttf', FONTS + 'DejaVuSans.ttf'
-MAG, VIO, CYAN = (255, 47, 214), (150, 90, 255), (46, 230, 255)
+# the FSR4 build's menu is in the Vice City look (menu_draw.h MD_VICE): its hot pink, its border's hot pink middle
+# stop, its cyan (upstream's: (255, 47, 214), (150, 90, 255), (46, 230, 255))
+MAG, VIO, CYAN = (255, 63, 164), (255, 46, 136), (95, 240, 255)
+TITLE_END = (255, 194, 230)  # the menu title's gradient end (white -> pale pink)
 
-# background: night navy with a magenta glow top-left, cyan bottom-right, violet behind the menu
+# background: night navy with a hot pink glow top-left, cyan bottom-right, hot pink behind the menu
 y, x = np.mgrid[0:H, 0:W].astype(np.float32)
 bg = np.zeros((H, W, 3), np.float32)
 bg[:] = (9, 9, 20)
@@ -86,7 +89,7 @@ L = 70
 
 
 def gradient_text(pos, text, font, top, bottom):
-    """text filled with a vertical gradient (the menu title's white -> pink), with a soft magenta glow"""
+    """text filled with a vertical gradient (the menu title's white -> pink), with a soft glow in MAG"""
     mask = Image.new('L', img.size, 0)
     ImageDraw.Draw(mask).text(pos, text, font=font, fill=255)
     glow = Image.new('RGBA', img.size, MAG + (0,))
@@ -105,7 +108,7 @@ def gradient_text(pos, text, font, top, bottom):
 fs = 104
 while ImageDraw.Draw(Image.new('L', (8, 8))).textlength('ps5-mvfg-fsr4', font=ImageFont.truetype(BOLD, fs)) > mx - L - 24:
     fs -= 2
-gradient_text((L - 4, 58 + (104 - fs) // 2), 'ps5-mvfg-fsr4', ImageFont.truetype(BOLD, fs), (255, 255, 255), (255, 160, 232))
+gradient_text((L - 4, 58 + (104 - fs) // 2), 'ps5-mvfg-fsr4', ImageFont.truetype(BOLD, fs), (255, 255, 255), TITLE_END)
 d.text((L, 196), 'FSR4 + frame generation, GTA VI on base PS5', font=ImageFont.truetype(REG, 28), fill=(226, 230, 242))
 
 # the frame rates, as the menu's status chips
@@ -136,7 +139,7 @@ for row in pills:
         x += w + 18
     py += h + 18
 
-d.line((L, 492, L + 560, 492), fill=(150, 90, 255), width=2)
+d.line((L, 492, L + 560, 492), fill=VIO, width=2)
 d.text((L, 512), 'github.com/windystrife/ps5-mvfg-fsr4', font=ImageFont.truetype(BOLD, 26), fill=(190, 196, 220))
 d.text((L, 552), 'A fork of ps5-mvfg by Swordpdf · L1 + R1 + touchpad', font=ImageFont.truetype(REG, 21),
        fill=(125, 132, 163))

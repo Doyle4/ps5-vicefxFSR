@@ -55,6 +55,10 @@ echo "=== pie link ==="
 mkdir -p "$O/driver"
 cp "$VK/lib/libps5vk.ps5.a" "$O/driver/libps5vk.ps5.a"
 "$OBJCOPY" --redefine-sym vkGetInstanceProcAddr=ps5vk_driver_vkGetInstanceProcAddr "$O/driver/libps5vk.ps5.a"
+# 2026-12-14: the pool allocator's bump pointer (patch_driver_pool.py: static g_ps5_pool_used) made global in the copy,
+# so FSR4's memory checks read the pool's room on a PS5 Pro (fsr4/fsr4_f4.inc f4_pool_room). An archive without it
+# fails the FSR4 link loudly; the other builds do not refer to it.
+"$OBJCOPY" --globalize-symbol=g_ps5_pool_used "$O/driver/libps5vk.ps5.a"
 # the prebuilt driver's logs (/data/ps5-*.txt) go to /data/ps5-framegen-logs with everything else: its open and
 # fopen become the module's wrappers (lsfg_test.cpp: ps5fg_log_open / ps5fg_log_fopen), which pass other paths through
 cp "$VK/lib/libpsbc_driver.ps5.a" "$O/driver/libpsbc_driver.ps5.a"

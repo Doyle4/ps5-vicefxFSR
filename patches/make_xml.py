@@ -237,6 +237,52 @@ weather_story = [(0x0936a400, "00" * 506, "803d49c9820400752e833d58c98204ff75258
 light_gfx = [(0x04374417, "8b83640c0000", "b80100000090"),   # shadow map tier -> 1
              (0x043741b9, "8b83a80d0000", "31c090909090"),   # volumetrics raymarch tier -> 0
              (0x043741c5, "8b83a40d0000", "31c090909090")]   # volumetrics light tier -> 0
+# QUALITY LOCK and LOD LOCK: ViceTuner's anti-downgrade tables (HSgod, github.com/HSgod/ViceTuner v2.3.0 3bc7287,
+# src/vt/vt_antidowngrade.c VT_QUALITY_LOCK_SITES / VT_LOD_LOCK_SITES, GPL-3.0; the research behind them by
+# OverkillLabs3, issue 20 of HSgod's unlocker). Each line only re-points one rip-relative operand from a timecycle render
+# word to a constant the game already has: Quality lock (23 sites; the game's OPTI_action_performance_mode no longer
+# lowers shadow quality in action) to 0.0 / 2.0 / 1.0, LOD lock (13 sites; no draw-distance cuts at speed) to 1.0. No
+# cave, no new data. Their addresses + 0x400000 (the XML's base); the bytes as their tables give them.
+quality_lock = [
+    (0x0661d92e, "c5fa100d5abf5707", "c5fa100dca10a603"),
+    (0x0661d43a, "c5fa102556c45707", "c5fa1025be15a603"),
+    (0x0661d559, "c5fa10051bc45707", "c5fa100547e4a503"),
+    (0x01091c74, "488d35417db00c", "488d356186fe08"),
+    (0x01091c7b, "488d3dfa93b00c", "488d3d5a86fe08"),
+    (0x044a23ab, "488d050a766f09", "488d052a7fbd05"),
+    (0x044a23b2, "488d0dc38c6f09", "488d0d237fbd05"),
+    (0x0109074b, "488d056e92b00c", "488d058a9bfe08"),
+    (0x01090752, "488d1527a9b00c", "488d15839bfe08"),
+    (0x0121e3af, "488d0dcacc970c", "488d0d26bfe508"),
+    (0x0121e3b6, "488d1503b6970c", "488d151fbfe508"),
+    (0x01d91ea8, "488d0dd191e00b", "488d0d2d842e08"),
+    (0x01d91eaf, "488d150a7be00b", "488d1526842e08"),
+    (0x023a9505, "488d0db4047f0b", "488d0dd00dcd07"),
+    (0x023a950c, "488d156d1b7f0b", "488d15c90dcd07"),
+    (0x0109075d, "488d0520a9b00c", "488d05789bfe08"),
+    (0x01090768, "488d155592b00c", "488d156d9bfe08"),
+    (0x0121e3c1, "488d15fcb5970c", "488d1514bfe508"),
+    (0x0121e3cc, "488d0db1cc970c", "488d0d09bfe508"),
+    (0x01d91eba, "488d15037be00b", "488d151b842e08"),
+    (0x01d91ec5, "488d0db891e00b", "488d0d10842e08"),
+    (0x023a9517, "488d0d661b7f0b", "488d0dbe0dcd07"),
+    (0x023a9522, "488d159b047f0b", "488d15b30dcd07"),
+]
+lod_lock = [
+    (0x0663a11b, "c5fa102d29095607", "c5fa102d254ea403"),
+    (0x0663a24b, "c5fa100559085607", "c5fa1005f54ca403"),
+    (0x0663a25c, "c5f81005ec075607", "c5f81005e44ca403"),
+    (0x0663a264, "c5f8c605ef07560748", "c5f8c605db4ca40348"),
+    (0x0663a289, "c5f81005d3075607", "c5f81005b74ca403"),
+    (0x0663a291, "c4e3792105b907560710", "c4e3792105ad4ca40310"),
+    (0x0663a2b7, "c5fa1005a9075607", "c5fa1005894ca403"),
+    (0x0663a2d6, "c5fb100dc6075607", "c5fb100d6a4ca403"),
+    (0x0663a2e7, "c5f810059d075607", "c5f81005594ca403"),
+    (0x0663a306, "c5f9100da2075607", "c5f9100d3a4ca403"),
+    (0x0663a337, "c5fc10052d075607", "c5fc1005094ca403"),
+    (0x0663a359, "c5f810052f075607", "c5f81005e74ba403"),
+    (0x0663a367, "c5fa100531075607", "c5fa1005d94ba403"),
+]
 variants = [
   ("60 FPS", "Criminal's original. Requires 120 HZ screen and 120 HZ forced on in settings menu of PS Patch System.", "Criminal", fps),
   ("Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", "Untested. Flip rate 0 instead of 1: caps at the screen refresh. 60 Hz screen = 60 without forcing 120 Hz; 120 HZ forced = no cap below 120, use with VRR (Apply to Unsupported Games). Enable only one the game patch.", "Criminal + flip-rate edit", fps + flip(0)),
@@ -255,6 +301,9 @@ variants = [
   ("Close game fix", "Fixes the hang and the CE-108255-1 error when you close the game from the PS menu after loading a save.", "Eizovoid", close_fix),
   ("Dynamic weather", "Experimental. Skips the calendar forecast and lets the weather cycle pick from all 181 of the game's cycles (rain, clouds, storms), not only the region's sunny list.", "HSgod", weather_fix),
   ("Story Mode Weather Fix", "Fixes the weather staying in winter all game: the season follows the story chapter as designed (chapter 1 winter, chapters 2-3 spring, chapter 4 summer, chapter 5 autumn), set with the game's own season setter. Seasons set by missions are left alone. VI-Patch's Weather fix 3.3, chapter findings by TaPiOn-. Not together with Dynamic weather.", "ZiZc3, TaPiOn-, idarius (VI-Patch)", weather_story),
+  ("Field of view 70 %", "Third person: the view 30 % narrower (tan of half the angle x 0.7), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0); narrow values as ViceTuner (HSgod) offers them.", "ZiZc3, Kemerd", fov(70)),
+  ("Field of view 80 %", "Third person: the view 20 % narrower (tan of half the angle x 0.8), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0); narrow values as ViceTuner (HSgod) offers them.", "ZiZc3, Kemerd", fov(80)),
+  ("Field of view 90 %", "Third person: the view 10 % narrower (tan of half the angle x 0.9), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0); narrow values as ViceTuner (HSgod) offers them.", "ZiZc3, Kemerd", fov(90)),
   ("Field of view 110 %", "Third person: the view 10 % wider (tan of half the angle x 1.1), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(110)),
   ("Field of view 120 %", "Third person: the view 20 % wider (tan of half the angle x 1.2), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(120)),
   ("Field of view 130 %", "Third person: the view 30 % wider (tan of half the angle x 1.3), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(130)),
@@ -264,6 +313,8 @@ variants = [
   ("No dark edges", "Removes the dark shading at the top, bottom and sides of the screen (not the vignette, so both can be on). OverkillLabs3's research and patch, as VI-Patch publishes it.", "OverkillLabs3 (VI-Patch)", no_dark_edges),
   ("No depth of field", "Turns off the depth of field blur, so the background stays sharp. ZiZc3's No depth of field (VI-Patch).", "ZiZc3 (VI-Patch)", no_dof),
   ("No lens flare", "Removes lens flares from the sun and lights. ZiZc3's No lens flare (VI-Patch); VI-Patch's No Bloom uses the same places, enable only one of the two.", "ZiZc3 (VI-Patch)", no_lens_flare),
+  ("Quality lock (no shadow cuts in action)", "The game stops lowering its shadow quality while you drive fast or fight (its action performance mode): the square of different shadow around the player is gone. Costs GPU time. 23 places, each re-pointed to a constant the game already has. ViceTuner's table (HSgod), research by OverkillLabs3.", "OverkillLabs3, HSgod (ViceTuner)", quality_lock),
+  ("LOD lock (no draw-distance cuts at speed)", "The game no longer shortens its draw distance while you move fast: less pop-in. The game may slow for 1-2 s when driving. 13 places, each re-pointed to the game's own 1.0. ViceTuner's table (HSgod), research by OverkillLabs3.", "OverkillLabs3, HSgod (ViceTuner)", lod_lock),
 ]
 # the lighter-graphics patch shares no byte with any other built-in patch (it can be combined with every one of them)
 def _overlap(a, al, b, bl): return a < b + bl and b < a + al
@@ -305,10 +356,12 @@ if len(sys.argv) > 3:
            "PSSR jitter 128": "pssr-jitter", "PSSR texture bias": "pssr-lodbias",
            "PS5 preset on PS5 Pro with TAA": "ps5-preset-taa", "L3+R3 effect image": "fx-lifetime",
            "PS5 preset": "ps5-preset", "Dynamic weather": "weather", "Story Mode Weather Fix": "weather-story",
+           "Field of view 70": "fov-70", "Field of view 80": "fov-80", "Field of view 90": "fov-90",
            "Field of view 110": "fov-110", "Field of view 120": "fov-120", "Field of view 130": "fov-130",
            "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "No vignette": "novignette",
            "No dark edges": "nodarkedges",
-           "No depth of field": "nodof", "No lens flare": "nolensflare"}
+           "No depth of field": "nodof", "No lens flare": "nolensflare",
+           "Quality lock": "qualitylock", "LOD lock": "lodlock"}
     def pid_of(name):
         return next(v for k, v in ids.items() if name.startswith(k))
     def carr(h):

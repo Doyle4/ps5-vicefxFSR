@@ -227,7 +227,8 @@ static volatile bool g_fg_no_temporal = false;
  * whose B sample is off the screen - at speed the bottom of the screen - takes the scattered texel's vector again, the
  * seam's depth, and r5 / fill_fix (2) against this frame's motion */
 static volatile bool g_fg_no_exitfix = false;
-/* /data/ps5-fg-exitdebug: TEST 5O's exit band tinted by the rule that drew it (mvfg.comp, hud_mask bit 22) */
+/* /data/ps5-fg-exitdebug: TEST 5O's exit band tinted by the rule that drew it (mvfg.comp, hud_mask bit 22); in a build
+ * with -DMVFG_SF_TINT=1 and the shadow fade on also issue #4's crossfaded pixels, half magenta */
 static volatile bool g_fg_exit_debug = false;
 /* /data/ps5-fg-noedgetol: TEST 5Q2's edge tolerance for B's sample off (mvfg.comp, hud_mask bit 24) */
 static volatile bool g_fg_no_edgetol = false;
@@ -253,6 +254,12 @@ static volatile bool g_fg_no_shadowhold = false;
  * write on the present thread: for measuring only). Without pass 7 (the HUD rules off) the hold stays on. */
 static volatile bool g_fg_hold_always = false;
 static volatile bool g_fg_drive_log = false;
+/* issue #4 (THIET-KE-SHADOW-FLICKER.md): ON by default since 12-14 (the owner's call; /data/ps5-fg-noshadowfade turns it
+ * off, live; the old /data/ps5-fg-shadowfade is no longer read) - where
+ * both warped samples are the same surface and differ only by its light (a shadow that moves against the surface it
+ * falls on: a pedestrian's, a passing car's, leaves'), the surface's light in A and in B crossfaded by t instead of the
+ * nearer sample alone (mvfg.comp, hud_mask bit 30) */
+static volatile bool g_fg_shadow_fade = true;
 /* /data/ps5-fg-nostillmean: no still-pixel mean and no r5 unwarped blend where the UI is known (bumper-holes r4:
  * tearing and ghosting on the road at speed, at some softness; off by default upstream too; mvfg.comp, hud_mask bit 18) */
 static volatile bool g_fg_no_still_mean = false;
@@ -1225,9 +1232,10 @@ static void mvfg_after_chain(uint64_t seq, bool ran)
         if (++n >= 60)
         {
             flog(L, "drive cue: block %llu | of 60 blocks: cue fresh %u, travel seen %u, hold on %u | pairs %u, at 0.08 m "
-                    "%u, 0.16 m %u, 0.20 m %u, 0.40 m %u | player at %u cm | hold %s\n",
+                    "%u, 0.16 m %u, 0.20 m %u, 0.40 m %u | player at %u cm | hold %s | moving shadows %s\n",
                  (unsigned long long)seq, fresh, seen, held, sums[0], sums[1], sums[2], sums[3], sums[4], zsum / 60u,
-                 g_fg_no_shadowhold ? "OFF (noshadowhold)" : g_fg_hold_always ? "everywhere (holdalways)" : "by the cue");
+                 g_fg_no_shadowhold ? "OFF (noshadowhold)" : g_fg_hold_always ? "everywhere (holdalways)" : "by the cue",
+                 g_fg_shadow_fade ? "crossfaded (shadowfade)" : "nearer frame");
             n = held = seen = zsum = fresh = 0;
             memset(sums, 0, sizeof(sums));
         }
@@ -1918,6 +1926,14 @@ static void mvfg_poll(void)
                 g_fg_hold_always = x;
             }
             g_fg_drive_log = sw_on("/data/ps5-fg-drivelog");
+            {
+                const bool x = !sw_on("/data/ps5-fg-noshadowfade");
+                if (x != g_fg_shadow_fade)
+                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: moving shadows: %s\n",
+                         x ? "crossfaded at the surface (default, issue #4)"
+                           : "nearer frame (/data/ps5-fg-noshadowfade)");
+                g_fg_shadow_fade = x;
+            }
             g_fg_no_still_mean = sw_on("/data/ps5-fg-nostillmean");
             g_fg_blend2 = sw_on("/data/ps5-fg-blend2");
             g_fg_no_fillfix = sw_on("/data/ps5-fg-motion-nofillfix");
@@ -1973,11 +1989,18 @@ static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h)
         *h = FG_RH;
     }
     const bool ok = *w >= 256u && *w <= FG_RW && *h >= 144u && *h <= FG_RH;
+    const bool too_big = !ok && (*w > FG_RW || *h > FG_RH);
+    g_fg_size_blocked = too_big; /* the menu's Frame gen row: ON: NEEDS 1080P (menu.inc menu_f4fg_mult) */
     if (*w != g_fg_rw || *h != g_fg_rh)
     {
         g_fg_size_changes++;
         if (ok)
             flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u (motion x %.3f to 4K)\n", *w, *h, (double)FG_OW / *w);
+        else if (too_big)
+            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                 "mvfg: render size %ux%u is above the %ux%u frame generation runs at in this build: real frames only "
+                 "(Upscaling > Render resolution 1080P / 720P)\n",
+                 *w, *h, FG_RW, FG_RH);
         else
             flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u: real frames only\n", *w, *h,
                  FG_RW, FG_RH);
@@ -2427,7 +2450,8 @@ static bool mvfg_record_body(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, u
                   (g_fg_no_seamfeather ? 33554432u : 0u) /* bit 25: the exit band's seam not feathered (TEST 5Q3) */ |
                   (g_fg_no_bandgain ? 67108864u : 0u) /* bit 26: the exit band's brightness not matched (TEST 5Q5) */ |
                   (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner */ |
-                  (g_fg_nearhud_skip ? 268435456u : 0u) /* bit 28: the band / car rules skip nearhud's corner with own masks too (5Y) */;
+                  (g_fg_nearhud_skip ? 268435456u : 0u) /* bit 28: the band / car rules skip nearhud's corner with own masks too (5Y) */ |
+                  (g_fg_shadow_fade ? 1073741824u : 0u) /* bit 30: issue #4's shadow fade (on unless /data/ps5-fg-noshadowfade) */;
     /* did the game run its upscaler (new motion) since the last block? */
     const uint64_t calls = g_mv_calls;
     const uint64_t new_calls = calls - g_fg_calls_seen;

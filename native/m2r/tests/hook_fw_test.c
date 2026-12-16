@@ -364,6 +364,23 @@ int main(void) {
         printf("  new: the game registers its own 2 buffers, ours are not appended, no further allocation\n");
     }
 
+    printf("8. code memory (VI-Patch step 2): hook2_addr = 0 until the handshake writes it\n");
+    {
+        /* m2inj arms the launch hook in the block with hook2_addr = 0; the one payload (codemem.inc) writes the block's
+         * own hook2 address only after the block is made executable. Until then reg_entry must not install hook2, even
+         * with the second allocator resolved - and the display buffers must still register. */
+        arm(lib13, lib13, 12);
+        g_shared->hook2_addr = 0;
+        run_game(new_reg_entry, new_hook2, 10);
+        CHECK(!g_shared->h2_installed && g_got2 == lib13,
+              "hook2_addr 0: hook2 must stay off and the second-allocator slot untouched (installed %lu, slot %#lx)",
+              (unsigned long)g_shared->h2_installed, (unsigned long)g_got2);
+        CHECK(g_shared->expanded == 1 && g_shared->final_count == 6,
+              "the display buffers must still register (2 + 4 = 6, final %lu)", (unsigned long)g_shared->final_count);
+        CHECK(!strstr(g_log, "ALLOC2"), "nothing may be forwarded while hook2_addr is 0");
+        printf("  hook2_addr 0: hook2 off, slot untouched, 6 buffers registered\n");
+    }
+
     printf(fails ? "\nFAILED: %d check(s)\n" : "\nall checks passed\n", fails);
     return fails != 0;
 }

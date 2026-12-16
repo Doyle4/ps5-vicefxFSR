@@ -39,7 +39,7 @@
   <h1>User guide</h1>
   <div class="sub">FSR4-SOLIZ upscaling and frame generation for GTA VI on PS5 and PS5 Pro</div>
   <img src="../readme/fsr4/in-game-shot.jpg" alt="GTA VI on a base PS5 with the in-game menu open">
-  <div class="meta">Build F7c (release <code>fsr4-f7c-20261213</code>) · 13 December 2026 ·
+  <div class="meta">Build F8 (release <code>fsr4-f8-20261217</code>) · 17 December 2026 ·
     numbers measured on a base PS5, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
@@ -53,7 +53,7 @@
 
 <h2>2. Install and update</h2>
 <ol>
-  <li>Download <code>ps5-fg-f7c.elf</code> from this fork's releases
+  <li>Download <code>ps5-fg-f8.elf</code> from this fork's releases
     (<code>github.com/windystrife/ps5-mvfg-fsr4/releases</code>).</li>
   <li>Close the game. Send the <code>.elf</code> to port 9021, or add it as one entry in your payload manager. It stays in the
     background and catches every launch until the console restarts.</li>
@@ -65,7 +65,10 @@
   and XML patches are kept.</p>
 
 <h2>3. The in-game menu</h2>
-<p>Hold <span class="k">L1</span> + <span class="k">R1</span> and click the <span class="k">touchpad</span>.
+<p>Hold <span class="k">L1</span> + <span class="k">R1</span> and click the <span class="k">touchpad</span>, or use the
+  buttons picked in <b>Tuning › Menu button</b>: <code>HOLD 1 S</code> (the same three held for 1 second),
+  <code>L3+R3</code> (click both sticks together) or <code>L3+R3 HOLD</code> (both held for 1 second) are harder to hit
+  by accident. The pick applies at once; Circle still closes the menu from its main page.
   <span class="k">Up</span>/<span class="k">Down</span> select, <span class="k">Left</span>/<span class="k">Right</span>/<span class="k">Cross</span>
   change, <span class="k">Circle</span> goes back. Every change is saved at once and kept for the next launch. The line at
   the bottom of the panel explains the selected row and says whether it applies <b>at once</b> or at the <b>next launch</b>.</p>
@@ -79,12 +82,12 @@
   <tr><th style="width:17%">Page</th><th>Rows</th></tr>
   <tr><td><b>Main</b></td><td>Preset · Mode · Frame gen · Multiplier · Generator · Sharpness · Color &amp; contrast ·
     links to Tuning, Upscaling and Game patches</td></tr>
-  <tr><td><b>Tuning</b></td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Fan ·
+  <tr><td><b>Tuning</b></td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan ·
     Save as preset (a generator's own rows show only while it is picked)</td></tr>
   <tr><td><b>Upscaling</b></td><td>Upscaler · Output · Render resolution · Texture detail · Keep after restart · Graphics menu ·
     Game graphics · Game TAA under FSR4 · Capture comparison · Capture frame gen set</td></tr>
   <tr><td><b>Game patches</b></td><td>Launch resolution · Launch upscale · Overlay · Motion blur · Skip intro logos · Dynamic weather ·
-    Story Mode Weather Fix · Field of view · Auto-launch · Your XML patches</td></tr>
+    Story Mode Weather Fix · Field of view · Auto-launch · VI-Patch &amp; XML patches</td></tr>
 </table>
 
 <h2 class="pb">4. Recommended setup on a base PS5</h2>
@@ -187,15 +190,61 @@
   <li><code>AUTO</code>, <code>QUALITY</code> and <code>PERFORMANCE</code> are built in. Save your own from Tuning › Save as preset, or as
     text files in <code>/data/ps5-fg-presets/</code>.</li>
   <li><code>/data/ps5-fg/settings.txt</code> lists every switch with a few words on each; edit it over FTP if you prefer.</li>
-  <li>Your own PS Patch System XML files in <code>/data/ps5-fg-patches/</code> appear on Game patches › Your XML patches.</li>
+  <li>Your own PS Patch System XML files in <code>/data/ps5-fg-patches/</code> appear on Game patches › VI-Patch &amp; XML patches, under its VI-Patch row.</li>
 </ul>
 
-<h2>8. Overlay</h2>
+<h2>8. VI-Patch</h2>
+<p><a href="https://github.com/ZiZc3/VI-Patch">VI-Patch</a> is a PS Patch System XML file of GTA VI patches. The menu runs
+  VI-Patch's own file on its own page; nothing of VI-Patch ships with this mod.</p>
+<ul>
+  <li><b>Get it:</b> VI-Patch's <code>PPSA38500.xml</code> from github.com/ZiZc3/VI-Patch (a release or <code>src/</code>). Put it at
+    <code>/data/ps5-fg-patches/VI-Patch.xml</code> (FTP), launch, then open Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
+  <li>Picks apply at the <b>next launch</b> and stay when you replace the file with a newer VI-Patch. A changed pick is tried for
+    one launch: if the game does not get to the world with it, the next launch leaves it off (<code>Held</code>).</li>
+  <li>The page also has <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) and <b>Code room</b>
+    (<code>FITS</code> / <code>NO ROOM</code>).</li>
+</ul>
+<table>
+  <tr><th style="width:20%">Group</th><th style="width:22%">Row</th><th>What it does, its buttons in game</th></tr>
+  <tr><td>Camera &amp; controls</td><td>First person</td><td><span class="k">R3</span> + <span class="k">D-pad Right</span>: first / third person</td></tr>
+  <tr><td></td><td>Freecam</td><td><span class="k">R3</span> + <span class="k">D-pad Left</span>; then the sticks move and look, R1 / L1 up / down,
+    R2 / L2 faster / slower, D-pad Up / Down the speed</td></tr>
+  <tr><td></td><td>Gyro aim</td><td>Hold <span class="k">L2</span> and turn the controller to aim</td></tr>
+  <tr><td></td><td>No camera shake</td><td>No shake from shots, explosions and speed</td></tr>
+  <tr><td>Characters</td><td>Play as</td><td><code>LUCIA</code> / <code>MANDY</code> / <code>VICKY</code>: Mandy or Vicky in Lucia's place</td></tr>
+  <tr><td></td><td>No clothing</td><td>Hold <span class="k">D-pad Down</span> and press <span class="k">R3</span></td></tr>
+  <tr><td></td><td>Uncensored</td><td>AU / NZ copies: the uncut game. Story mode only</td></tr>
+  <tr><td></td><td>No criminal profile</td><td>Crimes no longer lower your criminal profile</td></tr>
+  <tr><td>Gore</td><td>Gore dead bodies</td><td>Dead bodies can still lose limbs</td></tr>
+  <tr><td></td><td>Dismemberment</td><td><code>OFF</code> / <code>25%</code> / <code>50%</code> / <code>100%</code>: the chance a hit cuts a limb off</td></tr>
+  <tr><td></td><td>Blast dismemberment</td><td>Explosions blow limbs off</td></tr>
+  <tr><td>Picture</td><td>Ultrawide</td><td><code>OFF</code> / <code>21:9</code> / <code>32:9</code>, for ultrawide monitors set to stretch 16:9</td></tr>
+  <tr><td></td><td>No Bloom</td><td>No glow around bright lights, the sun and the sky</td></tr>
+</table>
+<p>These buttons do nothing while the frame generation menu (L1 + R1 + touchpad) is open.</p>
+<ul>
+  <li><b>Not offered:</b> the frame-rate and resolution entries, left out because Mode and Upscaling set them; and the 11 entries
+    already in this mod (Built in (11) names the row to use: Motion blur, Skip intro logos, Story Mode Weather Fix, Dynamic weather,
+    Pro mode, or on by default).</li>
+  <li><b>Code room:</b> each entry fits alone beside frame generation's code, some pairs do not yet (No clothing or Play as with
+    Freecam or Gyro aim, Freecam with Gyro aim or Ultrawide, No clothing with Play as, Dismemberment or No criminal profile). The
+    menu refuses such a pick and names the one to switch off; frame generation always starts.</li>
+  <li><b>Freecam and Gyro aim</b> skip the Game graphics / Series S settings while they are on.</li>
+  <li><b>Untested entries:</b> the entries that add code show <code>UNTESTED</code> until the page's Untested entries is
+    <code>SHOW</code>.</li>
+</ul>
+<div class="warn">Do not switch the same entries on in the PS Patch System as well, and do not load VI-Patch's own payload
+  (<code>vipatch.elf</code>) beside frame generation: its payload-only features use the same code padding and data words as
+  frame generation. Those features (custom radio, hidden settings, 120 Hz, colour filter) are not in the XML.</div>
+<p class="meta">VI-Patch by ZiZc3 and its contributors: Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-, idarius, Kemerd
+  (VIctory), SoftCastleCode (Freecam), Raul. Their patches, their file; this mod only runs it.</p>
+
+<h2>9. Overlay</h2>
 <p>Game patches › Overlay › <code>STATS</code> shows FRAME / REAL / GEN fps, CPU and GPU temperature and load, fan duty, render
   size, the upscaler and the output format. With OnionHEN Mod's own bar on top, it moves to the bottom centre.</p>
 <figure><img src="../readme/stats-bar.png" alt="The stats bar" style="width:90%"></figure>
 
-<h2>9. When something goes wrong</h2>
+<h2>10. When something goes wrong</h2>
 <table>
   <tr><th style="width:36%">Symptom</th><th>Do this</th></tr>
   <tr><td>No banner, no logs after launch</td><td>Start ShadowMount+ first so the game can reach <code>/data</code>; check that the payload

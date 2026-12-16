@@ -72,6 +72,12 @@ static char g_pspset[300];
 #define UP_DIR g_ours
 #define UP_LIST g_list
 #define UP_FLAG_PREFIX g_flag
+static char g_vp[300]; /* VI-Patch's files (user_patches.inc): nothing of them in this test, kept out of /data */
+#define UP_VP_LIST g_vp
+#define UP_VP_PREFIX g_vp
+#define UP_VP_UNTESTED g_vp
+#define UP_VP_TRYING g_vp
+#define UP_VP_IDS g_vp
 #pragma GCC diagnostic ignored "-Wunused-function" /* the payload's other helpers in these files */
 #include "../fingerprint.h"
 #include "../game_patches.h"
@@ -171,6 +177,14 @@ int main(void) {
     snprintf(g_flag, sizeof(g_flag), "%s/xml-", g_dir);
     snprintf(g_allow, sizeof(g_allow), "%s/allow-weather-fix", g_dir);
     snprintf(g_allow_res, sizeof(g_allow_res), "%s/allow-res", g_dir);
+    snprintf(g_vp, sizeof(g_vp), "%s/vp-none", g_dir);
+    { /* the pieces' sizes cave.inc hands the room gate and the VI-Patch list, in vp_room.h's order */
+        uint32_t sz[VP_NPIECES];
+        one_cave_sizes(sz);
+        CHECK(sz[VP_P_HOOK] == 3877u && sz[VP_P_LOADER] == 2068u && sz[VP_P_COUNTERS] == 53u && sz[VP_P_TAB] == 303u &&
+                  sz[VP_P_PROBE] == 36u && sz[VP_P_SERIESS] == 181u && sz[VP_P_KEYNET] == 51u,
+              "one_cave_sizes: %u %u %u %u %u %u %u", sz[0], sz[1], sz[2], sz[3], sz[4], sz[5], sz[6]);
+    }
     static char xml[64 * 1024];
     snprintf(xml, sizeof(xml), "<Patch><TitleID><ID>PPSA38500</ID></TitleID>\n");
     entry(xml, sizeof(xml), "Big", BIG_VA, BIG_LEN);

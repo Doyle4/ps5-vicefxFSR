@@ -67,9 +67,50 @@ static char g_pspset[300] = "/nonexistent/!_settings.xml";
 #define UP_DIR g_ours
 #define UP_LIST g_list
 #define UP_FLAG_PREFIX g_flag
+/* VI-Patch's page: its list, the picks, the untested switch, the trial file, the record, the cave test switch */
+static char g_vp_list[300], g_vp_prefix[300], g_vp_untested[300], g_vp_trying[300], g_vp_ids[300], g_cavemove[300];
+#define UP_VP_LIST g_vp_list
+#define UP_VP_PREFIX g_vp_prefix
+#define UP_VP_UNTESTED g_vp_untested
+#define UP_VP_TRYING g_vp_trying
+#define UP_VP_IDS g_vp_ids
+#define UP_CAVEMOVE g_cavemove
 #include "../fingerprint.h"
 #include "../game_patches.h"
 #include "../user_patches.inc"
+/* cave.inc's, with the sizes of this build (cave_psp_test checks cave.inc's own against them). T_PIECES: mode OFF's
+ * (no first stage); the stage's size is its budget until its blob is built (cave.inc ONE_STAGE_LEN). */
+#define T_HOOK_LEN 3877u
+#define T_LOADER_LEN 2068u
+#define T_STAGE_LEN VP_STAGE_LEN_DEFAULT
+static const uint32_t T_PIECES[VP_NPIECES] = {T_HOOK_LEN, T_LOADER_LEN, 53u, 303u, 36u, 181u, 51u, 0u};
+/* code memory's mode at this launch and its reason (cave.inc's g_codemem_mode, g_codemem_why) */
+static int g_cm_mode = VP_CM_OFF;
+static char g_cm_why[160];
+/* the sizes in mode `mode`, as cave.inc gives them */
+static void t_sizes(int mode, uint32_t *len) {
+    memcpy(len, T_PIECES, sizeof(T_PIECES));
+    len[VP_P_STAGE] = T_STAGE_LEN;
+    vp_mode_sizes(mode, len);
+}
+static void one_cave_sizes(uint32_t *len) {
+    t_sizes(g_cm_mode, len);
+}
+static int one_codemem_mode(void) {
+    return g_cm_mode;
+}
+static const char *one_codemem_why(void) {
+    return g_cm_why;
+}
+/* the paths of VI-Patch's files in a test's folder */
+static void vp_paths(const char *dir) {
+    snprintf(g_vp_list, sizeof(g_vp_list), "%s/vp-list.txt", dir);
+    snprintf(g_vp_prefix, sizeof(g_vp_prefix), "%s/vp-", dir);
+    snprintf(g_vp_untested, sizeof(g_vp_untested), "%s/vp-untested", dir);
+    snprintf(g_vp_trying, sizeof(g_vp_trying), "%s/vp-trying", dir);
+    snprintf(g_vp_ids, sizeof(g_vp_ids), "%s/vp-ids.txt", dir);
+    snprintf(g_cavemove, sizeof(g_cavemove), "%s/test-cavemove", dir);
+}
 
 static int g_fail;
 #define CHECK(c, ...)                                                                                                   \
@@ -138,7 +179,9 @@ static void test_repo_xml(const char *path) {
         }
         n++;
     }
-    CHECK(n == 26, "%d entries in the repo's XML (26 expected: with pssr-35, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the four Field of view, Lighter shadows, No vignette, No dark edges, No depth of field and No lens flare)", n);
+    /* 29 since the ViceTuner port's V1 (Field of view 70 / 80 / 90 %), 31 with V2 (Quality lock, LOD lock): one entry for
+     * each of game_patches.h's, as make_xml.py writes both */
+    CHECK(n == GP_COUNT, "%d entries in the repo's XML (%d expected: with pssr-35, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the seven Field of view, Lighter shadows, No vignette, No dark edges, No depth of field and No lens flare)", n, GP_COUNT);
     /* every built-in patch is one of the repo XML's entries, line for line (make_xml.py made both) */
     free(b);
     printf("repo XML: %d entries\n", n);
@@ -305,6 +348,7 @@ static void test_apply(const char *repo_xml) {
     snprintf(g_allow, sizeof(g_allow), "%s/allow-weather-fix", g_dir);
     snprintf(g_allow_res, sizeof(g_allow_res), "%s/allow-res-patches", g_dir);
     mkdir(g_ours, 0777);
+    vp_paths(g_dir);
     size_t len;
     char *x = slurp(repo_xml, &len);
     put(g_psp, x);
@@ -375,7 +419,8 @@ static void test_apply(const char *repo_xml) {
 
     up_load();
     CHECK(up_nfiles == 2, "files read %d (the other game's is skipped)", up_nfiles);
-    CHECK(up_n == 26 + 14, "entries %d (26 + 14: the duplicate once, Weather and the two ImageBase 0 included)", up_n);
+    CHECK(up_n == GP_COUNT + 14, "entries %d (%d + 14: the duplicate once, Weather and the two ImageBase 0 included)", up_n,
+          GP_COUNT);
     /* V0.10 TEST 2: the repo's own Story Mode Weather Fix entry hooks 0x0191bf25 too - on this page it points to the
      * built-in row like any XML Weather fix */
     CHECK(find("Story Mode Weather Fix") && find("Story Mode Weather Fix")->state == UP_NA &&
@@ -539,6 +584,7 @@ static void test_psp_padding(void) {
     snprintf(g_list, sizeof(g_list), "%s/list.txt", g_dir);
     snprintf(g_flag, sizeof(g_flag), "%s/xml-", g_dir);
     snprintf(g_allow, sizeof(g_allow), "%s/allow-weather-fix", g_dir);
+    vp_paths(g_dir);
     mkdir(g_ours, 0777);
 #define PE(name, attrs, addr, value)                                                                                    \
     "<Metadata Name=\"" name "\" AppVer=\"01.002.001\"" attrs "><PatchList><Line Type=\"bytes\" Address=\"" addr        \
@@ -621,12 +667,704 @@ static void test_psp_padding(void) {
     printf("PS Patch System padding lines done\n");
 }
 
+/* ---- VI-Patch's page (vipatch_rows.h, vp_room.h; THIET-KE-VIPATCH-MENU.md step 1) ----
+ * VI-Patch's file is the player's own and has no licence: none of its bytes are here. The fixture is built from its
+ * v1.9.5 entry names with the real addresses and lengths; the bytes are filler, except that the entries vipatch_rows.h
+ * names as a built-in patch get that built-in's bytes (game_patches.h), No Bloom's line shared with our No lens flare
+ * gets that line's bytes, and the entries whose code refers to the bss words VI-Patch uses get a rel32 there. */
+static const struct {
+    const char *name, *lines; /* "xml-address:length ..." (hex:decimal) */
+} FX[] = {
+    {"Unlock FPS", "45ec831:8 4373ef3:8 afab4a0:4 4373e51:6 44d2be1:7"},
+    {"60 FPS", "45ec831:8 4373ef3:8 afab4a0:4"},
+    {"40 FPS", "4373e51:6 44d2be1:7 45ec831:8 4373ef3:8 afab4a0:4 4373e57:7 44d2bc8:7"},
+    {"1080p", "66eadc0:21"},
+    {"720p", "66eadc0:21"},
+    {"No Motion Blur", "3cec0ef:5 3cec232:5"},
+    {"No Bloom", "936bf00:90 e727e9:23 e732ba:5"},
+    {"No Camera Shake", "12c6c40:4 4a7bfa1:6 4a7c614:5"},
+    {"No Vignette", "e724cd:6 e722af:6"},
+    {"No Dark Edges", "68b7466:8 68b7481:8 68b748f:9 68b754b:8 68b7559:9"},
+    {"No depth of field", "44252bb:1"},
+    {"No lens flare", "e727e9:23 e72ff4:4 e7300e:4"},
+    {"Skip intro logos", "4877f43:9 4877f50:16"},
+    {"Close game fix", "69743b2:1"},
+    {"Weather fix", "936a400:506 191bf25:7"},
+    {"Weather fix Classic", "18e7421:9 18e742c:6 18e7435:4 18e7439:5 18e7445:4 18e744d:3 18e749f:4"},
+    {"First person", "93692e0:156 4fbe045:19"},
+    {"No clothing", "9369580:378 9369800:893 936a000:501 936a39e:88 936ae00:109 6038f5f:5 707c1fb:5"},
+    {"Mandy replaces Lucia", "9369700:233 153c28c:5 936ac00:286 9369b80:1127 707c29b:5"},
+    {"Vicky replaces Lucia", "9369700:233 153c28c:5 936ac00:286 9369b80:1127 707c29b:5"},
+    {"PS5 preset on PS5 Pro with PSSR",
+     "1471014:4 2096653:4 3909c44:4 3ce6abd:4 420fb6b:4 4371ee0:4 45c5882:4 48a46e3:4 499bcad:4 499d560:4 67ef6b0:4 "
+     "7356c17:4 8828de8:4 8828e05:4 8828ec5:4 8828ee2:4 882a875:4 882a892:4 882a956:4 882a973:4 891ca7b:4 8f6eab8:4"},
+    {"PS5 Preset on PS5 Pro with TAA",
+     "4f3447:4 4f348a:4 4f6e24:4 4f6e73:4 4f7014:4 4f7055:4 4fb9c9:4 756285:4 1471014:4 18960f2:4 18997a6:4 2096653:4 "
+     "2d93532:4 2efc167:4 3909c44:4 3c5824a:4 3c5829e:4 3c583dc:4 3ce6abd:4 420fb6b:4 4371ee0:4 45c5882:4 48a46e3:4 "
+     "499bcad:4 499d560:4 66e5ef5:4 66e5f8d:4 66e676a:4 66e6c98:4 67ef6b0:4 682b77c:4 68b09cc:4 68b1040:4 7356c17:4 "
+     "8828de8:4 8828e05:4 8828ec5:4 8828ee2:4 882a875:4 882a892:4 882a956:4 882a973:4 891ca7b:4 8f6eab8:4"},
+    {"Uncensored", "887b8a4:8"},
+    {"Ultrawide 21:9", "936a220:76 1d6c03c:8 e7a30c:8"},
+    {"Ultrawide 32:9", "936a220:76 1d6c03c:8 e7a30c:8"},
+    {"Freecam", "936b000:945 880f873:7 e79b4c:7"},
+    {"Gyro aim", "936a600:512 936a800:308 936bc00:458 8812402:7"},
+    {"Gore dead bodies", "643702e:4"},
+    {"Dismemberment 25%", "936ab60:59 54f3bb8:4 54f36d2:8"},
+    {"Dismemberment 50%", "936ab60:59 54f3bb8:4 54f36d2:8"},
+    {"Dismemberment 100%", "936ab60:59 54f3bb8:4 54f36d2:8"},
+    {"No criminal profile", "936aba0:26 6229b10:9 1a42672:6 70b1aba:7"},
+    {"Explosion dismemberment", "617a657:1"},
+};
+#define NFX ((int)(sizeof(FX) / sizeof(FX[0])))
+/* the words VI-Patch's code uses (THIET-KE-VIPATCH-MENU.md 0.3): a rel32 at offset 3 of the line */
+static const struct {
+    const char *name;
+    uint32_t addr, to;
+} FX_REFS[] = {
+    {"Freecam", 0x0936b000u, 0xe7c7e00u},
+    {"Gyro aim", 0x0936a600u, 0xe7c6b00u}, /* just past the launch hook's data (UP_OUR_REG_LEN) */
+    {"Gyro aim", 0x0936a800u, 0xe7c7e00u},
+    {"Mandy replaces Lucia", 0x09369700u, 0xe7c7ec0u},
+    {"Vicky replaces Lucia", 0x09369700u, 0xe7c7ec0u},
+};
+/* the bytes of one fixture line (fill: the filler byte; a different filler makes different ids) */
+static void fx_bytes(const char *name, uint32_t addr, uint32_t len, uint8_t fill, uint8_t *b) {
+    memset(b, fill, len);
+    const struct vp_row *r = vp_row_by_name(name);
+    const int gi = gp_index(r && r->builtin ? r->builtin : "nolensflare");
+    for (uint32_t j = 0; gi >= 0 && j < GP_PATCHES[gi].nlines; j++) {
+        const struct gp_line *g = &GP_PATCHES[gi].lines[j];
+        if (addr >= g->addr && addr + len <= g->addr + g->len) {
+            memcpy(b, g->patch + (addr - g->addr), len);
+            return;
+        }
+    }
+    for (size_t k = 0; k < sizeof(FX_REFS) / sizeof(FX_REFS[0]); k++)
+        if (strcmp(FX_REFS[k].name, name) == 0 && FX_REFS[k].addr == addr && len >= 7) {
+            const int32_t rel = (int32_t)(FX_REFS[k].to - (addr - GP_BASE + 3u + 4u));
+            b[0] = 0x48, b[1] = 0x8b, b[2] = 0x05; /* mov rax, [rip + rel] */
+            memcpy(b + 3, &rel, 4);
+        }
+}
+/* the fixture file: the entries named in only[] (NULL: all 33), skip[] left out; odd: the entry whose first byte is
+ * changed (identity proof) */
+static char *fx_xml(uint8_t fill, const char *const *only, int nonly, const char *odd) {
+    const size_t cap = 1u << 20;
+    char *x = malloc(cap);
+    size_t o = (size_t)snprintf(x, cap, "<?xml version=\"1.0\"?>\n<Patch>\n<TitleID><ID>PPSA38500</ID></TitleID>\n");
+    static uint8_t b[2048];
+    for (int i = 0; i < NFX; i++) {
+        int in = !only;
+        for (int k = 0; k < nonly && !in; k++)
+            in = strcmp(only[k], FX[i].name) == 0;
+        if (!in)
+            continue;
+        o += (size_t)snprintf(x + o, cap - o,
+                              "<Metadata Title=\"Grand Theft Auto VI\" Name=\"%s\" Note=\"\" Author=\"A. Tester\" "
+                              "PatchVer=\"1.%d\" AppVer=\"01.002.001\" AppElf=\"eboot.bin\">\n<PatchList>\n",
+                              FX[i].name, i);
+        const char *s = FX[i].lines;
+        int first = 1;
+        while (*s) {
+            char *e;
+            const uint32_t addr = (uint32_t)strtoul(s, &e, 16);
+            const uint32_t len = (uint32_t)strtoul(e + 1, &e, 10);
+            s = *e ? e + 1 : e;
+            fx_bytes(FX[i].name, addr, len, fill, b);
+            if (first && odd && strcmp(odd, FX[i].name) == 0)
+                b[0] ^= 0x01;
+            first = 0;
+            o += (size_t)snprintf(x + o, cap - o, "<Line Type=\"bytes\" Address=\"0x%08x\" Value=\"", addr);
+            for (uint32_t k = 0; k < len; k++)
+                o += (size_t)snprintf(x + o, cap - o, "%02X", b[k]);
+            o += (size_t)snprintf(x + o, cap - o, "\"/>\n");
+        }
+        o += (size_t)snprintf(x + o, cap - o, "</PatchList>\n</Metadata>\n");
+    }
+    snprintf(x + o, cap - o, "</Patch>\n");
+    return x;
+}
+static struct up_ent *find_slot(const char *slot) {
+    for (int k = 0; k < up_n; k++)
+        if (strcmp(up_ents[k].slot, slot) == 0)
+            return &up_ents[k];
+    return NULL;
+}
+static void vp_pick(const char *slot, int on) {
+    char p[400];
+    snprintf(p, sizeof(p), "%s%s", g_vp_prefix, slot);
+    if (on)
+        mkdir(p, 0777);
+    else
+        rmdir(p);
+}
+static int exists(const char *p) {
+    struct stat st;
+    return stat(p, &st) == 0;
+}
+/* a fresh fake game (a new game process: nothing written yet); its base, 0 on failure */
+static uintptr_t fresh_mem(void) {
+    if (g_mem && g_mem != MAP_FAILED)
+        munmap(g_mem, VA_EBOOT_END);
+    g_mem = mmap(NULL, VA_EBOOT_END, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    CHECK(g_mem != MAP_FAILED, "mmap");
+    return g_mem == MAP_FAILED ? 0 : (uintptr_t)g_mem;
+}
+/* a built-in patch written into the fake game, as patches.inc does before up_apply */
+static void gp_to_mem(const char *id, int *want) {
+    const int i = gp_index(id);
+    for (uint32_t j = 0; i >= 0 && j < GP_PATCHES[i].nlines; j++)
+        memcpy(g_mem + GP_PATCHES[i].lines[j].addr - GP_BASE, GP_PATCHES[i].lines[j].patch, GP_PATCHES[i].lines[j].len);
+    if (i >= 0)
+        want[i] = 1;
+}
+/* the VI-Patch list's line of a slot ("" when there is none); its columns in f[] (7 at most) */
+static int list_row(const char *list, const char *slot, char *row, size_t cap, char f[7][256]) {
+    row[0] = 0;
+    for (const char *p = list; p && *p;) {
+        const char *nl = strchr(p, '\n');
+        const size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        const size_t sl = strlen(slot);
+        if (n > sl && strncmp(p, slot, sl) == 0 && p[sl] == '\t') {
+            snprintf(row, cap, "%.*s", (int)n, p);
+            int c = 0;
+            for (const char *q = row; c < 7;) {
+                const char *t = strchr(q, '\t');
+                const size_t k = t ? (size_t)(t - q) : strlen(q);
+                snprintf(f[c++], 256, "%.*s", (int)k, q);
+                if (!t)
+                    break;
+                q = t + 1;
+            }
+            for (int k = c; k < 7; k++)
+                f[k][0] = 0;
+            return c;
+        }
+        p = nl ? nl + 1 : p + n;
+    }
+    return 0;
+}
+static void vp_setup(const char *tmpl) {
+    snprintf(g_dir, sizeof(g_dir), "%s", tmpl);
+    if (!mkdtemp(g_dir))
+        CHECK(0, "mkdtemp");
+    snprintf(g_psp, sizeof(g_psp), "%s/PPSA38500.xml", g_dir); /* not there unless a test puts it */
+    snprintf(g_ours, sizeof(g_ours), "%s/patches", g_dir);
+    snprintf(g_list, sizeof(g_list), "%s/list.txt", g_dir);
+    snprintf(g_flag, sizeof(g_flag), "%s/xml-", g_dir);
+    snprintf(g_allow, sizeof(g_allow), "%s/allow-weather-fix", g_dir);
+    snprintf(g_allow_res, sizeof(g_allow_res), "%s/allow-res-patches", g_dir);
+    vp_paths(g_dir);
+    mkdir(g_ours, 0777);
+}
+static void vp_teardown(void) {
+    char cmd[400];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_dir);
+    if (system(cmd) != 0)
+        printf("note: could not remove %s\n", g_dir);
+}
+
+static void test_vipatch(void) {
+    vp_setup("/tmp/up-vp-XXXXXX");
+    g_mem = NULL; /* test_apply unmapped its own */
+    char p[400];
+    char *x = fx_xml(0xcc, NULL, 0, NULL);
+    snprintf(p, sizeof(p), "%s/VI-Patch.xml", g_ours);
+    put(p, x);
+    free(x);
+    x = fx_xml(0xcd, NULL, 0, NULL); /* a second VI-Patch file, later in name order: it stays on the generic page */
+    snprintf(p, sizeof(p), "%s/zz-VI-Patch-copy.xml", g_ours);
+    put(p, x);
+    free(x);
+    /* another file: R10 (a rel32 to the launch hook's data, and one just past it), and an entry in the padding */
+    char other[3072];
+    const int32_t hit = (int32_t)(0xe7c6a00u - (0x100000u + 3u + 4u)), miss = (int32_t)(0xe7c6b00u - (0x100100u + 3u + 4u));
+    /* VI-Patch step 2: the first stage's data (0xe7c6c40, 248 bytes), and the word just past it */
+    const int32_t st_hit = (int32_t)(0xe7c6c40u + 100u - (0x100200u + 3u + 4u)),
+                  st_miss = (int32_t)(0xe7c6c40u + 248u - (0x100300u + 3u + 4u));
+    snprintf(other, sizeof(other),
+             "<Patch><TitleID><ID>PPSA38500</ID></TitleID>\n"
+             "<Metadata Name=\"Uses our data\" AppVer=\"01.002.001\"><PatchList>"
+             "<Line Type=\"bytes\" Address=\"0x00500000\" Value=\"488b05%02x%02x%02x%02x90\"/></PatchList></Metadata>\n"
+             "<Metadata Name=\"Next to our data\" AppVer=\"01.002.001\"><PatchList>"
+             "<Line Type=\"bytes\" Address=\"0x00500100\" Value=\"488b05%02x%02x%02x%02x90\"/></PatchList></Metadata>\n"
+             "<Metadata Name=\"Uses the stage's data\" AppVer=\"01.002.001\"><PatchList>"
+             "<Line Type=\"bytes\" Address=\"0x00500200\" Value=\"488b05%02x%02x%02x%02x90\"/></PatchList></Metadata>\n"
+             "<Metadata Name=\"Next to the stage's data\" AppVer=\"01.002.001\"><PatchList>"
+             "<Line Type=\"bytes\" Address=\"0x00500300\" Value=\"488b05%02x%02x%02x%02x90\"/></PatchList></Metadata>\n"
+             "<Metadata Name=\"Generic cave\" AppVer=\"01.002.001\"><PatchList>"
+             "<Line Type=\"bytes\" Address=\"0x0936bb00\" Value=\"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\"/></PatchList></Metadata>\n"
+             "</Patch>\n",
+             hit & 0xff, (hit >> 8) & 0xff, (hit >> 16) & 0xff, (hit >> 24) & 0xff, miss & 0xff, (miss >> 8) & 0xff,
+             (miss >> 16) & 0xff, (miss >> 24) & 0xff, st_hit & 0xff, (st_hit >> 8) & 0xff, (st_hit >> 16) & 0xff,
+             (st_hit >> 24) & 0xff, st_miss & 0xff, (st_miss >> 8) & 0xff, (st_miss >> 16) & 0xff, (st_miss >> 24) & 0xff);
+    snprintf(p, sizeof(p), "%s/other.xml", g_ours);
+    put(p, other);
+
+    g_out[0] = 0;
+    up_load();
+    CHECK(up_vp_file >= 0 && strcmp(up_files[up_vp_file].name, "ps5-fg-patches/VI-Patch.xml") == 0, "VI-Patch's file: %s",
+          up_vp_file >= 0 ? up_files[up_vp_file].name : "none");
+    CHECK(up_vp_entries == 33 && up_vp_known == 33, "entries %d known %d (33, 33)", up_vp_entries, up_vp_known);
+    CHECK(strstr(g_out, "zz-VI-Patch-copy.xml looks like VI-Patch's file too") != NULL, "the second file is named");
+    int b = 0, xx = 0, uu = 0, s = 0, off = 0;
+    for (int k = 0; k < up_n; k++) {
+        const struct up_ent *u = &up_ents[k];
+        if (u->file != up_vp_file) {
+            CHECK(!u->slot[0], "%s (%s) has a slot", u->e.name, up_files[u->file].name);
+            continue;
+        }
+        const struct vp_row *r = vp_row_by_name(u->e.name);
+        CHECK(r && strcmp(u->slot, r->slot) == 0, "%s: slot %s", u->e.name, u->slot);
+        if (!r)
+            continue;
+        CHECK(!r->builtin || (u->bi == gp_index(r->builtin) && (u->vpf & UP_VP_B)), "%s: proven %s", u->e.name,
+              r->builtin ? r->builtin : "");
+        CHECK(!!(u->vpf & UP_VP_U) == !!(r->flags & VP_F_U), "%s: U", u->e.name);
+        CHECK(!!(u->vpf & UP_VP_X) == !!(r->flags & VP_F_X), "%s: X %#x", u->e.name, u->vpf);
+        CHECK(strcmp(u->e.author, "A. Tester") == 0 && strncmp(u->e.patchver, "1.", 2) == 0, "%s: author / version",
+              u->e.name);
+        b += !!(u->vpf & UP_VP_B), xx += !!(u->vpf & UP_VP_X), uu += !!(u->vpf & UP_VP_U), s += !!(u->vpf & UP_VP_S);
+        off += u->state == UP_OFF;
+        CHECK(u->state == (r->builtin || (r->flags & VP_F_X) ? UP_NA : UP_OFF), "%s: state %d", u->e.name, u->state);
+    }
+    /* S: Freecam and Gyro aim (0xe7c7e00: the Series S words). Mandy / Vicky's 0xe7c7ec0 is past the 45-row list's OLD
+     * words (0xe7c7e00..0xe7c7eb4), so seriess.inc's rule (ss_words_taken) does not see them as a user */
+    CHECK(b == 11 && xx == 5 && uu == 12 && s == 2 && off == 17, "B %d X %d U %d S %d off %d (11 5 12 2 17)", b, xx, uu, s,
+          off);
+    CHECK((find_slot("freecam")->vpf & UP_VP_S) && !(find_slot("char-mandy")->vpf & UP_VP_S), "S: Freecam, not Mandy");
+    CHECK(strcmp(find_slot("fps60")->why, UP_RES_WHY) == 0, "60 FPS: %s", find_slot("fps60")->why);
+    CHECK(strcmp(find_slot("weatherfix")->why, UP_CRASH_WHY) == 0, "Weather fix: %s", find_slot("weatherfix")->why);
+    /* R10 */
+    struct up_ent *u = find("Uses our data");
+    CHECK(u && u->state == UP_NA && strncmp(u->why, UP_OURS_WHY, strlen(UP_OURS_WHY)) == 0 && strstr(u->why, "0xe7c6000"),
+          "R10 hit: %d %s", u ? u->state : -1, u ? u->why : "");
+    u = find("Next to our data");
+    CHECK(u && u->state == UP_OFF, "R10: a word just past the launch hook's data is not ours (%d %s)", u ? u->state : -1,
+          u ? u->why : "");
+    u = find("Uses the stage's data");
+    CHECK(u && u->state == UP_NA && strstr(u->why, UP_OURS_WHY " (0xe7c6c40, the first stage's data)"),
+          "R10 hit on the first stage's data: %d %s", u ? u->state : -1, u ? u->why : "");
+    u = find("Next to the stage's data");
+    CHECK(u && u->state == UP_OFF, "R10: a word just past the first stage's data is not ours (%d %s)",
+          u ? u->state : -1, u ? u->why : "");
+    /* the lists: no VI-Patch entry with a slot on the generic page; every one of its entries on its own */
+    up_write_list();
+    up_write_vp_list(T_PIECES);
+    size_t ll;
+    char *list = slurp(g_list, &ll);
+    CHECK(list && !strstr(list, "ps5-fg-patches/VI-Patch.xml") && strstr(list, "zz-VI-Patch-copy.xml\tFirst person"),
+          "generic list: VI-Patch's file left out, its copy in");
+    free(list);
+    char *vl = slurp(g_vp_list, &ll);
+    CHECK(vl != NULL, "no VI-Patch list");
+    if (!vl)
+        return;
+    /* mode OFF: the first stage's size 0 */
+    CHECK(strstr(vl, "\n#file\tps5-fg-patches/VI-Patch.xml\t33\t33\n") &&
+              strstr(vl, "\n#pieces\t3877\t2068\t53\t303\t36\t181\t51\t0\n#codemem\toff\t-\n#taken\t-\n"),
+          "list head:\n%.300s", vl);
+    int rows = 0;
+    for (const char *q = vl; (q = strchr(q, '\n')) != NULL && q[1]; q++)
+        rows += q[1] != '#';
+    CHECK(rows == 33, "list rows %d", rows);
+    char row[2048], f[7][256];
+    CHECK(list_row(vl, "nomotionblur", row, sizeof(row), f) == 6 && !strcmp(f[1], "na") && !strcmp(f[3], "B:noblur") &&
+              !strcmp(f[4], "-") && !strcmp(f[5], "No Motion Blur"),
+          "row: %s", row);
+    CHECK(list_row(vl, "fps60", row, sizeof(row), f) == 7 && !strcmp(f[1], "na") && !strcmp(f[3], "X") &&
+              !strcmp(f[6], UP_RES_WHY),
+          "row: %s", row);
+    CHECK(list_row(vl, "weatherfix", row, sizeof(row), f) == 7 && !strcmp(f[3], "B:weather-story") &&
+              !strcmp(f[4], "8f6a400:506") && !strcmp(f[6], UP_CRASH_WHY),
+          "row: %s", row);
+    CHECK(list_row(vl, "firstperson", row, sizeof(row), f) == 6 && !strcmp(f[1], "off") && !strcmp(f[3], "U") &&
+              !strcmp(f[4], "8f692e0:156") && strlen(f[2]) == 8,
+          "row: %s", row);
+    CHECK(list_row(vl, "noclothing", row, sizeof(row), f) == 6 &&
+              !strcmp(f[4], "8f69580:378,8f69800:893,8f6a000:501,8f6a39e:88,8f6ae00:109"),
+          "row: %s", row);
+    CHECK(list_row(vl, "gyroaim", row, sizeof(row), f) == 6 && !strcmp(f[3], "U,S"), "row: %s", row);
+    CHECK(list_row(vl, "nocamerashake", row, sizeof(row), f) == 6 && !strcmp(f[3], "-"), "row: %s", row);
+    printf("VI-Patch list (fixture):\n%.900s...\n", vl);
+    free(vl);
+
+    /* picks: by slot; an untested one waits for Untested entries SHOW; an old Your XML patches switch counts */
+    vp_pick("firstperson", 1), vp_pick("nobloom", 1), vp_pick("nocamerashake", 1), vp_pick("noclothing", 1);
+    vp_pick("skipintro", 1); /* a built-in one, picked by hand: "already in place" with the built-in on */
+    switch_on("Uncensored");
+    up_load();
+    CHECK(find_slot("firstperson")->state == UP_SKIPPED && !strcmp(find_slot("firstperson")->why, UP_UNTESTED_WHY),
+          "untested: %d %s", find_slot("firstperson")->state, find_slot("firstperson")->why);
+    CHECK(find_slot("nocamerashake")->state == UP_WANT && find_slot("uncensored")->state == UP_WANT &&
+              find_slot("skipintro")->state == UP_WANT,
+          "picks wanted");
+    mkdir(g_vp_untested, 0777);
+    g_out[0] = 0;
+    up_load();
+    CHECK(find_slot("firstperson")->state == UP_WANT && find_slot("nobloom")->state == UP_WANT &&
+              find_slot("noclothing")->state == UP_WANT && find_slot("firstperson")->vp_new,
+          "untested entries with SHOW");
+    CHECK(strstr(g_out, "VI-Patch \"Uncensored\" (uncensored, by A. Tester, version 1.22): picked (by its old Your XML "
+                        "patches switch) - new: on trial at this launch"),
+          "log: %s", g_out);
+
+    /* apply: the padding as the game had it (a baked-in byte run), then the built-ins this launch writes, then ours */
+    switch_on("Generic cave");
+    up_load();
+    uintptr_t base = fresh_mem();
+    if (!base)
+        return;
+    memset(g_mem + 0x8f69400u, 0xab, 8);
+    up_snapshot_padding(1, base);
+    int want[GP_COUNT] = {0};
+    static const char *const ON[] = {"noblur", "novignette", "nodarkedges", "nodof",        "nolensflare",
+                                     "skipintro", "closefix", "weather",     "weather-story", "ps5-preset"};
+    for (size_t i = 0; i < sizeof(ON) / sizeof(ON[0]); i++)
+        gp_to_mem(ON[i], want);
+    up_apply(1, base, want);
+    u = find_slot("firstperson");
+    CHECK(u->state == UP_APPLIED && g_mem[0x8f692e0u] == 0xcc, "First person: %d %s", u->state, u->why);
+    u = find_slot("nobloom");
+    CHECK(u->state == UP_APPLIED, "No Bloom applies beside No lens flare (its shared line a no-op): %d %s", u->state,
+          u->why);
+    u = find_slot("noclothing");
+    CHECK(u->state == UP_SKIPPED && !strcmp(u->why, "no room beside frame generation's code (module loader 2068 bytes)") &&
+              g_mem[0x8f69580u] == 0,
+          "No clothing with the Story fix: %d %s", u->state, u->why);
+    CHECK(find_slot("skipintro")->state == UP_ALREADY, "Skip intro (built in, on): %d", find_slot("skipintro")->state);
+    CHECK(find_slot("uncensored")->state == UP_APPLIED && find_slot("nocamerashake")->state == UP_APPLIED, "byte patches");
+    CHECK(find("Generic cave")->state == UP_APPLIED, "Generic cave: %s", find("Generic cave")->why);
+    /* frame generation's pieces still have a place around everything written (what cave.inc will do next) */
+    {
+        static uint8_t area[CL_HI - CL_LO];
+        memcpy(area, g_mem + CL_LO, sizeof(area));
+        struct cl_range ex[CL_MAX_EXTRA];
+        const int n = up_room_extra(area, cl_pad_byte(area), ex, CL_MAX_EXTRA);
+        CHECK(vp_room_place(area, ex, n, T_PIECES, NULL) < 0, "the pieces are placed after the gate");
+    }
+    /* the trial file holds the picks written at this launch */
+    size_t tl;
+    char *tr = slurp(g_vp_trying, &tl);
+    CHECK(tr && !strcmp(tr, "nobloom\nnocamerashake\nfirstperson\nuncensored\n"), "trial file: %s", tr ? tr : "(none)");
+    free(tr);
+    up_write_vp_list(T_PIECES);
+    vl = slurp(g_vp_list, &ll);
+    CHECK(vl && strstr(vl, "\n#taken\t8f69400:8,8f6bb00:16\n"), "taken: %.400s", vl ? vl : "");
+    CHECK(list_row(vl, "noclothing", row, sizeof(row), f) == 7 && !strcmp(f[1], "skipped") && strstr(f[6], "no room"),
+          "row: %s", row);
+    CHECK(list_row(vl, "firstperson", row, sizeof(row), f) == 6 && !strcmp(f[1], "applied"), "row: %s", row);
+    free(vl);
+
+    /* the game never reached its world: the next launch holds the picks on trial */
+    g_out[0] = 0;
+    up_load();
+    CHECK(!exists(g_vp_trying), "the trial file is gone");
+    snprintf(p, sizeof(p), "%sfirstperson", g_vp_prefix);
+    CHECK(!exists(p), "the held pick is switched off");
+    snprintf(p, sizeof(p), "%s%08x", g_flag, find_slot("uncensored")->e.id);
+    CHECK(!exists(p), "its old Your XML patches switch too");
+    u = find_slot("firstperson");
+    CHECK(u->state == UP_OFF && (u->vpf & UP_VP_H) && !strcmp(u->why, UP_HELD_WHY), "held: %d %#x %s", u->state, u->vpf,
+          u->why);
+    CHECK(find_slot("uncensored")->state == UP_OFF && (find_slot("uncensored")->vpf & UP_VP_H), "Uncensored held");
+    CHECK(find_slot("skipintro")->state == UP_WANT && !(find_slot("skipintro")->vpf & UP_VP_H), "not on trial: kept");
+    CHECK(strstr(g_out, "\"firstperson\" HELD"), "the log says it");
+    up_write_vp_list(T_PIECES);
+    vl = slurp(g_vp_list, &ll);
+    CHECK(list_row(vl, "firstperson", row, sizeof(row), f) == 7 && !strcmp(f[1], "off") && !strcmp(f[3], "U,H"),
+          "row: %s", row);
+    free(vl);
+
+    /* picked again, a fresh game: applied on trial, then the world is reached - the trial ends, the ids are kept */
+    vp_pick("firstperson", 1), vp_pick("nobloom", 1);
+    up_load();
+    base = fresh_mem();
+    memset(want, 0, sizeof(want));
+    for (size_t i = 0; i < sizeof(ON) / sizeof(ON[0]); i++)
+        gp_to_mem(ON[i], want);
+    up_apply(1, base, want);
+    CHECK(find_slot("firstperson")->state == UP_APPLIED && exists(g_vp_trying), "applied on trial");
+    up_vp_world_reached();
+    CHECK(!exists(g_vp_trying), "the world: no trial file");
+    char *ids = slurp(g_vp_ids, &tl);
+    char want_ids[256];
+    snprintf(want_ids, sizeof(want_ids), "nobloom\t%08x\nskipintro\t%08x\nfirstperson\t%08x\n",
+             find_slot("nobloom")->e.id, find_slot("skipintro")->e.id, find_slot("firstperson")->e.id);
+    CHECK(ids && !strcmp(ids, want_ids), "ids:\n%s\nexpected:\n%s", ids ? ids : "(none)", want_ids);
+    free(ids);
+    /* the next launch: the same ids, nothing on trial */
+    up_load();
+    CHECK(find_slot("firstperson")->state == UP_WANT && !find_slot("firstperson")->vp_new &&
+              !(find_slot("firstperson")->vpf & UP_VP_N),
+          "same id: not on trial");
+    base = fresh_mem();
+    for (size_t i = 0; i < sizeof(ON) / sizeof(ON[0]); i++)
+        gp_to_mem(ON[i], want);
+    up_apply(1, base, want);
+    CHECK(find_slot("firstperson")->state == UP_APPLIED && !exists(g_vp_trying), "applied, no trial file");
+    /* a newer file (its id changed): the pick stays, N, on trial */
+    snprintf(p, sizeof(p), "firstperson\t12345678\nnobloom\t%08x\n", find_slot("nobloom")->e.id);
+    put(g_vp_ids, p);
+    up_load();
+    u = find_slot("firstperson");
+    CHECK(u->state == UP_WANT && (u->vpf & UP_VP_N) && u->vp_new && u->vp_was == 0x12345678u, "changed id: %d %#x %d",
+          u->state, u->vpf, u->vp_new);
+    CHECK(!(find_slot("nobloom")->vpf & UP_VP_N) && !find_slot("nobloom")->vp_new, "No Bloom: same id");
+
+    /* the 11 built-in ones, picked by hand with their built-ins on: all already in place (the Weather fix with its
+     * allow switch). Both PS5 Pro presets write the same sites: the TAA one is a round of its own. */
+    for (int i = 0; i < VP_NROWS; i++)
+        if (VP_ROWS[i].builtin)
+            vp_pick(VP_ROWS[i].slot, 1);
+    mkdir(g_allow, 0777);
+    up_load();
+    base = fresh_mem();
+    memset(want, 0, sizeof(want));
+    for (size_t i = 0; i < sizeof(ON) / sizeof(ON[0]); i++)
+        gp_to_mem(ON[i], want);
+    up_apply(1, base, want);
+    int already = 0;
+    for (int i = 0; i < VP_NROWS; i++)
+        if (VP_ROWS[i].builtin && strcmp(VP_ROWS[i].slot, "ps5pro-taa") != 0) {
+            u = find_slot(VP_ROWS[i].slot);
+            already += u->state == UP_ALREADY;
+            CHECK(u->state == UP_ALREADY, "%s: %d %s", u->e.name, u->state, u->why);
+        }
+    up_vp_world_reached(); /* that game reached its world (the TAA entry went in, on trial, beside the PSSR one) */
+    up_load();
+    base = fresh_mem();
+    memset(want, 0, sizeof(want));
+    gp_to_mem("ps5-preset-taa", want);
+    up_apply(1, base, want);
+    already += find_slot("ps5pro-taa")->state == UP_ALREADY;
+    CHECK(find_slot("ps5pro-taa")->state == UP_ALREADY, "ps5pro-taa: %d %s", find_slot("ps5pro-taa")->state,
+          find_slot("ps5pro-taa")->why);
+    CHECK(already == 11, "built-in entries already in place: %d of 11", already);
+    rmdir(g_allow);
+    munmap(g_mem, VA_EBOOT_END);
+    g_mem = NULL;
+
+    /* an entry that is no longer byte for byte its built-in: a new entry, on the generic page */
+    x = fx_xml(0xcc, NULL, 0, "No Vignette");
+    snprintf(p, sizeof(p), "%s/VI-Patch.xml", g_ours);
+    put(p, x);
+    free(x);
+    g_out[0] = 0;
+    up_load();
+    CHECK(up_vp_known == 32 && find("No Vignette") && !find("No Vignette")->slot[0] && !find_slot("novignette"),
+          "not proven: known %d", up_vp_known);
+    CHECK(strstr(g_out, "\"No Vignette\" is not byte for byte the built-in \"No vignette\" any more"), "the log says it");
+    up_write_list();
+    up_write_vp_list(T_PIECES);
+    list = slurp(g_list, &ll);
+    CHECK(list && strstr(list, "ps5-fg-patches/VI-Patch.xml\tNo Vignette"), "generic list: the unproven entry");
+    free(list);
+    vl = slurp(g_vp_list, &ll);
+    CHECK(list_row(vl, "-", row, sizeof(row), f) == 6 && !strcmp(f[5], "No Vignette") && !strcmp(f[1], "off"),
+          "row: %s", row);
+    CHECK(vl && strstr(vl, "\n#file\tps5-fg-patches/VI-Patch.xml\t33\t32\n"), "file line");
+    free(vl);
+    vp_teardown();
+    printf("VI-Patch fixture done\n");
+}
+
+/* VI-Patch step 2 (THIET-KE-VIPATCH-STEP2.md 4.1): the room gate by code memory's mode. No clothing with the Story
+ * Mode Weather Fix on: no room in mode OFF (the module loader) and TRIAL (the same, the trial text: mode PROVEN would
+ * take it), applied in mode PROVEN (the launch hook and the module loader are not in the padding). The list's #pieces
+ * and #codemem lines follow the mode. */
+static void test_vp_modes(void) {
+    static const struct {
+        int mode;
+        const char *why; /* cave.inc's g_codemem_why */
+        int applied;
+        const char *skip, *pieces, *codemem;
+    } M[] = {
+        {VP_CM_OFF, "", 0, "no room beside frame generation's code (module loader 2068 bytes)",
+         "\n#pieces\t3877\t2068\t53\t303\t36\t181\t51\t0\n", "\n#codemem\toff\t-\n"},
+        {VP_CM_TRIAL, "", 0, UP_TRIAL_ROOM_WHY, "\n#pieces\t3877\t2068\t53\t303\t36\t181\t51\t768\n",
+         "\n#codemem\ttrial\t-\n"},
+        {VP_CM_PROVEN, "", 1, NULL, "\n#pieces\t0\t0\t53\t303\t36\t181\t51\t768\n", "\n#codemem\tproven\t-\n"},
+        /* lowered by cave.inc at the placement (no room for the stage): the list says why */
+        {VP_CM_OFF, "no room for the first stage (768 bytes) in the code padding at this launch", 0,
+         "no room beside frame generation's code (module loader 2068 bytes)",
+         "\n#pieces\t3877\t2068\t53\t303\t36\t181\t51\t0\n",
+         "\n#codemem\toff\tno room for the first stage (768 bytes) in the code padding at this launch\n"},
+    };
+    CHECK(!strcmp(UP_TRIAL_ROOM_WHY,
+                  "no room beside frame generation's code (code memory is on trial on this console: one launch)"),
+          "the trial text");
+    for (size_t m = 0; m < sizeof(M) / sizeof(M[0]); m++) {
+        vp_setup("/tmp/up-vpm-XXXXXX");
+        char p[400];
+        char *x = fx_xml(0xcc, NULL, 0, NULL);
+        snprintf(p, sizeof(p), "%s/VI-Patch.xml", g_ours);
+        put(p, x);
+        free(x);
+        mkdir(g_vp_untested, 0777);
+        vp_pick("noclothing", 1), vp_pick("nobloom", 1);
+        g_cm_mode = M[m].mode;
+        snprintf(g_cm_why, sizeof(g_cm_why), "%s", M[m].why);
+        up_load();
+        const uintptr_t base = fresh_mem();
+        if (!base)
+            return;
+        int want[GP_COUNT] = {0};
+        gp_to_mem("weather-story", want);
+        up_apply(1, base, want);
+        const struct up_ent *u = find_slot("noclothing");
+        if (M[m].applied)
+            CHECK(u->state == UP_APPLIED && g_mem[0x8f69580u] == 0xcc, "mode %s: No clothing applied (%d %s)",
+                  VP_CM_NAME[M[m].mode], u->state, u->why);
+        else
+            CHECK(u->state == UP_SKIPPED && !strcmp(u->why, M[m].skip) && g_mem[0x8f69580u] == 0,
+                  "mode %s: No clothing skipped (%d %s)", VP_CM_NAME[M[m].mode], u->state, u->why);
+        CHECK(find_slot("nobloom")->state == UP_APPLIED, "mode %s: No Bloom applied", VP_CM_NAME[M[m].mode]);
+        uint32_t sz[VP_NPIECES];
+        one_cave_sizes(sz);
+        up_write_vp_list(sz);
+        size_t ll;
+        char *vl = slurp(g_vp_list, &ll);
+        CHECK(vl && strstr(vl, M[m].pieces) && strstr(vl, M[m].codemem), "mode %s: list head:\n%.300s",
+              VP_CM_NAME[M[m].mode], vl ? vl : "");
+        char row[2048], f[7][256];
+        CHECK(list_row(vl, "noclothing", row, sizeof(row), f) == (M[m].applied ? 6 : 7) &&
+                  !strcmp(f[1], M[m].applied ? "applied" : "skipped") && (M[m].applied || !strcmp(f[6], M[m].skip)),
+              "mode %s: row: %s", VP_CM_NAME[M[m].mode], row);
+        free(vl);
+        munmap(g_mem, VA_EBOOT_END);
+        g_mem = NULL;
+        vp_teardown();
+    }
+    g_cm_mode = VP_CM_OFF, g_cm_why[0] = 0;
+}
+
+/* the detection: 4 of VI-Patch's own rows are not enough, 5 are (VI-Patch's 12-01 file has 7); our own XML is never
+ * VI-Patch's file */
+static void test_vp_detect(const char *repo_xml) {
+    vp_setup("/tmp/up-vpd-XXXXXX");
+    char p[400];
+    size_t len;
+    char *x = slurp(repo_xml, &len);
+    put(g_psp, x);
+    free(x);
+    up_load();
+    CHECK(up_vp_file == -1, "our own XML taken for VI-Patch's");
+    static const char *const OWN[] = {"No Bloom", "No Camera Shake", "First person", "No clothing", "Uncensored",
+                                      "Freecam",  "Gyro aim",        "Gore dead bodies"};
+    x = fx_xml(0xcc, OWN, 4, NULL);
+    snprintf(p, sizeof(p), "%s/seven.xml", g_ours);
+    put(p, x);
+    free(x);
+    up_load();
+    CHECK(up_vp_file == -1, "4 rows taken for VI-Patch's file");
+    up_write_vp_list(T_PIECES);
+    char *vl = slurp(g_vp_list, &len);
+    CHECK(vl && strstr(vl, "\n#file\t-\t0\t0\n") && strstr(vl, "\n#taken\t-\n"), "no file: %.200s", vl ? vl : "");
+    free(vl);
+    x = fx_xml(0xcc, OWN, 5, NULL);
+    put(p, x);
+    free(x);
+    up_load();
+    CHECK(up_vp_file >= 0 && up_vp_known == 5, "5 rows: file %d known %d", up_vp_file, up_vp_known);
+    vp_teardown();
+}
+
+/* VIPATCH_XML=<the player's PPSA38500.xml>: the same load on the real file (never in the repository), with the numbers
+ * THIET-KE-VIPATCH-MENU.md gives for v1.9.5: 33 entries, 33 known, the 11 built-in ones proven, 5 blocked, nothing
+ * hitting our data, and 120 / 80 / 32 combinations of its nine cave entries that leave room */
+static int test_vp_real(const char *path) {
+    vp_setup("/tmp/up-vpr-XXXXXX");
+    size_t len;
+    char *x = slurp(path, &len);
+    if (!x) {
+        printf("VIPATCH_XML=%s: cannot read it\n", path);
+        g_fail++;
+        return 0;
+    }
+    char p[400];
+    snprintf(p, sizeof(p), "%s/PPSA38500.xml", g_ours);
+    put(p, x);
+    free(x);
+    mkdir(g_vp_untested, 0777);
+    up_load();
+    int b = 0, xx = 0, s = 0, u = 0, r10 = 0, cave = 0;
+    for (int k = 0; k < up_n; k++) {
+        const struct up_ent *e = &up_ents[k];
+        b += !!(e->vpf & UP_VP_B), xx += !!(e->vpf & UP_VP_X), s += !!(e->vpf & UP_VP_S), u += !!(e->vpf & UP_VP_U);
+        r10 += strncmp(e->why, UP_OURS_WHY, strlen(UP_OURS_WHY)) == 0;
+    }
+    /* the nine cave entries (one of each family), from the file's own lines */
+    static const char *const NINE[] = {"firstperson", "noclothing", "char-mandy", "uw-219", "freecam",
+                                       "gyroaim",     "nobloom",    "dism-25",    "nocriminalprofile"};
+    struct cl_range er[9][16];
+    int en[9] = {0};
+    for (int i = 0; i < 9; i++) {
+        const struct up_ent *e = find_slot(NINE[i]);
+        char t[1100];
+        if (e) {
+            up_cave_text(e, t, sizeof(t));
+            en[i] = vp_parse_ranges(t, er[i], 0, 16);
+            cave += en[i] > 0;
+        }
+    }
+    /* mode OFF (step 1), then step 2's TRIAL and PROVEN (the needed pieces: 120 / 80 / 32, and all) */
+    int fit[3] = {0}, total[3] = {0}, fit_t[3] = {0}, fit_p[3] = {0};
+    uint32_t trial[VP_NPIECES], proven[VP_NPIECES];
+    t_sizes(VP_CM_TRIAL, trial), t_sizes(VP_CM_PROVEN, proven);
+    for (int config = 0; config < 3; config++)
+        for (unsigned set = 0; set < 512u; set++) {
+            if (config == 2 && (set & (1u << 3)))
+                continue; /* Ultrawide and Field of view: not both */
+            struct cl_range r[96];
+            int n = 0;
+            for (int k = 0; k < VP_NBUILTIN_CODE; k++)
+                if ((config >= 1 && !strcmp(VP_BUILTIN_CODE[k].id, "weather-story")) || config >= 2)
+                    r[n].va = VP_BUILTIN_CODE[k].va, r[n].len = VP_BUILTIN_CODE[k].len, n++;
+            for (int i = 0; i < 9; i++)
+                for (int j = 0; (set & (1u << i)) && j < en[i]; j++)
+                    r[n++] = er[i][j];
+            total[config]++;
+            fit[config] += vp_room_fits(r, n, T_PIECES);
+            fit_t[config] += vp_room_fits(r, n, trial);
+            fit_p[config] += vp_room_fits(r, n, proven);
+        }
+    printf("VIPATCH_XML %s:\n  %d entries, %d known, %d built-in proven, %d blocked, %d untested, %d using the Series S "
+           "words, %d using our data (R10); %d cave entries found\n  room: %d of %d / %d of %d / %d of %d\n",
+           path, up_vp_entries, up_vp_known, b, xx, u, s, r10, cave, fit[0], total[0], fit[1], total[1], fit[2],
+           total[2]);
+    CHECK(up_vp_file >= 0 && up_vp_entries == 33 && up_vp_known == 33 && b == 11 && xx == 5 && r10 == 0 && cave == 9,
+          "the real file's numbers differ from v1.9.5's");
+    printf("  room in mode TRIAL: %d / %d / %d; in mode PROVEN: %d / %d / %d\n", fit_t[0], fit_t[1], fit_t[2], fit_p[0],
+           fit_p[1], fit_p[2]);
+    CHECK(fit[0] == 120 && fit[1] == 80 && fit[2] == 32, "room %d / %d / %d (120 / 80 / 32 expected)", fit[0], fit[1],
+          fit[2]);
+    CHECK(fit_t[0] == 120 && fit_t[1] == 80 && fit_t[2] == 32, "TRIAL: room %d / %d / %d (120 / 80 / 32 expected)",
+          fit_t[0], fit_t[1], fit_t[2]);
+    CHECK(fit_p[0] == total[0] && fit_p[1] == total[1] && fit_p[2] == total[2], "PROVEN: room %d / %d / %d (all)",
+          fit_p[0], fit_p[1], fit_p[2]);
+    up_write_vp_list(T_PIECES);
+    char *vl = slurp(g_vp_list, &len);
+    printf("--- its ps5-fg-vp-list.txt (Untested entries SHOW, nothing picked) ---\n%s---\n", vl ? vl : "(none)");
+    free(vl);
+    vp_teardown();
+    return 1;
+}
+
 int main(int argc, char **argv) {
     const char *repo_xml = argc > 1 ? argv[1] : "patches/PPSA38500.xml";
     test_repo_xml(repo_xml);
     test_edges();
     test_apply(repo_xml);
     test_psp_padding();
+    test_vipatch();
+    test_vp_modes();
+    test_vp_detect(repo_xml);
+    const char *real = getenv("VIPATCH_XML");
+    if (real && real[0])
+        test_vp_real(real);
+    else
+        printf("VIPATCH_XML not set: the check on the real VI-Patch file is left out\n");
     printf("%s (%d failure%s)\n", g_fail ? "FAIL" : "PASS", g_fail, g_fail == 1 ? "" : "s");
     return g_fail ? 1 : 0;
 }

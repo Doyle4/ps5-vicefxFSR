@@ -40,9 +40,9 @@ under the GPL-3.0.
 |---|---|
 | ⚡ **Two generators, switched live** | **MOTION** (the game's motion vectors and depth) and **FSR3** (AMD FidelityFX FSR 3.1 optical flow + frame interpolation). |
 | ✦ **A clean picture where it counts** | The HUD and menus come from the real frame through exact masks of the game's own UI layer. The character guard keeps the player free of ghosting, and menus, pauses and camera cuts show real frames. |
-| ☰ **An in-game menu** | **L1 + R1 + touchpad.** Presets, modes, sharpening and colour, upscaling and game patches, all while you play. |
+| ☰ **An in-game menu** | **L1 + R1 + touchpad**, or the buttons you pick in Tuning > Menu button. Presets, modes, sharpening and colour, upscaling and game patches, all while you play. |
 | ▦ **Upscaling under your control** | On a Pro: PSSR at 35 % or the game's own TAA. Output 1440p or 4K, render 1440p / 1080p / 720p changed live, and texture detail that follows the render. |
-| ⚙ **Game patches built in** | Frame rate and 120 Hz output, motion blur, vignette, dark screen edges, depth of field and lens flares off (on by default), lighter shadows on a base PS5 (more GPU time for frame generation), skip intro logos, the story-mode seasons or dynamic weather, field of view and the close-game fix, plus your own PS Patch System XML patches. No PS Patch System needed. |
+| ⚙ **Game patches built in** | Frame rate and 120 Hz output, motion blur, vignette, dark screen edges, depth of field and lens flares off (on by default), lighter shadows on a base PS5 (more GPU time for frame generation), skip intro logos, the story-mode seasons or dynamic weather, field of view and the close-game fix, plus [VI-Patch](#vi-patch-from-the-menu)'s file and your own PS Patch System XML patches. No PS Patch System needed. |
 | ★ **One file, any firmware** | One ELF for PS5 and PS5 Pro. A resident auto-launcher arms every launch, and a firmware without its own row runs the generic recipe. |
 | ▤ **Stats overlay** | Real and total fps, CPU and GPU temperature, CPU use, GPU clock, fan and APU power. |
 | ≋ **Fan control in the payload** | **Tuning → Fan**: the temperature the fan spins up at, `AUTO` (the console's own 77 °C) or 70 / 65 / 60 / 55 / 50 °C. No other tool needed. |
@@ -51,11 +51,53 @@ under the GPL-3.0.
 
 The fork adds one thing, **FSR4 upscaling**, in place of the game's own TAA pass (the game's TAA dispatches are skipped
 while it runs). Everything else ps5-mvfg has stays, and was fitted to run with it. Measured on a **base PS5** (GTA VI
-01.002.003, HDR, render 1920x1080 → output 2560x1440 unless noted), December 2026.
+01.002.001, HDR, render 1920x1080 → output 2560x1440 unless noted), December 2026.
 
 <p align="center"><img src="docs/readme/fsr4/f7-x3-pickup.jpg" alt="Grabbed on a base PS5 with F7: an orange and yellow pickup with a side stripe parked on a road under palm trees and a blue sky with clouds. The payload's stats bar on top reads FRAME 99.9, REAL 33.3, GEN 66.6, GPU 100 %, UPS FSR4-SOLIZ 1080p to 1440p, OUT HDR 10-BIT. The picture is a frame FSR3 generated, the second of two after a real one" width="100%"></p>
 <p align="center"><sub>F7 on a base PS5: FSR4-SOLIZ 1080p → 1440p with FSR3 x3 frame generation, 33.3 real fps + 66.6 generated
 = 99.9 on screen. A generated frame, grabbed remotely with the payload's stats bar as shown.</sub></p>
+
+### New in F8 (17 December 2026)
+
+**New ✨**
+
+* ✅ FSR4 is still supported, all of it: FSR4-SOLIZ LITE, FSR4 FULL, 720p → 4K with FSR4's Ultra Performance model, Native AA, and MOTION / FSR3 frame generation x2 – x4 beside it. Everything below comes on top
+* 🧩 ViceTuner merged in (HSgod): a LOOK & WORLD page with 16 looks (Vice City Neon, Filmic Cinema, Neo-Noir B&W, ...), Saturation, Exposure, Warmth, Bloom, Film grain and Lens effects, all live
+* 🧩 VI-Patch merged in (ZiZc3): its own menu page runs your VI-Patch file row by row (First person, Freecam, Gyro aim, Play as Mandy / Vicky, No clothing, ...), with a code-room check so frame generation still fits
+* 🔎 Your VI-Patch file is recognised from any 5 of its rows, older files included
+* 🎮 Trainer, four pages: PLAYER (God mode, Never wanted, Wanted level, Heal, Infinite stamina, Run speed, Invisible, Super jump), WEAPONS (Infinite ammo, Refill ammo, three weapon sets), VEHICLE and WORLD
+* 🚗 Spawn 16 vehicles: each one lands on its wheels in front of you (car 9 m, bike 4 m, helicopter 16 m, plane 35 m); Repair, Vehicle god mode, Flip upright
+* 🌦️ WORLD: Hour, Freeze time, Weather, Season, Slow motion, Traffic, Pedestrians, To map waypoint and four saved places
+* 🧭 More trainer rows: Go to place (16 spots; names from Menyoo, MIT), No ragdoll, Ignored by police / everyone, vehicle Top speed +25 / +50 / +100 %, Seatbelt and Wash
+* 🌧️ Rain that really rains, at each row's own strength: DRIZZLE / RAIN / SHOWER / THUNDERSTORM set the game's own rain amount (0.40 / 0.60 / 0.20 / 1.00)
+* 🟣 PS5 Pro: frame generation starts again (FSR4's module goes first in the launch pool; issues #5, #12)
+* 🧷 Frame gen not starting at a 1440p render (reported on FW 10.01): the Frame gen row now says ON: NEEDS 1080P instead of staying quiet, and its help says what to change
+* 🌴 A new menu look: Vice City colours, a dusk sky, stars, a striped sun and palms
+* 🔭 Field of view 70–140 %, live
+* 🏔️ Quality lock and LOD lock: the game stops cutting shadow quality in action and draw distance at speed
+* 🕹️ Menu button: open the menu with L1 + R1 + touchpad, a 1 s hold, L3 + R3 or an L3 + R3 hold
+* 👣 MOTION x2 shadow fix (issue #4), on by default: moving car and pedestrian shadows no longer jump back and forth on generated frames (`noshadowfade` in Settings turns it off)
+* 🎯 Frame gen off? The game paces its own frames again, with no limiter of ours (issue #6)
+* ☀️ FSR4 in HDR, less flicker (issue #6): the exposure holds steady in a still scene and moves only when the scene really changes; when it moves, FSR4's history moves with it; a frame the game skips no longer makes a flash; Sharpness leaves bright HDR highlights alone
+* 🔍 Focus (L3 + R3) keeps FSR4 and your Color preset (issue #11): the game no longer drops back to its own TAA picture while you focus
+* 📊 Overlay position (Tuning): TOP / BOTTOM / AUTO, live. The stats bar no longer jumps to the bottom because of OnionHEN Mod's settings file when OnionHEN Mod isn't running
+* 🌙 Less grain at night: Sharpness now backs off where the game renders little light (dark streets), and keeps lamps, windows and daylight as sharp as before
+* 📜 Your XML patches: entries that can't be used are hidden, and the loader log says why
+* 📦 PS5 Payload Manager source: `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`
+
+**Known ⚠️**
+
+* Trainer, Look & world and the VI-Patch page are test features: story mode on 01.002.001 only, so copy your save first
+* VI-Patch: bring your own `PPSA38500.xml` (nothing of VI-Patch ships with this mod). With many of its code entries on, frame generation may not fit: the Code room row then says NO ROOM
+* Season changes over a few minutes, and not while a mission owns the weather
+* Don't run ViceTuner beside this payload: both hook the flip, the pad and the display
+* Quality lock and LOD lock cost GPU time; with LOD lock the game may stall 1–2 s when driving
+* At night lights glow larger with FSR4 than with the game's TAA at 1080p: FSR4 (AMD's model as well as SOLIZ) keeps a small light's brightness, TAA dims it more the lower it renders, and the game's bloom comes after the upscaler
+* Thin wires and leaves against a bright sky still shimmer at render 1080p (the game's TAA too); render 1440p calms them
+* In Focus (L3 + R3) frame generation pauses (real frames only) and comes back on its own under a second after. Waink It uses the same Focus fix but hasn't been checked on a console yet
+* X3 / X4 hold Output at 1440p (4K + x3 is about 50 MB short of memory on a base PS5); Output 4K stays x2
+* The PS5 Pro fix hasn't been checked on a Pro yet (there is none here)
+* The MOTION x2 shadow fix is checked on the host so far, not in a long console run yet
 
 ### New in F7c (13 December 2026)
 
@@ -228,7 +270,7 @@ FSR3); MOTION keeps one.
   even before the relaunch) the row reads X2, greyed: MOTION is x2 only. The generated frames are not free on the GPU (measured on a base
   console at 1440p: about 4.3 ms for x2's one, 6.9 ms for x3's two, 10.1 ms for x4's three, each real frame; table
   below), so a fixed X3 can be the faster choice where DYNAMIC keeps falling to x4.
-**Measured on a base PS5 with F7** (12 December 2026; GTA VI 01.002.003, HDR, FSR4-SOLIZ LITE 1080p → 1440p,
+**Measured on a base PS5 with F7** (12 December 2026; GTA VI 01.002.001, HDR, FSR4-SOLIZ LITE 1080p → 1440p,
 UNLOCK FG 120HZ, Generator FSR3, Multiplier fixed; the same spot in the world, the game's idle camera drifting, 270 s
 each). GPU times are the payload's own timestamps: wall time on a GPU the game is using too, so they grow in busier
 scenes (x3 measured 5.6 ms at a quieter spot).
@@ -298,15 +340,16 @@ player. **FSR3** does the same job with AMD's optical flow.
 
 <p align="center"><img src="docs/readme/menu-pages.png" alt="The in-game menu's four pages in this fork's FSR4 build, drawn by the console's own menu code (native/tools/readme_pictures.py): Main with Mode UNLOCK FG 120HZ, Frame gen ON, Multiplier X2, Generator FSR3; Tuning; Upscaling with FSR4-SOLIZ from 1080p to 1440p; Game patches" width="88%"></p>
 
-Hold **L1 + R1 and click the touchpad** to open it. Up / Down select, Left / Right / Cross change, Circle goes back.
-Every change is saved at once and kept for the next launch.
+Hold **L1 + R1 and click the touchpad** to open it, or use the buttons picked in **Tuning > Menu button** (below).
+Up / Down select, Left / Right / Cross change, Circle goes back. Every change is saved at once and kept for the next
+launch.
 
 | Page | Rows |
 |---|---|
 | **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
-| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Fan, Save as preset (a generator's own rows show only while it is picked) |
+| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (a generator's own rows show only while it is picked), Look & world (opens the LOOK & WORLD page) |
 | **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Game graphics, Game TAA under FSR4, Capture comparison, Capture frame gen set |
-| **Game patches** | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
+| **Game patches** | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches ([VI-Patch](#vi-patch-from-the-menu)'s page first, then your own) |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
 
@@ -316,18 +359,121 @@ auto-launcher (or, without it, the payload while the game runs) writes the thres
 [OnionHEN Mod](#recommended-onionhen-mod)'s fan control does, and the console's own 77 °C once when it goes back to
 `AUTO`. Without such a switch nothing is written. Use one fan control at a time (not this and OnionHEN Mod's together).
 
+**Menu button** (Tuning): the buttons that open and close the menu, for fewer accidental opens. `L1+R1+TOUCH` (hold
+L1 + R1 and click the touchpad, the default), `HOLD 1 S` (hold L1 + R1 + touchpad for 1 second), `L3+R3` (click both
+sticks together) or `L3+R3 HOLD` (hold both sticks in for 1 second). It applies at once: the next opening uses it.
+While all of the picked buttons are down the game gets no input - for a HOLD value during the whole second, and letting
+go early opens nothing - so with an L3 + R3 value the game no longer gets L3 + R3 pressed together. Each button on its
+own still reaches the game. Circle still closes the menu from its main page. Switches: `/data/ps5-fg-menukey-hold`,
+`/data/ps5-fg-menukey-l3r3`, `/data/ps5-fg-menukey-l3r3-hold`; none, or more than one, is the default.
+
 **Stats bar** (Game patches > Overlay > `STATS`): [OnionHEN Mod](#recommended-onionhen-mod)'s game monitor bar, in its
 colours and layout: FRAME / REAL / GEN fps, CPU temperature and use, GPU temperature, clock and busy share, fan duty, the render
-size, draws and primitives a frame, the upscaler, APU power and the output format, centred at the top. It moves to the bottom centre while
-OnionHEN Mod's own bar is on at the top (read from its `config.ini`); `/data/ps5-fg-statbar-top` or `-bottom` pins it,
-and `/data/ps5-fg-statbar-old` brings back the small overlay in the top-left corner. A warm reading turns amber, a hot
-one red.
+size, draws and primitives a frame, the upscaler, APU power and the output format, centred at the top. Tuning > Overlay
+position moves it at once: `TOP` (the default), `BOTTOM`, or `AUTO` - the bottom centre while OnionHEN Mod's own bar is set
+to the top in its `config.ini`. `/data/ps5-fg-statbar-old` brings back the small overlay in the top-left corner. A warm
+reading turns amber, a hot one red.
 
 The GPU's busy share (`GPU 61°C 2230MHz 63%`, FSR4 builds, F5f, not yet checked on a console) comes from the two GPU
 timestamps the module already puts in each frame and the CPU's times around them: each frame counts
 `min(span, label seen - submit) + FG block` against its whole period, over a second, so the time the GPU waits for the
 game (the frame limiter, Anti-Lag, a CPU-bound scene) is left out. It can only read high, never low, for this game's
 graphics work; other queues are not counted. No value until a second of frames has the timestamps.
+
+### Trainer (test)
+
+<p align="center"><img src="docs/readme/trainer-pages.png" alt="The trainer's five pages, drawn by the console's own menu code (native/tools/readme_pictures.py) from a sample state: TRAINER with its PLAYER, WEAPONS, VEHICLE and WORLD rows, then those four pages" width="88%"></p>
+
+Story mode only, for game version 01.002.001. Press **Triangle** while the menu is open: the TRAINER page (Circle goes
+back). Its first four rows open the **PLAYER**, **WEAPONS**, **VEHICLE** and **WORLD** pages (Cross opens, Circle
+returns); under them are **To map waypoint** and four **saved places** (Slot, Go to slot, Save here).
+
+- **PLAYER**: God mode, Never wanted, Wanted level (0-5), Heal, Infinite stamina, Run speed (up to +15%, the most the
+  game accepts), Invisible, Super jump (experimental).
+- **WEAPONS**: Infinite ammo (the clip stays full, so no reload), Refill ammo and Weapon set (DEFAULT, MELEE or FIST &
+  KNIFE: the game's own named sets).
+- **VEHICLE**: Spawn (16 vehicles), Repair, Vehicle god mode, Flip upright.
+- **WORLD**: Hour, Freeze time, Weather, Clear weather, Season, Slow motion, Traffic, Pedestrians.
+
+Hour and Freeze time write the game's own clock and work without anything else. Everything else needs the script
+tick, which goes in only with the switch `/data/ps5-fg-trainer` (the State row's Cross makes it; it applies at the next
+launch). Without that switch the game's code is not touched. The State row says READY, CLOCK ONLY, NOT STORY or OFF
+and why. Nothing runs outside story mode, and every switch on these pages is OFF at every launch: nothing is
+remembered except your weather, season, place and vehicle picks (the places in `/data/ps5-fg-tr-slots.txt`, the
+vehicle in `/data/ps5-fg-tr-vehicle`).
+
+What to expect: God mode does not stop scripted deaths. Never wanted and Vehicle god mode can block a mission that
+needs the police or a wrecked car: switch them OFF for it. Refill ammo changes ammo counts, which your save keeps.
+Spawn uses the game's own vehicle cheat, so the game may mark the save as having used cheats; on foot each new one
+replaces the last, while you ride the earlier one stays. Weapon set **replaces** what you carry with that set, and your
+save keeps the result.
+Super jump pushes the first moments of a jump upward and does nothing to fall damage: use it with God mode. It is a
+test, and it goes again if it does not clearly jump higher on a console. There is no armour, no money and no "give
+all weapons": this game version has no safe way to set them. Log: `/data/ps5-framegen-logs/ps5-trainer.txt`. Copy your
+save before you try any of it.
+**Season** (GAME / FOG / RAIN / SUNNY / STORM; Left / Right pick, Cross applies) asks the game for that season's
+weather cycle, from [ViceTuner](https://github.com/HSgod/ViceTuner) (HSgod): it changes over a few minutes, not while
+a mission or script owns the weather, and the game may set its own again; GAME stops our tries. The pick is kept in
+`/data/ps5-fg-tr-season`.
+The rain rows rain at their own strength. In 01.002.001 the rain does not come from a weather type's own rain value:
+every frame the game's time-cycle pass picks the rain modifier (one index for the whole game, 5 on the console) and
+gives it an amount from the time cycle, and the rain level is that amount times a weight. The old DRIZZLE / RAIN /
+THUNDERSTORM types give no amount, so the game drops the modifier (-1) and nothing falls; am_hurricane gives one. The
+game has two words for this, used only while the world is frozen: an amount override and a forced modifier index
+(both -1 when unused). So **DRIZZLE**, **RAIN**, **SHOWER** and **THUNDERSTORM** land on their own type and set those two
+words: the index the game finds for the rain modifier, and the amount = the type's own rain value (DRIZZLE 0.40, RAIN
+0.60, SHOWER 0.20, THUNDERSTORM 1.00). **THUNDER**'s own value is 0.00, so it uses THUNDERSTORM's type. **HURRICANE**
+stays where the game sends it (am_hurricane, which rains by itself). The words are written only over the game's own
+unused values and only when the world is not frozen; they go back on Clear weather, on the next Weather row, when a
+mission or script takes the weather, and when the trainer turns off. If they cannot be written, the row goes to
+am_hurricane_au / am_hurricane instead (heavy rain). If a row's own type is still dry 10 s later, the row is pressed
+again on that hurricane type with the same amount. The log has `rain:` and `rain words` lines and, 10 s and 60 s
+after each row, the rain level, the modifier and the time-cycle values.
+
+Credits: GTA VI NativeDB from ScriptHook VI ([github.com/modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi)),
+CC BY 4.0. Changed: reduced to the natives this mod calls. Native call forms and game-mode check after ScriptHook VI
+(modpapi, GPL-3.0-or-later). Script tick point on PS5 after Chiev VI / ScriptHook VI PS5 (GPL-3.0-or-later).
+Weather names and calls compared with other menus (facts only, no code of theirs): MandyMenu
+([github.com/tsuremen2/MandyMenu](https://github.com/tsuremen2/MandyMenu), GPL-3.0), ViceHook
+([github.com/0x000NULL/vicehook](https://github.com/0x000NULL/vicehook), MIT), basic-menu-src
+([github.com/OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)), GrandTheftMenu
+([github.com/APOTHEKKER/GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu)) and vice-mod-menu-ps5
+([github.com/Kuroosh/vice-mod-menu-ps5](https://github.com/Kuroosh/vice-mod-menu-ps5)).
+
+Credits for the PLAYER, WEAPONS, VEHICLE and WORLD pages: native names, ids and signatures from the same NativeDB
+(CC BY 4.0, reduced to the natives this mod calls). Chiev VI ([github.com/Lechefdev/chiev-vi](https://github.com/Lechefdev/chiev-vi))
+and ScriptHook VI's trainer, GPL-3.0-or-later: the call forms, the hold timing, the ammo type list, the 64-bit model
+keys and the notes on what each native does in game; this fork is GPL-3.0, so their terms are met by keeping the
+notices. Vehicle model names: ragetools/vi-data (commit 83e3ab2), as named in ScriptHook VI's vehicle list. The game's
+vehicle cheat function as a way to spawn: Z-ROX trainer (GPL-3.0-or-later), through Chiev VI's notes; its use from the
+pad-read thread on PS5 01.002.001: vice-mod-menu-ps5 ([github.com/Kuroosh/vice-mod-menu-ps5](https://github.com/Kuroosh/vice-mod-menu-ps5)),
+facts only, no code. The PS5 addresses in this mod were measured in our own copy of the game. Feature list
+compared with Menyoo DX12 ([github.com/joeplenty/menyoo-dx12](https://github.com/joeplenty/menyoo-dx12)): its MIT
+`docs/FEATURES.md` only, nothing of its core was read or used. Also read for comparison (MIT / Apache):
+[github.com/nanoeray/ScriptHookVI](https://github.com/nanoeray/ScriptHookVI) and
+[github.com/larpingvibecoder/gta-vi-scripthook](https://github.com/larpingvibecoder/gta-vi-scripthook).
+ViceTuner (HSgod, GPL-3.0) is credited above for Season; nothing new was taken from it for these pages.
+
+### Look & world (test)
+
+Tuning's last row, **Look & world**, opens the LOOK & WORLD page, ported from
+[ViceTuner](https://github.com/HSgod/ViceTuner) v2.3.0 by HSgod (GPL-3.0). Game version 01.002.001.
+
+- **Look** (ViceTuner's 16 looks, with their names and values: VICE CITY NEON, FILMIC CINEMA, NEO-NOIR B&W, ...),
+  **Saturation**, **Exposure**, **Warmth**, **Bloom**, **Film grain** and **Lens effects** change the game's own
+  colour settings (its timecycle) each frame, at once. Picking a look sets the rows under it as the look says; then
+  each row moves on its own. Color & contrast (Main) stacks with a look.
+- They need the look tick, which goes in at a launch only with `/data/ps5-fg-look`. The page writes that switch while
+  any of those rows is not at the game's own and removes it when they all are; the rows are kept in
+  `/data/ps5-fg-look.txt`. Without the switch the game's code is not touched. The State row says READY, NEXT LAUNCH,
+  OFF (the game's code differs at the tick's place: nothing is written) or STOCK.
+- **Quality lock** and **LOD lock** are game patches (off by default, next launch): the game stops cutting shadow
+  quality in action, and draw distance at speed. Both cost GPU time; with LOD lock the game may slow for 1-2 s when
+  driving.
+- Log: the `look:` lines of `ps5-fg-loader.txt` and `ps5-worker.txt`.
+
+Running ViceTuner beside this payload is not a supported pair (both hook the flip, the pad and the display
+registration): turn its frame generation, 120 Hz, FOV and weather off, or use one of the two.
 
 <p align="center"><img src="docs/readme/stats-bar.png" alt="The stats bar, drawn by the payload's own code over a game frame with sample readings: FRAME 49.5, REAL 34.6, GEN 14.9, CPU 66 °C 26 %, GPU 48 °C 2230 MHz, FAN 55 %, RENDER 1920x1080, DRAW 2572, PRIM 1.14M; second row UPS FSR4-SOLIZ 1080p to 1440p, APU 222 W, OUT SDR 8-BIT" width="100%"></p>
 
@@ -343,14 +489,14 @@ graphics work; other queues are not counted. No value until a second of frames h
 **Install:**
 
 1. Download the latest **[release](https://github.com/Swordpdf/ps5-mvfg/releases/latest)**. Its notes say which file
-   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-fg-f7c.elf` (F7c) from
+   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-fg-f8.elf` (F8) from
    **[this fork's releases](https://github.com/windystrife/ps5-vicefx/releases)** instead.
 2. Close the game, then send the `.elf` to port 9021. It stays in the background and catches every launch until the
    console restarts.
 3. Start the game and load your save. Frame generation starts once you are in the world, and the banner says
    **FRAME GEN ON**.
-4. Open the menu with **L1 + R1 + touchpad**. A new install starts on the **AUTO** preset, which picks 40 → 120 on a
-   Pro with a 120 Hz screen and 30 → 60 otherwise.
+4. Open the menu with **L1 + R1 + touchpad** (Tuning > Menu button can change that). A new install starts on the
+   **AUTO** preset, which picks 40 → 120 on a Pro with a 120 Hz screen and 30 → 60 otherwise.
 
 **Updating:** send the new file in place of the old one. Your settings, presets and XML patches are kept.
 
@@ -387,7 +533,8 @@ the payload writes is checked against the game's own bytes first and skipped if 
 - **All settings in one file:** `/data/ps5-fg/settings.txt` lists every switch, grouped, with a few words on each.
   Edit it over FTP if you prefer that to the menu.
 - **Your own XML patches:** PS Patch System XML files in `/data/ps5-fg-patches/` (and the PS Patch System's own
-  file) show up on the menu's **Your XML patches** page. An entry is applied whole or not at all, and never over the
+  file) show up on the menu's **VI-Patch & XML patches** page, under its VI-Patch row (VI-Patch's file gets its own
+  page: [VI-Patch from the menu](#vi-patch-from-the-menu)). An entry is applied whole or not at all, and never over the
   mod's own code.
 - **With the PS Patch System running:** it writes the entries switched on in its own settings after frame
   generation's code goes into the game's code padding. The payload reads those settings
@@ -418,16 +565,84 @@ the payload writes is checked against the game's own bytes first and skipped if 
 | Frame rate, 120 Hz output | The game's frame step for 40, 60 or unlocked, and 120 Hz output (the Mode row) | illusionyy (the 120 Hz call) |
 | Motion blur off | No blur smearing what frame generation interpolates: the setting and the blur's strength. On by default (Motion blur `ON` turns it back on) | leomars32012-cyber, Lilpez, ZiZc3 |
 | No vignette, no dark edges | No dark corners at speed or when aiming, no darkening at the screen's edges: frame generation warps that darkening with the world. On by default, no menu row (`/data/ps5-fg-patch-novignette-off`, `-nodarkedges-off`) | ZiZc3, OverkillLabs3 |
-| No depth of field, no lens flare | A sharp background and no lens flares from the sun and lights, and GPU time back on a base PS5. On by default, no menu row (`/data/ps5-fg-patch-nodof-off`, `-nolensflare-off`; VI-Patch's No Bloom uses the lens flare's places: one of the two) | ZiZc3 |
+| No depth of field, no lens flare | A sharp background and no lens flares from the sun and lights, and GPU time back on a base PS5. On by default, no menu row (`/data/ps5-fg-patch-nodof-off`, `-nolensflare-off`; VI-Patch's No Bloom shares the lens flare's first line, the same bytes: both apply) | ZiZc3 |
 | Skip intro logos | Straight to the title screen | ZiZc3 |
 | Dynamic weather | Rain, clouds and storms again: the weather picks from all 181 of the game's cycles (experimental) | HSgod, arctco |
 | Story Mode Weather Fix | The season follows the story chapter (winter, spring, summer, autumn) instead of winter all game; one weather patch at a time | ZiZc3, TaPiOn-, idarius |
-| Field of view | A 10-40 % wider third-person view; first person as shipped | ZiZc3, Kemerd |
+| Field of view | A narrower (70-90 %) or 10-40 % wider third-person view; live once its code is in (70-140 %); first person as shipped | ZiZc3, Kemerd, HSgod (the narrow values) |
 | Close game fix | No hang (CE-108255-1) closing the game after a save; on by default | Eizovoid |
 | Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. On by itself on a base PS5, off on a Pro; no menu row (`/data/ps5-fg-patch-lightgfx-off` leaves it out, `/data/ps5-fg-patch-lightgfx` puts it on a Pro); next launch. While it is on, the Graphics menu's sun shadow and volumetrics rows change nothing | Lilpez (LPZ Framegen), Roospi22 |
 | Graphics menu | The game's own hidden Graphics page as the first tab, `Graphics Settings`, of its Settings menu: its video, advanced graphics and graphics settings, named. Off by default, experimental; next launch | OverkillLabs3 (the settings' names), ZiZc3 |
+| Quality lock, LOD lock | The game stops cutting shadow quality in action / draw distance at speed (the LOOK & WORLD page). Off by default; next launch | OverkillLabs3, HSgod |
 | GPU memory -1 GiB | Room for frame generation on a base PS5, or beside PSSR on a Pro (automatic) | Lilpez (the approach), artjsalina5 |
 | PSSR at 35 % | PSSR's own settings tuned for frame generation on a Pro | bsk193 |
+
+## VI-Patch from the menu
+
+[VI-Patch](https://github.com/ZiZc3/VI-Patch) is a PS Patch System XML file of GTA VI patches by ZiZc3 and its
+contributors. The menu runs VI-Patch's own file, on its own page; nothing of VI-Patch ships with this mod.
+
+- **Get it:** VI-Patch's `PPSA38500.xml` from [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (a
+  release or `src/`). Put it at `/data/ps5-fg-patches/VI-Patch.xml` (FTP), launch the game, then open Game patches >
+  **VI-Patch & XML patches** > **VI-Patch**.
+- **Picks apply at the next launch** and stay when you replace the file with a newer VI-Patch. A changed pick is tried
+  for one launch first: if the game does not get to the world with it, the next launch leaves it off (`Held`) and
+  applies the rest.
+- The page: **Camera & controls**, **Characters**, **Gore** and **Picture** (below), **Built in (11)**, **New in this
+  file** (only when the file has entries the menu does not know yet: plain `OFF` / `ON` rows), **Untested entries**
+  (`HIDE` / `SHOW`) and **Code room** (`FITS` / `NO ROOM`).
+
+| Group | Row | Values | What it does, its buttons in game |
+|---|---|---|---|
+| Camera & controls | First person | `OFF` / `ON` | R3 + D-pad Right switches between first and third person |
+| | Freecam | `OFF` / `ON` | R3 + D-pad Left; then the sticks move and look, R1 / L1 up / down, R2 / L2 faster / slower, D-pad Up / Down the speed |
+| | Gyro aim | `OFF` / `ON` | Hold L2 and turn the controller to aim |
+| | No camera shake | `OFF` / `ON` | No shake from shots, explosions and speed |
+| Characters | Play as | `LUCIA` / `MANDY` / `VICKY` | Mandy or Vicky in Lucia's place (a model swap) |
+| | No clothing | `OFF` / `ON` | Hold D-pad Down and press R3 |
+| | Uncensored | `OFF` / `ON` | AU / NZ copies: the uncut game. Story mode only |
+| | No criminal profile | `OFF` / `ON` | Crimes no longer lower your criminal profile |
+| Gore | Gore dead bodies | `OFF` / `ON` | Dead bodies can still lose limbs |
+| | Dismemberment | `OFF` / `25%` / `50%` / `100%` | The chance a hit cuts a limb off |
+| | Blast dismemberment | `OFF` / `ON` | Explosions blow limbs off |
+| Picture | Ultrawide | `OFF` / `21:9` / `32:9` | For ultrawide monitors set to stretch 16:9 |
+| | No Bloom | `OFF` / `ON` | No glow around bright lights, the sun and the sky |
+
+These buttons do nothing while the frame generation menu (L1 + R1 + touchpad) is open: the game then reads a
+controller with nothing pressed. None of them is part of the menu's own shortcut.
+
+**Not offered:**
+
+- VI-Patch's frame-rate and resolution entries (Unlock FPS, 60 FPS, 40 FPS, 1080p, 720p) are left out of the menu:
+  the Mode and Upscaling rows set those.
+- 11 entries are already in this mod; **Built in (11)** lists them with the row to use: No Motion Blur (Game patches >
+  Motion blur), Skip intro logos (Game patches > Skip intro logos), Weather fix (Game patches > Story Mode Weather Fix),
+  Weather fix Classic (Game patches > Dynamic weather), the two PS5 Pro presets (set by the mod on a Pro: Upscaling >
+  Pro mode), and No Vignette, No Dark Edges, No depth of field, No lens flare and Close game fix (on by default).
+
+**Limits:**
+
+- **Code room:** First person, Freecam, Gyro aim, No clothing, Play as, Dismemberment, No criminal profile, Ultrawide
+  and No Bloom add code in the game's code padding, where frame generation's own code goes too. Each fits alone; these
+  pairs do not fit yet: No clothing with Play as, Freecam, Gyro aim, Dismemberment or No criminal profile; Play as with
+  Freecam or Gyro aim; Ultrawide with Freecam; Freecam with Gyro aim. Story Mode Weather Fix, Field of view and the
+  FPS counter take room there too: with Story Mode Weather Fix on, No clothing and Play as do not fit even alone. The menu refuses a pick that does not fit and names the pick to switch off; at launch
+  an entry with no room is skipped, so frame generation always starts.
+- **Freecam and Gyro aim** use memory words the Game graphics / Series S settings use: while one of them is on, those
+  settings are skipped at that launch (the row says so).
+- **Untested entries:** the entries that add code are not yet tested with frame generation. They show `UNTESTED` and
+  are not applied until the page's **Untested entries** is `SHOW` (`/data/ps5-fg-vp-untested`).
+
+**Do not:**
+
+- Switch the same entries on in the PS Patch System as well: pick VI-Patch's entries in this menu only.
+- Load VI-Patch's own payload (`vipatch.elf`) beside frame generation. By VI-Patch's own cave map its payload-only
+  features use 0x8f69380.. and 0x8f69400.. in the code padding and 0xe7c5500, 0xe7c6000.. and 0xe7c7020.. in the data
+  page, where frame generation keeps its published inputs, `reg_shared` and `alloc_shared`. Those payload-only features
+  (custom radio, hidden settings, 120 Hz, colour filter) are not in the XML and not available here.
+
+VI-Patch by ZiZc3 and its contributors: Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-, idarius, Kemerd (VIctory),
+SoftCastleCode (Freecam), Raul. Their patches, their file; this mod only runs it.
 
 ## Building
 
@@ -506,17 +721,34 @@ This project is built on its contributors' work. Thank you:
   fix 3.3 with TaPiOn-'s chapter findings and idarius), "No Vignette", "No Motion Blur" (the blur's strength), "No
   depth of field" and "No lens flare", their bytes as VI-Patch publishes them (ported from Swordpdf/ps5-mvfg TEST 5X,
   4b66bf7 / 50e9470).
+- VI-Patch by ZiZc3 and its contributors: Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-, idarius, Kemerd
+  (VIctory), SoftCastleCode (Freecam), Raul. Their patches, their file; this mod only runs it
+  ([VI-Patch from the menu](#vi-patch-from-the-menu)).
 - **[@Roospi22](https://github.com/Roospi22)**: the "Lighter shadows and volumetrics" game patch (ps5-mvfg #170, from
   LPZ Framegen's GFX_FIX).
 - **OverkillLabs3** (issue 20 of HSgod's unlocker): the names, offsets and defaults of the game's 108 graphics
   settings and of its video settings, which the "Graphics menu" rows and the settings log are named from. The Graphics
   menu itself is ps5-mvfg's (Swordpdf/ps5-mvfg, TEST 5V), ported here; VI-Patch's "Unlock hidden settings" showed which
   function gives the game its text and where the Settings tabs are added (no code included). Also the research and
-  patch behind "No dark edges", as VI-Patch publishes it.
+  patch behind "No dark edges", as VI-Patch publishes it, and the research behind "Quality lock" and "LOD lock" (issue
+  20 of HSgod's unlocker).
 - **[@Kemerd](https://github.com/Kemerd)** ([Broadside-RT](https://github.com/Kemerd/Broadside-RT), GPL-3.0): the
   projection filter and widen rule the "Field of view" code is built on.
-- **[@HSgod](https://github.com/HSgod)** (GPL-3.0): the "Dynamic weather" patch sites (its weather fix and 181-cycle
-  fix; no code included).
+- **[@HSgod](https://github.com/HSgod)** ([ViceTuner](https://github.com/HSgod/ViceTuner), GPL-3.0): the "Dynamic
+  weather" patch sites (its weather fix and 181-cycle fix); the Look & world page - the timecycle hook site, the
+  override table, the 16 looks with their names and values and the slider rules (ported from its `vt_timecycle.c`),
+  the Quality lock and LOD lock patch tables (`vt_antidowngrade.c`), the season cycles of the Trainer's Season row
+  (`heap_patch.c`), the narrow Field of view values, and how the console's model is read for the loader log.
+- **[@tsuremen2](https://github.com/tsuremen2)** ([MandyMenu](https://github.com/tsuremen2/MandyMenu), GPL-3.0) and
+  **[@0x000NULL](https://github.com/0x000NULL)** ([ViceHook](https://github.com/0x000NULL/vicehook), MIT, Copyright (c)
+  2026 Ethan Aldrich): the am_* weather names their weather rows hold (am_rain, am_heavyrain, am_thunder_storm,
+  am_tropical_storm, am_hurricane, ...), which the Trainer's rain rows try; ViceHook's SET_RAIN, which showed us that on
+  PS5 that native writes a word the game never reads (no code included).
+- **[@OnlyMoisties](https://github.com/OnlyMoisties)** ([basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)),
+  **[@APOTHEKKER](https://github.com/APOTHEKKER)** ([GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu)) and
+  **[@Kuroosh](https://github.com/Kuroosh)** ([vice-mod-menu-ps5](https://github.com/Kuroosh/vice-mod-menu-ps5)): how they
+  set the weather on PS5 (by type index over all 168 types, their weather lists, the game's own next-weather cheat and
+  the rain-level word), and the PS5 address of the SET_RAIN handler; facts only, no code included.
 - **[@Eizovoid](https://github.com/Eizovoid)**: the "Close game fix" patch.
 - **[@leomars32012-cyber](https://github.com/leomars32012-cyber)**: the game-patch sites for motion blur (no code
   included).
@@ -536,4 +768,7 @@ The FSR4 networks are trained and tested on windystrife's own machines and conso
 
 **GPL-3.0-or-later** (see [LICENSE](LICENSE)). The payload links the GPL-3.0 PS5 Vulkan driver in `driver/`
 (Copyright (C) 2026 Mihawk-99), so the whole work is GPL-3.0. Menu text: DejaVu Sans
-([license](third_party/dejavu-fonts/LICENSE)).
+([license](third_party/dejavu-fonts/LICENSE)). The Trainer: GTA VI NativeDB from ScriptHook VI
+(github.com/modpapi/scripthook-vi), CC BY 4.0. Changed: reduced to the natives this mod calls. Native call forms and
+game-mode check after ScriptHook VI (modpapi, GPL-3.0-or-later). Script tick point on PS5 after Chiev VI / ScriptHook VI
+PS5 (GPL-3.0-or-later).

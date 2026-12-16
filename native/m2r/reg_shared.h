@@ -56,6 +56,11 @@
 /* reg_shared sits at eboot+0xe7c6000 and alloc_shared at +0xe7c7000: only this much is ours. h2[] runs past
  * that page if all 64 entries fill, so the hook stops logging at the last entry that fits. */
 #define REG_SHARED_PAGE 0x1000u
+/* h2[]'s end inside that page: VI-Patch's Gyro aim keeps its state at eboot 0xe7c6b00..0xe7c6c10 (offset 0xb00 of this
+ * page), so the log stops below it - 30 entries (the logs seen hold 1). native/one/ps5fg.c poll_alloc_log reads at most
+ * REG_H2_MAX. */
+#define REG_H2_END 0xB00u
+#define REG_H2_MAX 30u
 /* hook2's fixed offset in the reghook blob (reghook.ld places it, build.sh checks it, m2inj arms cave + this).
  * 0xC80, not the original 0xC00: reg_entry grew past 0xC00 with clang 21 (3082 bytes); hook2 (677) still ends
  * before native/one's world-wait stub at cave + 0xF80. */
@@ -156,3 +161,14 @@ struct reg_shared {
         int64_t avail_phys;
     } h2[64];
 };
+/* the entry's size through h2[0]: struct h2_ent is nested, which C++ (lsfg_test.cpp includes this file) scopes inside
+ * reg_shared. The assert itself is written for both: bare _Static_assert is C11, not a C++ keyword. */
+#ifdef __cplusplus
+#define REG_STATIC_ASSERT(c, m) static_assert(c, m)
+#else
+#define REG_STATIC_ASSERT(c, m) _Static_assert(c, m)
+#endif
+REG_STATIC_ASSERT(__builtin_offsetof(struct reg_shared, h2) + REG_H2_MAX * sizeof(((struct reg_shared *)0)->h2[0]) <= REG_H2_END &&
+                   __builtin_offsetof(struct reg_shared, h2) + (REG_H2_MAX + 1u) * sizeof(((struct reg_shared *)0)->h2[0]) >
+                       REG_H2_END,
+               "h2[]: REG_H2_MAX entries end at or below REG_H2_END, one more would not");

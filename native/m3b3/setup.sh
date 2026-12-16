@@ -90,6 +90,21 @@ if [ "$G6_FSR4_FG" = 1 ]; then
   fi
   python3 "$M3/patch_lsfg_store.py"
 fi
+# 2c3. G6_FSR4_LSFG=1 (F4t, with G6_FSR4_F4=1 G6_FSR4_FG=1; the owner's console only, never a release): LSFG 3.1's chain
+#      beside FSR4 on the diet store, its frames borrowed, its memory placed in the blocks held (patch_lsfg_diet.py;
+#      fsr4/fsr4_f4t.inc). Never with G6_LSFG_QUALITY=1 (its passes are the performance set's).
+G6_FSR4_LSFG=${G6_FSR4_LSFG:-0}
+if [ "$G6_FSR4_LSFG" = 1 ]; then
+  if [ "$G6_FSR4_FG" != 1 ] || [ "${G6_FSR4_F4:-0}" != 1 ]; then
+    echo "setup.sh: G6_FSR4_LSFG=1 is F4t: it needs G6_FSR4_F4=1 and G6_FSR4_FG=1" >&2
+    exit 1
+  fi
+  if [ "${G6_LSFG_QUALITY:-0}" = 1 ]; then
+    echo "setup.sh: G6_FSR4_LSFG=1 runs the performance set: not with G6_LSFG_QUALITY=1" >&2
+    exit 1
+  fi
+  python3 "$M3/patch_lsfg_diet.py"
+fi
 # 2d. G6_LSFG_QUALITY=1: LSFG 3.1's quality shader set (four channels through alpha..delta, less ghosting, more GPU)
 #     in place of the performance set; lsfg_quality/ holds the replaced passes. Must run after every other LSFG patch.
 G6_LSFG_QUALITY=${G6_LSFG_QUALITY:-0}
@@ -134,6 +149,7 @@ echo "#define G6_FSR4_F2 ${G6_FSR4_F2:-0}" >> /tmp/g6_build_config.h
 # the menu; its data header (fsr4/fsr4_f4_data.h, gitignored) comes from fsr4/gen_f4_h.py
 echo "#define G6_FSR4_F4 ${G6_FSR4_F4:-0}" >> /tmp/g6_build_config.h
 echo "#define G6_FSR4_FG $G6_FSR4_FG" >> /tmp/g6_build_config.h  # F4i: MOTION x2 beside FSR4 (above)
+echo "#define G6_FSR4_LSFG $G6_FSR4_LSFG" >> /tmp/g6_build_config.h  # F4t: LSFG beside FSR4 (above)
 if [ "${G6_FSR4_F4:-0}" = 1 ]; then
   if [ "${G6_FSR4_F1:-0}" = 1 ] || [ "$G6_MVVIEW" != 1 ] || [ "$G6_MVFG" != 1 ]; then
     echo "setup.sh: G6_FSR4_F4=1 is the full module (G6_MVFG=1, the inline loop), without G6_FSR4_F1" >&2
@@ -151,11 +167,16 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
   cp "$M3/fsr4/fsr4_f4v.inc" /tmp/fsr4_f4v.inc  # F4v: the remote screenshot (the display buffer just flipped), after fsr4_rstat.inc
   cp "$M3/fsr4/f4v_pick.h" /tmp/f4v_pick.h  # ... take_buffer's skip of the pinned buffer (host-tested)
   cp "$M3/fsr4/f5_pick.h" /tmp/f5_pick.h  # F5: Frame gen's memory tier beside FSR4, the generated frames a block carries (host-tested)
+  cp "$M3/fsr4/f4o_pick.h" /tmp/f4o_pick.h  # F4o: one generator at a time - free the one the row left, then build (host-tested)
   cp "$M3/gfxset.inc" /tmp/gfxset.inc  # F4z: the game's graphics settings (the payload's probe) + A/B records, after fsr4_f4v.inc
   cp "$M3/gfxset_rows.h" /tmp/gfxset_rows.h  # ... its 108 rows (native/tools/gen_gfxset.py)
   cp "$M3/fsr4/rstat_pm4.h" /tmp/rstat_pm4.h  # ... the frame's chain walk (host-tested)
   cp "$M3/fsr4/rstat_gpu.h" /tmp/rstat_gpu.h  # ... GPU TIME from the timestamps, the status keys (host-tested)
   cp "$M3/fsr4/fsr4_f4_data.h" /tmp/fsr4_f4_data.h
+  if [ "$G6_FSR4_LSFG" = 1 ]; then
+    cp "$M3/fsr4/fsr4_f4t.inc" /tmp/fsr4_f4t.inc  # F4t: LSFG beside FSR4, after fsr4_f4s.inc
+    cp "$M3/fsr4/f4t_pick.h" /tmp/f4t_pick.h  # ... its rules (host-tested)
+  fi
 fi
 cp "$M3/fsr4/fsr4_wavefix.inc" /tmp/fsr4_wavefix.inc  # the PS5 compute wave-ID fix (every build)
 if [ "${G6_FSR4_F1:-0}" = 1 ]; then
@@ -193,6 +214,17 @@ fi
 cp "$M3/menu.inc" /tmp/menu.inc           # the in-game menu (included by the inline loop)
 cp "$M3/menu_draw.h" /tmp/menu_draw.h     # its look + compositing (no console code; menu_preview.py runs it on a PC)
 cp "$M3/menu_font.h" /tmp/menu_font.h     # its text (gen_menu_font.py from DejaVu Sans)
+cp "$M3/menu_key.h" /tmp/menu_key.h       # the Menu button row: the shortcut's values and pad logic (menu_draw.h; host-tested)
+cp "$M3/menu_tr.h" /tmp/menu_tr.h         # the Trainer page's rows (menu_draw.h)
+cp "$M3/menu_tr.inc" /tmp/menu_tr.inc     # its pad and values (menu.inc)
+cp "$M3/trainer.inc" /tmp/trainer.inc     # the Trainer: clock words, script tick, natives (menu.inc)
+cp "$M3/menu_lk.h" /tmp/menu_lk.h         # the LOOK & WORLD page's rows (menu_draw.h; ViceTuner port)
+cp "$M3/menu_lk.inc" /tmp/menu_lk.inc     # its pad, values and worker half (menu.inc)
+cp "$M3/lookfx.inc" /tmp/lookfx.inc       # the look tick: thunk, lk_apply, the table (menu.inc)
+cp "$M3/vt_look.h" /tmp/vt_look.h         # ViceTuner's looks and table builder (menu_lk.h)
+cp "$NATIVE/one/look_rows.h" /tmp/look_rows.h # the look tick's site and handshake, shared with the payload
+cp "$NATIVE/one/trainer_rows.h" /tmp/trainer_rows.h   # the Trainer's addresses and ids, shared with the payload
+cp "$NATIVE/one/trainer_holds.h" /tmp/trainer_holds.h # round 2: the holds planner (menu_tr.h, trainer.inc; host-tested)
 # F4z2: the Series S rows and the own-choices file, shared with the payload (native/one): flat beside menu_draw.h and
 # gfxset.inc, which take "../one/..." in the tree and the flat name here (__has_include)
 cp "$NATIVE/one/seriess_build.h" /tmp/seriess_build.h
@@ -200,6 +232,11 @@ cp "$NATIVE/one/seriess_rows.h" /tmp/seriess_rows.h   # native/tools/gen_seriess
 cp "$NATIVE/one/gamegfx_file.h" /tmp/gamegfx_file.h
 cp "$NATIVE/one/ssk_build.h" /tmp/ssk_build.h   # F4z3: the Series X key test's word (gfxset.inc reads KEYHIT)
 cp "$NATIVE/one/fan_switch.h" /tmp/fan_switch.h   # F5f: the Fan row's values and switches (menu_draw.h; shared with sensors.inc)
+# the VI-Patch page (menu_draw.h md_vp_*): VI-Patch's entries table and the code room check, shared with the payload
+# (native/one/user_patches.inc); vp_room.h takes cave_layout.h beside it
+cp "$NATIVE/one/vipatch_rows.h" /tmp/vipatch_rows.h
+cp "$NATIVE/one/vp_room.h" /tmp/vp_room.h
+cp "$NATIVE/one/cave_layout.h" /tmp/cave_layout.h
 # mvfg_spv.h must be compiled from the mvfg.comp in the tree (2b0249f changed the shader without regenerating it, so
 # its builds kept running the older resolve): refuse a stale header instead of building with it
 mvfg_want=$(tr -d '\r' < "$M3/mvfg.comp" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)
@@ -235,6 +272,7 @@ if [ "$G6_MVFG" = 1 ]; then
 fi
 cp "$M3/padhook.inc" /tmp/padhook.inc     # remote camera control for unattended testing (final-1160)
 cp "$M3/antilag.inc" /tmp/antilag.inc     # Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-fg-antilag)
+cp "$M3/native_pace.h" /tmp/native_pace.h # I6: native pacing's pure pieces (the inline loop; tests/native_pace_test.cpp)
 cp "$M3/$mvfg_hdr" /tmp/mvfg_spv.h       # its passes (gen_mvfg_spv_h.sh from mvfg.comp; F4i: the 1920x1080 ring's)
 # F6g: the copy into P in its own pipeline (fg_copy.comp -> fg_copy_spv.h, mvfg.inc f4q_copy_build): refused stale, as
 # the other headers

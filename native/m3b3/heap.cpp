@@ -131,6 +131,20 @@ static void *record_new(void *p, size_t size)
     return p;
 }
 
+/* 2026-12-14 (F4t, fsr4/fsr4_f4t.inc): the hold, while LSFG is built beside FSR4 in the middle of a session. On a
+ * base PS5 there the kernel has ~72 MiB free - a new 64 MiB chunk would leave the game ~8 (the first console run of
+ * F4t closed the game in the middle of that build). While held: a new chunk is the request's own size (whole MiB), and
+ * only while the chunks taken so held stay within the hold's budget - past it the request goes on as if the chunks
+ * were all taken (the system heap, noted in /data/ps5-framegen-logs/ps5-heap.txt); and a request under the compiler
+ * stack's size takes no freed block of that size or more, which the next compile's 32 MiB stack needs. Counted for
+ * the build's checks (lsfg_heap_hold_stats). Off by default: nothing changes for any other build or time. */
+#define LSFG_HOLD_KEEP (32u * 1024u * 1024u) /* ps5vk_pipeline.c PS5VK_COMPILE_STACK_BYTES */
+#define LSFG_HOLD_STEP (1024u * 1024u)
+static volatile int g_hold = 0;
+static size_t g_hold_budget = 0, g_hold_taken = 0; /* the kernel bytes held chunks may take, and took */
+static unsigned long long g_hold_refused = 0;      /* new chunks the hold refused */
+static size_t g_hold_refused_max = 0;              /* the largest request among them */
+
 static void *direct_alloc_locked(size_t size, size_t align)
 {
     if (size == 0)
@@ -139,10 +153,13 @@ static void *direct_alloc_locked(size_t size, size_t align)
         align = sizeof(void *);
     if ((align & (align - 1)) != 0)
         align = LSFG_PAGE;
+    const bool held = __atomic_load_n(&g_hold, __ATOMIC_ACQUIRE) != 0;
     /* 1. a freed block that fits (best fit, so an 8 MiB request leaves a 32 MiB block alone) */
     int best = -1;
     for (int i = 0; i < g_nlarge; i++) {
         const large_rec *r = &g_large[i];
+        if (held && size < LSFG_HOLD_KEEP && r->cap >= LSFG_HOLD_KEEP)
+            continue; /* the hold: the compiler stack's block stays for the compiler */
         if (r->freed && r->cap >= size && ((uintptr_t)r->ptr & (align - 1)) == 0 &&
             (best < 0 || r->cap < g_large[best].cap))
             best = i;
@@ -171,6 +188,17 @@ static void *direct_alloc_locked(size_t size, size_t align)
     if (g_nchunks >= LSFG_MAX_CHUNKS)
         return nullptr;
     size_t need = (size > LSFG_CHUNK) ? size : LSFG_CHUNK;
+    if (held) {
+        /* the hold: a chunk of the request's own size (whole MiB, with room for its alignment), within the budget */
+        need = size + (align > LSFG_PAGE ? align : 0);
+        need = (need + LSFG_HOLD_STEP - 1) / LSFG_HOLD_STEP * LSFG_HOLD_STEP;
+        if (g_hold_taken + need > g_hold_budget) {
+            g_hold_refused++;
+            if (size > g_hold_refused_max)
+                g_hold_refused_max = size;
+            return nullptr;
+        }
+    }
     need = (need + LSFG_PAGE - 1) & ~(LSFG_PAGE - 1);
     int64_t phys = -1;
     g_kernel_tries++;
@@ -182,6 +210,8 @@ static void *direct_alloc_locked(size_t size, size_t align)
     g_kernel_map_rc = sceKernelMapDirectMemory(&addr, need, LSFG_DIRECT_PROT, 0, phys, LSFG_PAGE);
     if (g_kernel_map_rc != 0 || !addr)
         return nullptr;
+    if (held)
+        g_hold_taken += need;
     chunk *ch = &g_chunks[g_nchunks++];
     ch->base = (uint8_t *)addr;
     ch->size = need;
@@ -193,6 +223,43 @@ static void *direct_alloc_locked(size_t size, size_t align)
     void *p = ch->base + off;
     ch->used = off + size;
     return record_new(p, size);
+}
+
+/* F4t: the hold on, with the kernel bytes its chunks may take in all (0: none) - or off; and what it refused and
+ * took since the module started */
+extern "C" void lsfg_heap_hold(int on, size_t budget)
+{
+    heap_lock();
+    g_hold_budget = on ? g_hold_taken + budget : 0;
+    __atomic_store_n(&g_hold, on ? 1 : 0, __ATOMIC_RELEASE);
+    heap_unlock();
+}
+extern "C" void lsfg_heap_hold_stats(unsigned long long *refused, size_t *largest, size_t *taken)
+{
+    heap_lock();
+    *refused = g_hold_refused;
+    *largest = g_hold_refused_max;
+    *taken = g_hold_taken;
+    heap_unlock();
+}
+/* F4t: the largest freed block kept for reuse (what the compiler's 32 MiB stack takes again; the hold keeps it for
+ * that), the largest unused end of a chunk, and the module's chunks (never given back) */
+extern "C" size_t lsfg_heap_room(size_t *tail, int *chunks)
+{
+    heap_lock();
+    size_t room = 0, t = 0;
+    for (int i = 0; i < g_nlarge; i++)
+        if (g_large[i].freed && g_large[i].cap > room)
+            room = g_large[i].cap;
+    for (int i = 0; i < g_nchunks; i++)
+        if (g_chunks[i].size - g_chunks[i].used > t)
+            t = g_chunks[i].size - g_chunks[i].used;
+    if (tail)
+        *tail = t;
+    if (chunks)
+        *chunks = g_nchunks;
+    heap_unlock();
+    return room;
 }
 
 static void *direct_alloc(size_t size, size_t align)

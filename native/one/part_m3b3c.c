@@ -5,6 +5,9 @@
 #define M3B3C_LOG one_log_module  /* ps5fg.c */
 #define M3B3C_CAVE one_cave_thread /* ps5fg.c (cave.inc): the threadblob's place, around other mods (v0.6) */
 uintptr_t one_cave_thread(int pid, uintptr_t base);
+/* VI-Patch step 2 (ps5fg.c codemem.inc): 1 = the module loader is already in code memory (the first stage read it
+ * there), so m3b3c writes nothing into the game's code at the world */
+#define M3B3C_PRELOADED one_codemem_preloaded
 #define main m3b3c_main
 int m3b3c_main(void);
 #include "m3b3c.c"
@@ -12,3 +15,8 @@ int m3b3c_main(void);
 /* the blob's size, for cave.inc's layout */
 unsigned one_threadblob_len(void);
 unsigned one_threadblob_len(void) { return threadblob_blob_len; }
+/* VI-Patch step 2: the module loader's bytes and its placeholder - the image codemem.inc writes is built from these */
+const uint8_t *one_threadblob_bytes(void);
+const uint8_t *one_threadblob_bytes(void) { return threadblob_blob; }
+uint64_t one_threadblob_placeholder(void);
+uint64_t one_threadblob_placeholder(void) { return A_PLACEHOLDER; }

@@ -39,7 +39,7 @@
   <h1>Hướng dẫn sử dụng</h1>
   <div class="sub">Upscale FSR4-SOLIZ và frame generation cho GTA VI trên PS5 và PS5 Pro</div>
   <img src="../readme/fsr4/in-game-shot.jpg" alt="GTA VI trên PS5 thường, đang mở menu trong game">
-  <div class="meta">Bản build F7c (release <code>fsr4-f7c-20261213</code>) · 13 tháng 12 năm 2026 ·
+  <div class="meta">Bản build F8 (release <code>fsr4-f8-20261217</code>) · 17 tháng 12 năm 2026 ·
     số liệu đo trên PS5 thường, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
@@ -53,7 +53,7 @@
 
 <h2>2. Cài đặt và cập nhật</h2>
 <ol>
-  <li>Tải <code>ps5-fg-f7c.elf</code> từ mục releases của fork này
+  <li>Tải <code>ps5-fg-f8.elf</code> từ mục releases của fork này
     (<code>github.com/windystrife/ps5-mvfg-fsr4/releases</code>).</li>
   <li>Đóng game. Gửi file <code>.elf</code> tới cổng 9021, hoặc thêm nó thành một mục trong payload manager. Payload chạy
     nền và bắt mọi lần mở game cho tới khi máy khởi động lại.</li>
@@ -65,7 +65,10 @@
   và các bản vá XML được giữ nguyên.</p>
 
 <h2>3. Menu trong game</h2>
-<p>Giữ <span class="k">L1</span> + <span class="k">R1</span> rồi bấm <span class="k">touchpad</span>.
+<p>Giữ <span class="k">L1</span> + <span class="k">R1</span> rồi bấm <span class="k">touchpad</span>, hoặc dùng các nút
+  đã chọn ở <b>Tuning › Menu button</b>: <code>HOLD 1 S</code> (giữ cả ba nút đó trong 1 giây), <code>L3+R3</code>
+  (bấm cùng lúc hai cần analog) hay <code>L3+R3 HOLD</code> (giữ cả hai trong 1 giây) khó bấm nhầm hơn. Lựa chọn áp dụng
+  ngay; nút Circle vẫn đóng menu từ trang chính.
   <span class="k">Lên</span>/<span class="k">Xuống</span> để chọn, <span class="k">Trái</span>/<span class="k">Phải</span>/<span class="k">Cross</span>
   để đổi, <span class="k">Circle</span> để quay lại. Mọi thay đổi được lưu ngay và giữ cho lần mở game sau. Dòng ở
   cuối bảng menu giải thích hàng đang chọn và cho biết nó áp dụng <b>ngay</b> hay ở <b>lần mở sau</b>.</p>
@@ -79,12 +82,12 @@
   <tr><th style="width:17%">Trang</th><th>Các hàng</th></tr>
   <tr><td><b>Main</b> (trang chính)</td><td>Preset · Mode · Frame gen · Multiplier · Generator · Sharpness · Color &amp; contrast ·
     liên kết tới Tuning, Upscaling và Game patches</td></tr>
-  <tr><td><b>Tuning</b> (tinh chỉnh)</td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Fan ·
+  <tr><td><b>Tuning</b> (tinh chỉnh)</td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan ·
     Save as preset (hàng riêng của một generator chỉ hiện khi đang chọn nó)</td></tr>
   <tr><td><b>Upscaling</b> (nâng độ phân giải)</td><td>Upscaler · Output · Render resolution · Texture detail · Keep after restart · Graphics menu ·
     Game graphics · Game TAA under FSR4 · Capture comparison · Capture frame gen set</td></tr>
   <tr><td><b>Game patches</b> (vá game)</td><td>Launch resolution · Launch upscale · Overlay · Motion blur · Skip intro logos · Dynamic weather ·
-    Story Mode Weather Fix · Field of view · Auto-launch · Your XML patches</td></tr>
+    Story Mode Weather Fix · Field of view · Auto-launch · VI-Patch &amp; XML patches</td></tr>
 </table>
 
 <h2 class="pb">4. Thiết lập khuyên dùng trên PS5 thường</h2>
@@ -187,15 +190,61 @@
   <li><code>AUTO</code>, <code>QUALITY</code> và <code>PERFORMANCE</code> có sẵn. Lưu preset riêng từ Tuning › Save as preset, hoặc dưới dạng
     file text trong <code>/data/ps5-fg-presets/</code>.</li>
   <li><code>/data/ps5-fg/settings.txt</code> liệt kê mọi tùy chọn kèm vài chữ giải thích; có thể sửa qua FTP nếu muốn.</li>
-  <li>Các file XML PS Patch System của riêng bạn trong <code>/data/ps5-fg-patches/</code> hiện ở Game patches › Your XML patches.</li>
+  <li>Các file XML PS Patch System của riêng bạn trong <code>/data/ps5-fg-patches/</code> hiện ở Game patches › VI-Patch &amp; XML patches, bên dưới dòng VI-Patch.</li>
 </ul>
 
-<h2>8. Overlay</h2>
+<h2>8. VI-Patch</h2>
+<p><a href="https://github.com/ZiZc3/VI-Patch">VI-Patch</a> là một file XML PS Patch System gồm các bản vá GTA VI. Menu chạy
+  chính file của VI-Patch trên một trang riêng; mod này không kèm theo bất cứ phần nào của VI-Patch.</p>
+<ul>
+  <li><b>Lấy file:</b> <code>PPSA38500.xml</code> của VI-Patch từ github.com/ZiZc3/VI-Patch (bản release hoặc <code>src/</code>). Đặt nó ở
+    <code>/data/ps5-fg-patches/VI-Patch.xml</code> (FTP), mở game, rồi vào Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
+  <li>Lựa chọn áp dụng ở <b>lần mở game sau</b> và vẫn giữ khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn vừa đổi được
+    chạy thử một lần: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (<code>Held</code>).</li>
+  <li>Trang còn có <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) và <b>Code room</b>
+    (<code>FITS</code> / <code>NO ROOM</code>).</li>
+</ul>
+<table>
+  <tr><th style="width:20%">Nhóm</th><th style="width:22%">Dòng</th><th>Tác dụng, nút bấm trong game</th></tr>
+  <tr><td>Camera &amp; controls</td><td>First person</td><td><span class="k">R3</span> + <span class="k">D-pad Phải</span>: góc nhìn thứ nhất / thứ ba</td></tr>
+  <tr><td></td><td>Freecam</td><td><span class="k">R3</span> + <span class="k">D-pad Trái</span>; sau đó cần analog để di chuyển và nhìn, R1 / L1 lên /
+    xuống, R2 / L2 nhanh / chậm hơn, D-pad Lên / Xuống chỉnh tốc độ</td></tr>
+  <tr><td></td><td>Gyro aim</td><td>Giữ <span class="k">L2</span> và xoay tay cầm để ngắm</td></tr>
+  <tr><td></td><td>No camera shake</td><td>Không rung máy quay khi bắn, nổ và chạy nhanh</td></tr>
+  <tr><td>Characters</td><td>Play as</td><td><code>LUCIA</code> / <code>MANDY</code> / <code>VICKY</code>: Mandy hoặc Vicky thay chỗ Lucia</td></tr>
+  <tr><td></td><td>No clothing</td><td>Giữ <span class="k">D-pad Xuống</span> rồi bấm <span class="k">R3</span></td></tr>
+  <tr><td></td><td>Uncensored</td><td>Bản AU / NZ: game không bị cắt. Chỉ trong story mode</td></tr>
+  <tr><td></td><td>No criminal profile</td><td>Phạm tội không còn làm giảm hồ sơ tội phạm</td></tr>
+  <tr><td>Gore</td><td>Gore dead bodies</td><td>Xác chết vẫn có thể bị đứt chi</td></tr>
+  <tr><td></td><td>Dismemberment</td><td><code>OFF</code> / <code>25%</code> / <code>50%</code> / <code>100%</code>: xác suất một phát bắn làm đứt chi</td></tr>
+  <tr><td></td><td>Blast dismemberment</td><td>Vụ nổ làm văng chi</td></tr>
+  <tr><td>Picture</td><td>Ultrawide</td><td><code>OFF</code> / <code>21:9</code> / <code>32:9</code>, cho màn hình ultrawide đặt ở chế độ kéo giãn 16:9</td></tr>
+  <tr><td></td><td>No Bloom</td><td>Không còn quầng sáng quanh đèn, mặt trời và bầu trời</td></tr>
+</table>
+<p>Các nút này không có tác dụng khi menu frame generation (L1 + R1 + touchpad) đang mở.</p>
+<ul>
+  <li><b>Không có trong menu:</b> các mục frame rate và độ phân giải, vì Mode và Upscaling đã đặt chúng; và 11 mục đã có sẵn trong
+    mod (Built in (11) nêu dòng cần dùng: Motion blur, Skip intro logos, Story Mode Weather Fix, Dynamic weather, Pro mode, hoặc bật
+    sẵn theo mặc định).</li>
+  <li><b>Code room:</b> mỗi mục đứng một mình đều vừa cạnh code của frame generation, một số cặp thì chưa (No clothing hoặc Play as
+    với Freecam hoặc Gyro aim, Freecam với Gyro aim hoặc Ultrawide, No clothing với Play as, Dismemberment hoặc No criminal
+    profile). Menu từ chối lựa chọn đó và nêu tên mục cần tắt; frame generation luôn khởi động được.</li>
+  <li><b>Freecam và Gyro aim</b> khiến các cài đặt Game graphics / Series S bị bỏ qua khi chúng đang bật.</li>
+  <li><b>Mục chưa thử nghiệm:</b> các mục thêm code hiện <code>UNTESTED</code> cho đến khi Untested entries của trang là
+    <code>SHOW</code>.</li>
+</ul>
+<div class="warn">Đừng bật cùng các mục đó trong PS Patch System nữa, và đừng nạp payload riêng của VI-Patch
+  (<code>vipatch.elf</code>) cùng với frame generation: các tính năng chỉ có trong payload của nó dùng chung vùng đệm code và ô
+  nhớ với frame generation. Những tính năng đó (radio tùy chỉnh, cài đặt ẩn, 120 Hz, bộ lọc màu) không có trong file XML.</div>
+<p class="meta">VI-Patch của ZiZc3 và những người đóng góp: Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-, idarius, Kemerd
+  (VIctory), SoftCastleCode (Freecam), Raul. Bản vá của họ, file của họ; mod này chỉ chạy nó.</p>
+
+<h2>9. Overlay</h2>
 <p>Game patches › Overlay › <code>STATS</code> hiện fps FRAME / REAL / GEN, nhiệt độ và tải CPU, GPU, mức quạt, độ phân giải
   render, upscaler và định dạng output. Khi thanh của OnionHEN Mod nằm ở trên, thanh này chuyển xuống giữa cạnh dưới.</p>
 <figure><img src="../readme/stats-bar.png" alt="Thanh thông số" style="width:90%"></figure>
 
-<h2>9. Khi gặp sự cố</h2>
+<h2>10. Khi gặp sự cố</h2>
 <table>
   <tr><th style="width:36%">Hiện tượng</th><th>Cách xử lý</th></tr>
   <tr><td>Không có banner, không có log sau khi mở game</td><td>Chạy ShadowMount+ trước để game truy cập được <code>/data</code>; kiểm tra payload

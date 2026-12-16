@@ -39,6 +39,7 @@
 #include "threadblob_blob.h"
 #include "alloc_shared.h"
 #include "reg_shared.h" /* the reghook's struct: read mod_region (the pre-allocated module region) */
+#include "modregion.h" /* where the image goes, and the flip-hook pool by direct memory (host-tested) */
 int64_t sceKernelGetDirectMemorySize(void); /* libkernel: base PS5 or Pro (the flip-hook pool) */
 #include "proc_write.h"
 
@@ -176,6 +177,11 @@ int sceKernelGetAppInfo(pid_t pid, app_info_t *info);
 #ifdef M3B3C_LOG
 /* the one payload (native/one) defines this: every line also goes to its loader log, which players can read */
 void M3B3C_LOG(const char *line);
+#endif
+#ifdef M3B3C_PRELOADED
+/* the one payload (codemem.inc): 1 = VI-Patch step 2's code memory is in use, so the module loader is already in the
+ * block (the first stage read the image there) - its bytes are not written into the game's code at the world */
+int M3B3C_PRELOADED(void);
 #endif
 static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void out(const char *fmt, ...) {
@@ -499,21 +505,30 @@ dyn_done:
     }
 
     /* ---- install the hook + shared struct ---- */
+#ifdef M3B3C_PRELOADED
+    /* VI-Patch step 2: the module loader is already in code memory (cave: M3B3C_CAVE gave block + 0x1000); only its
+     * shared struct and the SetFlip slot are set here, its bytes are not written into the game's code */
+    const int preloaded = M3B3C_PRELOADED();
+#else
+    const int preloaded = 0;
+#endif
     static uint8_t blob[VA_CAVE_END - VA_CAVE];
-    memcpy(blob, threadblob_blob, threadblob_blob_len);
-    int nph = 0;
-    for (unsigned i = 0; i + 8 <= threadblob_blob_len; i++) {
-        uint64_t v;
-        memcpy(&v, blob + i, 8);
-        if (v == A_PLACEHOLDER) {
-            uint64_t da = data;
-            memcpy(blob + i, &da, 8);
-            nph++;
+    if (!preloaded) {
+        memcpy(blob, threadblob_blob, threadblob_blob_len);
+        int nph = 0;
+        for (unsigned i = 0; i + 8 <= threadblob_blob_len; i++) {
+            uint64_t v;
+            memcpy(&v, blob + i, 8);
+            if (v == A_PLACEHOLDER) {
+                uint64_t da = data;
+                memcpy(blob + i, &da, 8);
+                nph++;
+            }
         }
-    }
-    if (nph != 1) {
-        out("ABORT: placeholder x%d (need 1)\nm3b2c: done\n", nph);
-        return 1;
+        if (nph != 1) {
+            out("ABORT: placeholder x%d (need 1)\nm3b2c: done\n", nph);
+            return 1;
+        }
     }
     struct alloc_shared s;
     memset(&s, 0, sizeof(s));
@@ -560,22 +575,33 @@ dyn_done:
     /* A base PS5 has no room for the pool next to the game (docs/base-ps5-11.40: every base session ran without it),
      * so one build serves both: told apart by direct memory as one/patches.inc does for "GPU memory -1 GiB" (12438 MiB
      * on base consoles, 13654 MiB on a Pro; the line at 12.75 GiB, a reading below 8 GiB is not trusted and keeps the
-     * pool). SF_POOL_BYTES at build time still sets it outright. */
+     * pool). SF_POOL_BYTES at build time still sets it outright.
+     * 2026-12-14 (a PS5 Pro 13.40 whose payload read 0 MiB): when this process's reading is not plausible, the game's
+     * own (the launch hook's reg_shared.dms) decides - the FSR4 build uses this AUTO pool since then, so a base PS5
+     * whose payload cannot read it must still get none (modregion.h m3_pool_auto). */
     {
         const int64_t dms = sceKernelGetDirectMemorySize();
+        int64_t game_dms = 0;
+        {
+            struct reg_shared rs0;
+            if (rd(pid, base + VA_REG_DATA, &rs0, sizeof(rs0)) == 0 && rs0.magic == REG_MAGIC)
+                game_dms = (int64_t)rs0.dms;
+        }
         /* (review) by hand when the reading is wrong: /data/ps5-fg-nopool = a base PS5's (none), /data/ps5-fg-pool =
-         * a Pro's - a reading below 8 GiB is not trusted and keeps the pool, which a base PS5 has no room for */
+         * a Pro's - no plausible reading (this process's nor the game's) keeps the pool, which a base PS5 has no room
+         * for */
         struct stat pst;
         const int force_off = stat("/data/ps5-fg-nopool", &pst) == 0, force_on = !force_off && stat("/data/ps5-fg-pool", &pst) == 0;
-        const int trusted = dms >= (INT64_C(8) << 30);
-        const int base = force_off || (!force_on && trusted && dms < (INT64_C(13056) << 20));
-        if (base)
+        int64_t used = 0;
+        const int want_pool = m3_pool_auto(dms, game_dms, force_off, force_on, &used);
+        if (!want_pool)
             s.pool_bytes = 0;
-        out("flip-hook pool: %s (direct memory %lld MiB%s)\n",
-            base ? "none - a base PS5, the driver maps its own memory" : "1.25 GiB (not a base PS5)",
-            (long long)(dms >> 20),
+        out("flip-hook pool: %s (direct memory %lld MiB here, %lld MiB in the game%s)\n",
+            !want_pool ? "none - a base PS5, the driver maps its own memory" : "1.25 GiB (not a base PS5)",
+            (long long)(dms >> 20), (long long)(game_dms >> 20),
             force_off ? ", /data/ps5-fg-nopool" : force_on ? ", /data/ps5-fg-pool"
-            : !trusted ? " - not a reading to trust: on a base PS5 /data/ps5-fg-nopool turns the pool off" : "");
+            : !used ? " - no reading to trust: on a base PS5 /data/ps5-fg-nopool turns the pool off"
+            : used != dms ? " - the game's reading decided" : "");
     }
 #endif
     /* the module writes its own marker; open/write/close fn pointers are not used by module_start */
@@ -615,7 +641,20 @@ dyn_done:
         struct reg_shared rs;
         if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC) {
             s.dms = (uint64_t)rs.dms;
-            if (rs.mod_region != 0 && rs.mod_region_bytes >= total_size) {
+            const struct m3_place pl = m3_place(rs.mod_region, rs.mod_region_bytes, rs.pool_base, rs.pool_bytes, total_size);
+            if (pl.how == M3_PLACE_POOL_HEAD) {
+                /* 2026-12-14 (modregion.h; a PS5 Pro 13.40: "Frame generation did not start." with the FSR4 build,
+                 * upstream's 32 MiB module fine): the image does not fit the reghook's early region, so it goes at the
+                 * head of the reghook's early pool - nothing is allocated late, where a Pro has a few tens of MiB left.
+                 * The region stays unused (it is the reghook's; nothing else maps there). */
+                s.alloc_pre = pl.ldbase;
+                s.pool_base = pl.pool_base;
+                s.pool_bytes = pl.pool_bytes;
+                out("  the reghook's module region is too small (%#lx bytes, need %#lx): the module loads at the head of "
+                    "the reghook's early pool, %#lx (%#lx bytes taken); the driver gets the rest, %#lx (%lu MiB)\n",
+                    (unsigned long)rs.mod_region_bytes, (unsigned long)total_size, (unsigned long)pl.ldbase,
+                    (unsigned long)pl.carved, (unsigned long)pl.pool_base, (unsigned long)(pl.pool_bytes >> 20));
+            } else if (pl.how == M3_PLACE_REGION) {
                 s.alloc_pre = rs.mod_region;
                 s.pool_base = rs.pool_base;   /* the driver's device-memory pool (mapped early) */
                 s.pool_bytes = rs.pool_bytes;
@@ -630,11 +669,12 @@ dyn_done:
                  * found no room for its own pool (sf_pool_rc -111), the module heap no chunk, and module_start failed at
                  * vkCreateDevice (6): frame generation never started (testers, Pro 13.60, GAME TAA). The pool is used
                  * anyway (whatever SF_POOL_BYTES says, as when the region fits); only the module region is allocated
-                 * late (that worked there: sf_mod_rc 0). Never seen on a base PS5: its hook makes neither. */
+                 * late (that worked there: sf_mod_rc 0). Never seen on a base PS5: its hook makes neither.
+                 * Since 2026-12-14 only when the pool would be left under M3_POOL_KEEP_MIN with the image in it. */
                 s.pool_base = rs.pool_base;
                 s.pool_bytes = rs.pool_bytes;
                 out("  the reghook's module region is too small (%#lx bytes, need %#lx): the module region is allocated "
-                    "late; the reghook's pool %#lx (%#lx) is used\n",
+                    "late; the reghook's pool %#lx (%#lx) is used (too small to hold the module too)\n",
                     (unsigned long)rs.mod_region_bytes, (unsigned long)total_size, (unsigned long)rs.pool_base,
                     (unsigned long)rs.pool_bytes);
             } else {
@@ -646,10 +686,13 @@ dyn_done:
         }
     }
     if (wr(pid, data, &s, sizeof(s), "shared struct") != 0 ||
-        wr(pid, cave, blob, threadblob_blob_len, "threadblob") != 0) {
+        (!preloaded && wr(pid, cave, blob, threadblob_blob_len, "threadblob") != 0)) {
         out("ABORT: install writes failed\nm3b2c: done\n");
         return 1;
     }
+    if (preloaded)
+        out("module: the module loader is already in code memory at %#lx (the first stage read it there); only its "
+            "shared struct and the SetFlip slot are set\n", (unsigned long)(cave - base));
     if (set_got(pid, got, cave, "GOT -> one-shot hook") != 0) {
         out("ABORT: GOT swap failed\nm3b2c: done\n");
         return 1;

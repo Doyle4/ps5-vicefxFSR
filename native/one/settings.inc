@@ -43,6 +43,9 @@
 #ifndef ST_XML_LIST
 #define ST_XML_LIST "/data/ps5-framegen-logs/ps5-fg-xml-list.txt" /* the players' XML entries, as user_patches.inc lists them */
 #endif
+#ifndef ST_VP_LIST
+#define ST_VP_LIST "/data/ps5-framegen-logs/ps5-fg-vp-list.txt" /* VI-Patch's entries, as user_patches.inc lists them */
+#endif
 #define ST_NAME_MAX 48
 #define ST_MAX 320               /* switches listed */
 #define ST_FILE_MAX (64u << 10)  /* a settings.txt larger than this is not a person's edit of ours */
@@ -100,6 +103,7 @@ static const struct {
     {ST_G_PICTURE, "noshadowedge", "MOTION and FSR3 without the shadow edge fix (TEST 5J: the road held still by a car's shadow)"},
     {ST_G_PICTURE, "noshadowhold", "MOTION without r18's shadow hold (the car's shadow under the bumper at speed)"},
     {ST_G_PICTURE, "holdalways", "MOTION: r18's shadow hold on foot too, as before TEST 5V (it doubled the character's outline)"},
+    {ST_G_PICTURE, "noshadowfade", "MOTION without issue #4's moving-shadow fix (people, passing cars, leaves jump between frames again)"},
     {ST_G_PICTURE, "nostillmean", "MOTION without the still-pixel mean and r5's blend where the UI is known"},
     {ST_G_PICTURE, "motion-nofillfix", "MOTION without #182's fill_fix (holes by frame A's own vectors)"},
     {ST_G_PICTURE, "notemporal", "MOTION without r17's temporal check"},
@@ -116,6 +120,7 @@ static const struct {
     {ST_G_PICTURE, "color-subtle", "Color & contrast: subtle"},
     {ST_G_PICTURE, "color-vivid", "Color & contrast: vivid"},
     {ST_G_PICTURE, "color-cinema", "Color & contrast: cinema"},
+    {ST_G_PICTURE, "fsr4-rcas-dark-off", "FSR4 Sharpness without the low-light back-off of 12-14 (more grain at night)"},
     /* m3b3/upscale_live.inc (every launch starts native: the module clears these four, unless upscale-keep), one/patches.inc */
     {ST_G_SIZE, "upscaler-taa", "Upscaling > Upscaler: GAME TAA (none: OFF, the game's upscaler as shipped)"},
     {ST_G_SIZE, "output-4k", "Upscaling > Output: 4K (with GAME TAA; none: 1440p)"},
@@ -126,6 +131,9 @@ static const struct {
     {ST_G_SIZE, "profile-balanced", "launch render resolution: Balanced (58%, 2240x1260)"},
     {ST_G_SIZE, "profile-fast", "launch render resolution: Fast (55%, 2112x1188)"},
     {ST_G_SIZE, "profile-perf", "launch render resolution: Perf (52%, 1984x1116)"},
+    {ST_G_SIZE, "f4q-focus-mid", "FSR4 + Color in Focus (L3+R3) / Waink It: our block before the game's extra pass (12-16: default, not read)"},
+    {ST_G_SIZE, "f4q-focus-mid-off", "12-16: Focus (L3+R3) shows the game's TAA picture again, as before focus-mid became the default"},
+    {ST_G_SIZE, "f4q-focus-fg", "Frame gen keeps running in Focus / Waink It (TEST: its snapshot may read memory the game reused)"},
     /* one/patches.inc, user_patches.inc; m3b3/loop_label_inline.inc (patch-120hz) */
     {ST_G_PATCH, "patch-120hz", "120 Hz output (the menu's Mode)"},
     {ST_G_PATCH, "patch-closefix-off", "leaves out \"Close game fix\" (on by default)"},
@@ -152,17 +160,25 @@ static const struct {
     {ST_G_PATCH, "patch-ps5-preset-off", "leaves out the PS5 preset with PSSR (on by default on a Pro with PSSR)"},
     {ST_G_PATCH, "nopssr", "PSSR off on a Pro: the game's own upscaler at its own size"},
     {ST_G_PATCH, "allow-weather-fix", "lets the XML \"Weather fix\" run with frame generation (it crashed the game; for testing)"},
+    {ST_G_PATCH, "codemem-off", "code memory off: the launch hook and the module loader go in the code padding as before"},
     {ST_G_PATCH, "patch-gfxtab", "Upscaling > Graphics menu: the game's hidden Graphics page as a Settings tab, Graphics Settings (next launch)"},
     {ST_G_DIAG, "patch-gfxprobe", "F4z: graphics settings probe, values to ps5-gfxset.txt (next launch, reads only)"},
     {ST_G_DIAG, "gfxset-shots", "F4z: a screenshot to /data/ps5-fg-compare after each graphics setting change the probe sees"},
     {ST_G_PATCH, "allow-res-patches", "lets XML entries that set the frame rate, output size or render share run (the mod sets these; for testing)"},
+    /* user_patches.inc: VI-Patch's page (its picks are vp-<slot>, from ps5-fg-vp-list.txt below) */
+    {ST_G_XML, "vp-untested", "VI-Patch page: entries not tested with frame generation yet apply too (Untested entries SHOW)"},
     /* m3b3/menu.inc + one/sensors.inc, one/ps5fg.c, native/auto */
     {ST_G_OVERLAY, "stats", "the stats overlay"},
     {ST_G_OVERLAY, "statbar-old", "F4z: the stats overlay as before (the corner lines) instead of the OnionHEN-look bar"},
-    {ST_G_OVERLAY, "statbar-top", "F4z: the stats bar at the top centre even when OnionHEN Mod's bar is on at the top"},
-    {ST_G_OVERLAY, "statbar-bottom", "F4z: the stats bar at the bottom centre"},
+    {ST_G_OVERLAY, "statbar-top", "F4z: the stats bar at the top centre (the default since 12-16: no switch needed)"},
+    {ST_G_OVERLAY, "statbar-bottom", "F4z: the stats bar at the bottom centre (Tuning: Overlay position BOTTOM)"},
+    {ST_G_OVERLAY, "statbar-auto", "12-16: the bar at the bottom while OnionHEN Mod's config.ini puts its bar on top (Overlay position AUTO)"},
     {ST_G_OVERLAY, "quiet", "no loading-step notifications on screen"},
     {ST_G_OVERLAY, "noauto", "Auto-launch OFF: launches run without frame generation until the launcher starts again"},
+    /* m3b3/menu_key.h: Tuning > Menu button, one at a time (none, or more than one: L1 + R1 + click the touchpad) */
+    {ST_G_OVERLAY, "menukey-hold", "Menu button HOLD 1 S: hold L1 + R1 + touchpad for 1 second to open / close the menu"},
+    {ST_G_OVERLAY, "menukey-l3r3", "Menu button L3+R3: click L3 + R3 together to open / close the menu"},
+    {ST_G_OVERLAY, "menukey-l3r3-hold", "Menu button L3+R3 HOLD: hold L3 + R3 together for 1 second to open / close the menu"},
     {ST_G_OVERLAY, "fan-70", "F5f: Fan 70 C - the fan spins up from 70 C (held by the launcher / payload; none: AUTO, 77 C)"},
     {ST_G_OVERLAY, "fan-65", "F5f: Fan 65 C (lower: cooler and louder)"},
     {ST_G_OVERLAY, "fan-60", "F5f: Fan 60 C"},
@@ -215,6 +231,12 @@ static const struct {
     {ST_G_DIAG, "uimo-full", "FSR3's UI motion searches every tile again, as before F7b (live; the early-out: 0.43 -> 0.09 ms)"},
     {ST_G_DIAG, "nolatedrop", "a pair stuck queued behind the screen is no longer dropped once (F6e, live)"},
     {ST_G_DIAG, "oldcopy", "F6g: the copy into P by mvfg.comp pass 6 again, as before F6g (live; by default fg_copy.comp, 0.51 -> ~0.30 ms)"},
+    /* the Trainer (test): native/one/trainer.inc, m3b3/trainer.inc (THIET-KE-TRAINER.md) */
+    {ST_G_PATCH, "trainer", "Trainer (test): its script tick goes in at the launch - weather, waypoint, saved places (story mode only)"},
+    {ST_G_DIAG, "tr-anchor-b", "Trainer: the script tick in GET_GAME_TIMER instead of script_call (developer)"},
+    {ST_G_DIAG, "tr-tp-direct", "Trainer: teleports through SET_ENTITY_COORDS instead of START_PLAYER_TELEPORT (developer)"},
+    /* the ViceTuner port: native/one/lookhook.inc, m3b3/lookfx.inc, m3b3/menu_lk.inc (THIET-KE-VICETUNER-PORT.md 3.3) */
+    {ST_G_PATCH, "look", "LOOK & WORLD: the look tick goes in at the launch (the page sets it; its rows: ps5-fg-look.txt)"},
 };
 /* a switch found in /data that is not in the list: its group by how its name starts */
 static const struct {
@@ -225,6 +247,7 @@ static const struct {
     {"profile-s", ST_G_SIZE, "test render size: NN/60 of 4K (NN 27..40)"},
     {"patch-", ST_G_PATCH, ""},
     {"xml-", ST_G_XML, ""},
+    {"vp-", ST_G_XML, "a VI-Patch entry, picked by its slot"},
     {"prof-", ST_G_DIAG, "dev builds only: leaves one part of the block out"},
     {"test-", ST_G_DIAG, ""},
     {"fsr3-", ST_G_DIAG, ""},
@@ -236,7 +259,10 @@ static const struct {
 static int st_not_switch(const char *name) {
     static const char *const SAME[] = {"patches", "presets", "autoarm", "auto-stop", "guard", "armed", "auto",
                                        "preset-auto" /* the one-time request for the menu's AUTO preset (profiles.inc) */,
-                                       "compare" /* FSR4 fork: the comparison kit's pictures (fsr4/fsr4_f4k.inc) */};
+                                       "compare" /* FSR4 fork: the comparison kit's pictures (fsr4/fsr4_f4k.inc) */,
+                                       "tr-weather" /* the Trainer's weather pick (a number, m3b3/trainer.inc) */,
+                                       "tr-season" /* the Trainer's season pick (a number; ViceTuner port V6) */,
+                                       "vp-trying" /* the VI-Patch picks on trial at this launch (user_patches.inc) */};
     static const char *const END[] = {".txt", ".pid", ".bin", ".img", ".bak", ".tmp", ".raw", ".zip",
                                       ".elf", ".xml", ".log", ".dll", ".png", ".json", ".applied"};
     const size_t n = strlen(name);
@@ -545,6 +571,38 @@ static void st_add_xml_list(void) {
         (void)st_add(name, ST_G_XML, desc, 0);
     }
 }
+/* VI-Patch's entries with a slot, as the payload listed them at the last game launch (ps5-fg-vp-list.txt:
+ * "slot<TAB>state<TAB>id<TAB>flags<TAB>cave<TAB>name..."), picked by /data/ps5-fg-vp-<slot>. Rows with no slot ("-")
+ * are on the XML list above; "na" rows (built in, or not usable here) are not listed. */
+static void st_add_vp_list(void) {
+    static char buf[ST_FILE_MAX + 1];
+    size_t len = 0;
+    if (st_read(ST_VP_LIST, buf, sizeof(buf), &len) != 0)
+        return;
+    for (char *p = buf, *nl; p < buf + len; p = nl + 1) {
+        nl = memchr(p, '\n', (size_t)(buf + len - p));
+        if (!nl)
+            nl = buf + len;
+        *nl = 0;
+        char *f[6] = {p, NULL, NULL, NULL, NULL, NULL};
+        for (int k = 1; k < 6 && f[k - 1]; k++) {
+            f[k] = strchr(f[k - 1], '\t');
+            if (f[k])
+                *f[k]++ = 0;
+        }
+        if (p[0] == '#' || !f[5] || !strcmp(f[0], "-") || !strcmp(f[1], "na"))
+            continue;
+        char *e = strchr(f[5], '\t');
+        if (e)
+            *e = 0;
+        char name[ST_NAME_MAX + 1], desc[ST_DESC_MAX];
+        snprintf(name, sizeof(name), "vp-%s", f[0]);
+        if (!st_name_ok(name) || st_not_switch(name) || st_find(name) >= 0)
+            continue;
+        snprintf(desc, sizeof(desc), "%.60s (VI-Patch)", f[5]);
+        (void)st_add(name, ST_G_XML, desc, 0);
+    }
+}
 /* every switch: the known ones, then what /data holds */
 static void st_collect(void) {
     st_n = st_dropped = 0;
@@ -556,6 +614,7 @@ static void st_collect(void) {
     for (size_t i = 0; i < sizeof(ST_KNOWN) / sizeof(ST_KNOWN[0]); i++)
         (void)st_add(ST_KNOWN[i].name, ST_KNOWN[i].group, ST_KNOWN[i].desc, 0);
     st_add_xml_list();
+    st_add_vp_list();
     const int known = st_n;
     DIR *d = opendir(ST_ROOT);
     if (!d) {

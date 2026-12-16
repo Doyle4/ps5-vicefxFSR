@@ -30,8 +30,29 @@ jobs:
       - name: Firmware and reghook host test
         run: bash native/m2r/tests/run_hook_fw_test.sh
 
+      - name: First stage host test (VI-Patch step 2: the stage's alloc / map / read / sum against a fake game)
+        run: bash native/m2r/tests/run_stage_test.sh
+
+      - name: Code memory mode host test (VI-Patch step 2: the state file, trial / proven / off, the answer table)
+        run: bash native/one/tests/run_codemem_mode_test.sh
+
+      - name: Code memory handshake host test (VI-Patch step 2: the answer read back once, a launch counted once)
+        run: bash native/one/tests/run_codemem_poll_test.sh
+
+      - name: Stage image host test (VI-Patch step 2: the image the stage reads, its placeholders and sum)
+        run: bash native/one/tests/run_stage_image_test.sh
+
       - name: Players' XML patches host test
         run: bash native/one/tests/run_user_patches_test.sh
+
+      - name: Game patch table host test (Field of view group, Quality / LOD lock tables, lengths, overlaps)
+        run: bash native/one/tests/run_game_patches_test.sh
+
+      - name: VI-Patch entries table host test (every v1.9.5 name known once, slots, families, menu texts fit)
+        run: bash native/one/tests/run_vipatch_rows_test.sh
+
+      - name: VI-Patch code room host test (120 / 80 / 32 combinations; the menu's way = the payload's)
+        run: bash native/one/tests/run_vp_room_test.sh
 
       - name: Code area layout host test
         run: bash native/one/tests/run_cave_layout_test.sh
@@ -50,6 +71,9 @@ jobs:
 
       - name: Series X key net host test (the 51-byte net run on x86-64, every way back to the game's own key)
         run: bash native/one/tests/run_ssk_test.sh
+
+      - name: Trainer host test (story guard, weather table, slots file, the 17- / 14-byte tick points and the jump over them)
+        run: bash native/one/tests/run_trainer_test.sh
 
       - name: No 64-bit masks on the 99-row lists (bit 64..127 would fold onto 0..63; ss_bits only)
         run: |
@@ -71,6 +95,34 @@ jobs:
       - name: Game graphics pages host test (page and row states, lower only, help widths, labels, every page drawn)
         run: bash native/m3b3/tests/run_menu_test.sh
 
+      - name: Menu button host test (L1 + R1 + touchpad / held 1 s / L3 + R3 / held 1 s - press orders, hold timing, masking, closing, the switches)
+        run: bash native/m3b3/tests/run_menu_key_test.sh
+
+      - name: Look tick host test (ViceTuner port - the 18-byte site and the jump over it, the table, look.txt, the State row)
+        run: bash native/m3b3/tests/run_lookfx_test.sh
+
       - name: F5 Frame gen tier host test (x3 not asked = F4z2's rule to the byte; X3 only with 80 MiB left)
         run: bash native/m3b3/fsr4/tests/run_f5_test.sh
+
+      - name: F4o one generator at a time host test (the launch layout for the Generator row's pick; free the one left after the GPU, then build)
+        run: bash native/m3b3/fsr4/tests/run_f4o_test.sh
+
+      - name: I6 native pacing host test (the flip rate per game frame and refresh, entry delay, speed watchdog, queue rule)
+        run: bash native/m3b3/tests/run_native_pace_test.sh
+
+      - name: F4t LSFG beside FSR4 host test (the block's generator = F4s' rule while LSFG is not offered, crash markers, can / reset, menu state, verdict, placement, the chain's bytes)
+        run: bash native/m3b3/fsr4/tests/run_f4t_test.sh
+
+      - name: F4t diet chain patch host test (setup.sh's order on the vendored LSFG sources, a second run changes nothing, a broken anchor writes nothing)
+        run: bash native/m3b3/tests/run_lsfg_patch_test.sh
+
+      - name: heap.cpp host test (large-block reuse; F4t's hold - no 64 MiB chunk while LSFG is built, the compiler stack's block kept)
+        run: bash native/m3b3/tests/run_heap_test.sh
+
+      - name: F4t names stay out of the players' settings and the guide (the owner's console only)
+        run: |
+          ! grep -niE 'f4t' native/one/settings.inc native/one/profiles.inc docs/guide/*.html
+
+      - name: Module placement host test (a PS5 Pro - the FSR4 module at the early pool's head; the flip-hook pool by direct memory)
+        run: bash native/m3b3/tests/run_modregion_test.sh
 

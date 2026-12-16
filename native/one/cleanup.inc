@@ -4,7 +4,8 @@
  * Each of them exists for an A/B, a debug view, a capture or a test size. Left in /data, they change what frame
  * generation does or shows, and nothing in the menu says so: two testers with the same file saw different pictures.
  * Never touched: the player's own settings (what the in-game menu writes), the game patches (patch-*, closefix-off and
- * PSSR's included), their XML entries (xml-*), the launch resolution (profile-balanced / -fast / -perf), their presets,
+ * PSSR's included), their XML entries (xml-*) and VI-Patch picks (vp-*, vp-untested, and the payload's vp-trying /
+ * vp-ids.txt), the launch resolution (profile-balanced / -fast / -perf), their presets,
  * nopssr / keep-pssr, fsr3-fillfix / fsr3-nofillfix, the hdr / sdr overrides (README), testpad, and the files the launcher and the
  * payload keep there. prof-* is left alone too: a tester build (G6_PROF=0) does not read it.
  * Included by ps5fg.c in tester builds, after profiles.inc. FG_CLEANUP_ROOT exists for the host test
@@ -29,6 +30,7 @@ static const char *const FG_CLEANUP_NAMES[] = {
     "ps5-fg-nominimapring", "ps5-fg-holdalways", "ps5-fg-drivelog", /* F6e: upstream's MOTION resolve A/B, as its cleanup */
     "ps5-fg-fsr3-noshadowhold", "ps5-fg-fsr3-nocarrelight", "ps5-fg-fsr3-nocarroad", /* F6e: #145's FSR3 parts' A/B */
     "ps5-fg-fsr3-hw10", "ps5-fg-uimo-fast", "ps5-fg-uimo-full", /* F7a/F7b: FSR3 10-bit view; UI motion early-out, its full search */
+    "ps5-fg-tr-anchor-b", "ps5-fg-tr-tp-direct", /* the Trainer's developer switches (not ps5-fg-trainer itself) */
     "ps5-fg-uidesc.txt",  /* a hand-written UI layer, which overrides the automatic search */
     /* captures and dumps */
     "ps5-fg-capture", "ps5-fg-replay", "ps5-fg-dcbdump", "ps5-fg-dcbdump-deep", "ps5-fg-dcbdump-noheap", "ps5-fg-thunt.txt",

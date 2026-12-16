@@ -228,6 +228,9 @@ static int g_fsr3_nmade = 0, g_fsr3_nrefused = 0;
 static VmaAllocator g_fsr3_made_va = VK_NULL_HANDLE;
 static uint64_t g_fsr3_made_bytes = 0, g_fsr3_made_dm_bytes = 0; /* all of them; the three dm images' */
 static uint64_t g_fsr3_pipes_ms = 0; /* the pipelines' build time (the F4s build line) */
+/* passes 16 / 25, built the first time a block needs them (fsr3_sw_resolve_ready / fsr3_b10_resolve_ready): tried this
+ * build. F4o: fsr3_drop clears them - FSR3 may be built again in the session (the Generator row left it, then picked it) */
+static bool g_fsr3_sw_tried = false, g_fsr3_b10_tried = false;
 static bool g_fsr3_x3_sets = false;  /* F5: the second generated frame's resolve sets exist (the x3 store) */
 static bool g_fsr3_x4_sets = false;  /* F5d: the third generated frame's passes, images and sets exist (the x4 store) */
 static VkImageView g_fsr3_of_ab2 = VK_NULL_HANDLE; /* F5d: gen 2's forward-projected OF (the x4 store only) */
@@ -385,6 +388,8 @@ static void fsr3_drop(VkDevice device)
         g_fsr3_dsl[p] = VK_NULL_HANDLE;
     }
     g_fsr3_ready = g_fsr3_fi_ready = g_fsr3_snap_ok = false;
+    g_fsr3_sw_tried = g_fsr3_b10_tried = false; /* F4o: a later build tries passes 16 / 25 again */
+    g_fsr3_last_seq = ~0ull;                    /* and its history starts again */
 }
 #endif
 
@@ -424,6 +429,11 @@ static bool fsr3_pass(VkDevice device, int pass, const VkDescriptorType *types, 
     ci.stage.pName = "main";
     ci.layout = g_fsr3_playout[pass];
     const VkResult rc = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &g_fsr3_pipe[pass]);
+#if FSR3_F4S
+    /* F4o: the pipeline holds its compiled code - the module (a copy of the SPIR-V on the module's heap) is not needed
+     * any more; a session that builds FSR3 again would otherwise keep every build's */
+    vkDestroyShaderModule(device, module, nullptr);
+#endif
     if (rc != VK_SUCCESS)
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: pipeline pass %d FAILED (rc %d)\n", pass, (int)rc);
     return rc == VK_SUCCESS;
@@ -1472,10 +1482,9 @@ static bool fsr3_sw_resolve_ready(void)
 {
     if (g_fsr3_pipe[FSR3_P_FI_RESOLVE_SW] != VK_NULL_HANDLE)
         return true;
-    static bool tried = false;
-    if (!tried && g_fsr3_dev != VK_NULL_HANDLE)
+    if (!g_fsr3_sw_tried && g_fsr3_dev != VK_NULL_HANDLE)
     {
-        tried = true;
+        g_fsr3_sw_tried = true;
         const VkDescriptorType CS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SI = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
                                SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, ST = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         const VkDescriptorType t_fi_resolve[] = {CS, CS, CS, SI, SI, SI, SB, ST, SB}; /* as fsr3_init's */
@@ -1499,10 +1508,9 @@ static bool fsr3_b10_resolve_ready(void)
 {
     if (g_fsr3_pipe[FSR3_P_FI_RESOLVE_B10] != VK_NULL_HANDLE)
         return true;
-    static bool tried = false;
-    if (!tried && g_fsr3_dev != VK_NULL_HANDLE)
+    if (!g_fsr3_b10_tried && g_fsr3_dev != VK_NULL_HANDLE)
     {
-        tried = true;
+        g_fsr3_b10_tried = true;
         const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
         struct stat st;
         if (stat(FSR3_B10_BUILDING, &st) == 0)
@@ -1639,7 +1647,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         ps5vk_ps5_set_raw_view(g_mv_views[0], words[0]);
         ps5vk_ps5_set_raw_view(g_mv_views[1], words[1]);
         uint32_t rw = 0, rh = 0;
-        if (!fg_render_size(words, &rw, &rh)) /* mvfg.inc: outside 256x144..2560x1440 -> real frames */
+        if (!fg_render_size(words, &rw, &rh)) /* mvfg.inc: outside 256x144..FG_RW x FG_RH -> real frames */
         {
             g_fsr3_last_seq = ~0ull;
             return false;

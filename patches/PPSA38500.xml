@@ -189,6 +189,39 @@
       <Line Type="bytes" Address="0x0191bf25" Value="e9d6e4a407cccc" />
     </PatchList>
   </Metadata>
+  <Metadata Title="the game" Name="Field of view 70 %" Note="Third person: the view 30 % narrower (tan of half the angle x 0.7), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0); narrow values as ViceTuner (HSgod) offers them." Author="ZiZc3, Kemerd" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a270" Value="e86e000000e9e900b1f7e864000000c4e3792285d4f1ffff01e9c601b1f75051524969d4b00000004801da8b0d771885058b82101d0000e8510000008982101d00005a5958f60558c78b0404e96be3b0f75051c5f97ec9c5f97ec0e82d000000c5f96ec05958c5fa118bdc060000e9611da0f850518b0d2d1885058b85d0f1ffffe807000000c5f96ec05958c381e92301df3f81f92c1a09000f878e0000003d000020430f838300000050488d055edc8505e8811c000075044883c0088b0885c975098b88881f70fb67e30383e9645885c97509833db5fbf5000074504883ec08894c2404890424d90424c7042435fa0e3cd80c24d9f2ddd8d9c0d80d8ffbf500dec1d9c0da4c2404c704240ad7233cd80c24dec1d9e8d9f3c70424e12ee542d80c24d91c248b04244883c408c3" />
+      <Line Type="bytes" Address="0x0936bfa8" Value="50518b0db0b38b0467e32dffc981e1d42b57004869c110010000488b0d9fb38b04e3154801c86a10598178105eea952b740b4883c010e2f14885e4eb10488b40184885c074f283b898000000025958c3" />
+      <Line Type="bytes" Address="0x00e7a35b" Value="e910ff4e080f1f00" />
+      <Line Type="bytes" Address="0x00e7a44c" Value="e929fe4e080f1f00" />
+      <Line Type="bytes" Address="0x00e78625" Value="e9641c4f086690" />
+      <Line Type="bytes" Address="0x01d6c03c" Value="e980e25f070f1f00" />
+      <Line Type="bytes" Address="0x0a2c9f08" Value="46000000" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="the game" Name="Field of view 80 %" Note="Third person: the view 20 % narrower (tan of half the angle x 0.8), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0); narrow values as ViceTuner (HSgod) offers them." Author="ZiZc3, Kemerd" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a270" Value="e86e000000e9e900b1f7e864000000c4e3792285d4f1ffff01e9c601b1f75051524969d4b00000004801da8b0d771885058b82101d0000e8510000008982101d00005a5958f60558c78b0404e96be3b0f75051c5f97ec9c5f97ec0e82d000000c5f96ec05958c5fa118bdc060000e9611da0f850518b0d2d1885058b85d0f1ffffe807000000c5f96ec05958c381e92301df3f81f92c1a09000f878e0000003d000020430f838300000050488d055edc8505e8811c000075044883c0088b0885c975098b88881f70fb67e30383e9645885c97509833db5fbf5000074504883ec08894c2404890424d90424c7042435fa0e3cd80c24d9f2ddd8d9c0d80d8ffbf500dec1d9c0da4c2404c704240ad7233cd80c24dec1d9e8d9f3c70424e12ee542d80c24d91c248b04244883c408c3" />
+      <Line Type="bytes" Address="0x0936bfa8" Value="50518b0db0b38b0467e32dffc981e1d42b57004869c110010000488b0d9fb38b04e3154801c86a10598178105eea952b740b4883c010e2f14885e4eb10488b40184885c074f283b898000000025958c3" />
+      <Line Type="bytes" Address="0x00e7a35b" Value="e910ff4e080f1f00" />
+      <Line Type="bytes" Address="0x00e7a44c" Value="e929fe4e080f1f00" />
+      <Line Type="bytes" Address="0x00e78625" Value="e9641c4f086690" />
+      <Line Type="bytes" Address="0x01d6c03c" Value="e980e25f070f1f00" />
+      <Line Type="bytes" Address="0x0a2c9f08" Value="50000000" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="the game" Name="Field of view 90 %" Note="Third person: the view 10 % narrower (tan of half the angle x 0.9), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0); narrow values as ViceTuner (HSgod) offers them." Author="ZiZc3, Kemerd" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a270" Value="e86e000000e9e900b1f7e864000000c4e3792285d4f1ffff01e9c601b1f75051524969d4b00000004801da8b0d771885058b82101d0000e8510000008982101d00005a5958f60558c78b0404e96be3b0f75051c5f97ec9c5f97ec0e82d000000c5f96ec05958c5fa118bdc060000e9611da0f850518b0d2d1885058b85d0f1ffffe807000000c5f96ec05958c381e92301df3f81f92c1a09000f878e0000003d000020430f838300000050488d055edc8505e8811c000075044883c0088b0885c975098b88881f70fb67e30383e9645885c97509833db5fbf5000074504883ec08894c2404890424d90424c7042435fa0e3cd80c24d9f2ddd8d9c0d80d8ffbf500dec1d9c0da4c2404c704240ad7233cd80c24dec1d9e8d9f3c70424e12ee542d80c24d91c248b04244883c408c3" />
+      <Line Type="bytes" Address="0x0936bfa8" Value="50518b0db0b38b0467e32dffc981e1d42b57004869c110010000488b0d9fb38b04e3154801c86a10598178105eea952b740b4883c010e2f14885e4eb10488b40184885c074f283b898000000025958c3" />
+      <Line Type="bytes" Address="0x00e7a35b" Value="e910ff4e080f1f00" />
+      <Line Type="bytes" Address="0x00e7a44c" Value="e929fe4e080f1f00" />
+      <Line Type="bytes" Address="0x00e78625" Value="e9641c4f086690" />
+      <Line Type="bytes" Address="0x01d6c03c" Value="e980e25f070f1f00" />
+      <Line Type="bytes" Address="0x0a2c9f08" Value="5a000000" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="the game" Name="Field of view 110 %" Note="Third person: the view 10 % wider (tan of half the angle x 1.1), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0)." Author="ZiZc3, Kemerd" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936a270" Value="e86e000000e9e900b1f7e864000000c4e3792285d4f1ffff01e9c601b1f75051524969d4b00000004801da8b0d771885058b82101d0000e8510000008982101d00005a5958f60558c78b0404e96be3b0f75051c5f97ec9c5f97ec0e82d000000c5f96ec05958c5fa118bdc060000e9611da0f850518b0d2d1885058b85d0f1ffffe807000000c5f96ec05958c381e92301df3f81f92c1a09000f878e0000003d000020430f838300000050488d055edc8505e8811c000075044883c0088b0885c975098b88881f70fb67e30383e9645885c97509833db5fbf5000074504883ec08894c2404890424d90424c7042435fa0e3cd80c24d9f2ddd8d9c0d80d8ffbf500dec1d9c0da4c2404c704240ad7233cd80c24dec1d9e8d9f3c70424e12ee542d80c24d91c248b04244883c408c3" />
@@ -265,6 +298,50 @@
       <Line Type="bytes" Address="0x00e7300e" Value="94ade917" />
       <Line Type="bytes" Address="0x00e72ff4" Value="94ade917" />
       <Line Type="bytes" Address="0x00e727e9" Value="c5fa100577a34509e9f607000090909090909090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="the game" Name="Quality lock (no shadow cuts in action)" Note="The game stops lowering its shadow quality while you drive fast or fight (its action performance mode): the square of different shadow around the player is gone. Costs GPU time. 23 places, each re-pointed to a constant the game already has. ViceTuner's table (HSgod), research by OverkillLabs3." Author="OverkillLabs3, HSgod (ViceTuner)" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0661d92e" Value="c5fa100dca10a603" />
+      <Line Type="bytes" Address="0x0661d43a" Value="c5fa1025be15a603" />
+      <Line Type="bytes" Address="0x0661d559" Value="c5fa100547e4a503" />
+      <Line Type="bytes" Address="0x01091c74" Value="488d356186fe08" />
+      <Line Type="bytes" Address="0x01091c7b" Value="488d3d5a86fe08" />
+      <Line Type="bytes" Address="0x044a23ab" Value="488d052a7fbd05" />
+      <Line Type="bytes" Address="0x044a23b2" Value="488d0d237fbd05" />
+      <Line Type="bytes" Address="0x0109074b" Value="488d058a9bfe08" />
+      <Line Type="bytes" Address="0x01090752" Value="488d15839bfe08" />
+      <Line Type="bytes" Address="0x0121e3af" Value="488d0d26bfe508" />
+      <Line Type="bytes" Address="0x0121e3b6" Value="488d151fbfe508" />
+      <Line Type="bytes" Address="0x01d91ea8" Value="488d0d2d842e08" />
+      <Line Type="bytes" Address="0x01d91eaf" Value="488d1526842e08" />
+      <Line Type="bytes" Address="0x023a9505" Value="488d0dd00dcd07" />
+      <Line Type="bytes" Address="0x023a950c" Value="488d15c90dcd07" />
+      <Line Type="bytes" Address="0x0109075d" Value="488d05789bfe08" />
+      <Line Type="bytes" Address="0x01090768" Value="488d156d9bfe08" />
+      <Line Type="bytes" Address="0x0121e3c1" Value="488d1514bfe508" />
+      <Line Type="bytes" Address="0x0121e3cc" Value="488d0d09bfe508" />
+      <Line Type="bytes" Address="0x01d91eba" Value="488d151b842e08" />
+      <Line Type="bytes" Address="0x01d91ec5" Value="488d0d10842e08" />
+      <Line Type="bytes" Address="0x023a9517" Value="488d0dbe0dcd07" />
+      <Line Type="bytes" Address="0x023a9522" Value="488d15b30dcd07" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="the game" Name="LOD lock (no draw-distance cuts at speed)" Note="The game no longer shortens its draw distance while you move fast: less pop-in. The game may slow for 1-2 s when driving. 13 places, each re-pointed to the game's own 1.0. ViceTuner's table (HSgod), research by OverkillLabs3." Author="OverkillLabs3, HSgod (ViceTuner)" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0663a11b" Value="c5fa102d254ea403" />
+      <Line Type="bytes" Address="0x0663a24b" Value="c5fa1005f54ca403" />
+      <Line Type="bytes" Address="0x0663a25c" Value="c5f81005e44ca403" />
+      <Line Type="bytes" Address="0x0663a264" Value="c5f8c605db4ca40348" />
+      <Line Type="bytes" Address="0x0663a289" Value="c5f81005b74ca403" />
+      <Line Type="bytes" Address="0x0663a291" Value="c4e3792105ad4ca40310" />
+      <Line Type="bytes" Address="0x0663a2b7" Value="c5fa1005894ca403" />
+      <Line Type="bytes" Address="0x0663a2d6" Value="c5fb100d6a4ca403" />
+      <Line Type="bytes" Address="0x0663a2e7" Value="c5f81005594ca403" />
+      <Line Type="bytes" Address="0x0663a306" Value="c5f9100d3a4ca403" />
+      <Line Type="bytes" Address="0x0663a337" Value="c5fc1005094ca403" />
+      <Line Type="bytes" Address="0x0663a359" Value="c5f81005e74ba403" />
+      <Line Type="bytes" Address="0x0663a367" Value="c5fa1005d94ba403" />
     </PatchList>
   </Metadata>
 </Patch>

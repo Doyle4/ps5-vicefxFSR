@@ -340,6 +340,7 @@ static void ss_keytest_apply(pid_t pid, uintptr_t base, int model);
 static int ss_keyx_wanted(int model); /* F4z3: the Series X key test (cave.inc places its net) */
 #include "patches.inc" /* the game patches of patches/PPSA38500.xml, applied at launch when switched on */
 #include "cave.inc"    /* v0.6: our code's place in the text padding, around other mods already there */
+#include "codemem.inc" /* VI-Patch step 2: code memory - the mode, the first stage's handshake, a launch's result */
 #include "gfxtab.inc"  /* F4z, from upstream V0.10 TEST 5V: the game's own Graphics settings page as one more tab of its Settings menu */
 #include "gfxprobe.inc" /* F4z: the graphics settings probe (reads only; the module writes ps5-gfxset.txt) */
 #include "seriess.inc"  /* F4z2: the Series S settings and the Game graphics page's own choices (off by default) */
@@ -350,6 +351,8 @@ static int ss_keyx_wanted(int model); /* F4z3: the Series X key test (cave.inc p
 #include "settings.inc" /* /data/ps5-fg/settings.txt: every switch in one file a person can read and edit */
 #define RP_XML_DIR UP_DIR
 #define RP_PSP_XML UP_PSP_XML
+#define RP_VP_TRYING UP_VP_TRYING
+#define RP_VP_IDS UP_VP_IDS
 #include "report.inc"   /* /data/ps5-fg/report.zip: the logs and the settings in one file to send */
 #if !ONE_60 && !ONE_CONTROL
 #include "sensors.inc" /* the stats overlay's readings (the auto-launcher's, or ours: stay_for_sensors) */
@@ -357,7 +360,18 @@ static int ss_keyx_wanted(int model); /* F4z3: the Series X key test (cave.inc p
 
 #if !ONE_60 && !ONE_CONTROL
 #include "inputs_report.inc"
+#include "trainer.inc" /* the Trainer (test): the script tick, only with /data/ps5-fg-trainer (THIET-KE-TRAINER.md) */
+#include "lookhook.inc" /* the look tick (ViceTuner port V3): only with /data/ps5-fg-look */
+_Static_assert(UP_OUR_PUB == VA_PUB && UP_OUR_PUB_LEN == sizeof(struct pub_view),
+               "user_patches.inc UP_OURS: the published inputs moved");
 #endif
+/* user_patches.inc's table of our live data (rule R10: an XML entry whose code points at it is not usable) */
+_Static_assert(UP_OUR_REG == VA_REG_DATA && UP_OUR_ALLOC == VA_ALLOC_DATA, "user_patches.inc UP_OURS: our data moved");
+_Static_assert(UP_OUR_ALLOC_LEN == sizeof(struct alloc_shared), "user_patches.inc UP_OURS: alloc_shared changed size");
+_Static_assert(__builtin_offsetof(struct reg_shared, h2) + 30u * sizeof(struct h2_ent) <= UP_OUR_REG_LEN,
+               "user_patches.inc UP_OURS: reg_shared's fixed part and 30 log entries must fit below Gyro aim's words");
+_Static_assert(UP_OUR_PROBE == GPB_SLOT_PTR && GPB_SLOT_CNT + 8u <= UP_OUR_PROBE + 16u,
+               "user_patches.inc UP_OURS: the settings probe's words moved");
 
 /* The launch hook's second-allocator log (reghook.c hook2: every direct-memory request the game makes through that
  * import after its registration, its result and the largest free run left), printed as it grows - if the game dies
@@ -369,7 +383,7 @@ static void poll_alloc_log(pid_t pid, uintptr_t base) {
     static int late_shown = 0;
     if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC)
         return;
-    const uint64_t n = rs.h2_n > 64 ? 64 : rs.h2_n;
+    const uint64_t n = rs.h2_n > REG_H2_MAX ? REG_H2_MAX : rs.h2_n;
     for (; shown < n; shown++) {
         const struct h2_ent *x = &rs.h2[shown];
         out("  game alloc #%lu: %lu MiB (%#lx) type %d in [%#lx, %#lx) -> rc %#x phys %#lx; then largest free run "
@@ -634,7 +648,7 @@ static int switch_is_normal(const char *sw) {
                                        "m2inj.txt",   "pad.txt",      "preset-list.txt", "xml-list.txt", "uimask-ok.txt",
                                        "profile.txt", "preset-auto", "quiet",
                                        "status.txt",  "status.txt.tmp"}; /* the FG status file for overlays */
-    static const char *const START[] = {"flow", "patch-", "xml-", "profile-"};
+    static const char *const START[] = {"flow", "patch-", "xml-", "vp-", "profile-"}; /* vp-: VI-Patch picks, its files */
     for (size_t i = 0; i < sizeof(FG_SETTINGS) / sizeof(FG_SETTINGS[0]); i++)
         if (!strcmp(sw, FG_SETTINGS[i]))
             return 1;
@@ -650,17 +664,43 @@ static int switch_is_normal(const char *sw) {
  * profiles see them. The game is not running yet, so its own version is not known here: the launch hook's "game
  * check" line says whether the copy is the build this was made for - in the loader log, which is in the bundle (this
  * launch's lines are in the next start's bundle, as ps5-fg-loader-prev.txt). */
+/* the console's model name (CFI-1216A, CFI-7xxx on a Pro) from libkernel's sceKernelGetHwModelName, as ViceTuner's
+ * detect_ps5_pro (HSgod, GPL-3.0) reads it; "" when it cannot be read. For the log and the report only. */
+static void one_model_name(char *name, size_t cap) {
+    static const char *const libs[] = {"libkernel_sys.sprx", "libkernel.sprx"};
+    name[0] = 0;
+    for (size_t i = 0; i < sizeof(libs) / sizeof(libs[0]); i++) {
+        uint32_t h = 0;
+        if (kernel_dynlib_handle(getpid(), libs[i], &h) != 0)
+            continue;
+        const intptr_t a = kernel_dynlib_dlsym(getpid(), h, "sceKernelGetHwModelName");
+        if (!a)
+            continue;
+        char buf[64];
+        memset(buf, 0, sizeof(buf));
+        if (((int (*)(char *))a)(buf) != 0)
+            return;
+        size_t n = 0;
+        for (; n + 1 < cap && n < sizeof(buf) - 1 && buf[n] >= 0x20 && buf[n] < 0x7f; n++)
+            name[n] = buf[n];
+        name[n] = 0;
+        return;
+    }
+}
 static void one_report(int model, int64_t dms_mib, uint32_t fw) {
-    char head[900];
+    char head[900], hw[40];
     static char on[2048];
+    one_model_name(hw, sizeof(hw));
+    out("console model: %s\n", hw[0] ? hw : "not known (sceKernelGetHwModelName)");
     snprintf(head, sizeof(head),
              "build: ps5-fg one payload (" ONE_NAME ")\n"
              "made for: " TITLE_ID " version " UP_APPVER ", code fingerprint %016lx\n"
              "firmware: %x.%02x (%#x)\n"
+             "console model: %s\n"
              "console: %s (direct memory %lld MiB)\n"
              "game: " TITLE_ID "; the version of your copy is checked when it launches - see the \"game check\" lines of the "
              "loader log\n",
-             (unsigned long)FP_HASH, (fw >> 24) & 0xff, (fw >> 16) & 0xff, fw,
+             (unsigned long)FP_HASH, (fw >> 24) & 0xff, (fw >> 16) & 0xff, fw, hw[0] ? hw : "not known",
              model == GP_MODEL_PRO ? "PS5 Pro" : model == GP_MODEL_BASE ? "base PS5" : "not known", (long long)dms_mib);
     st_on_line(on, sizeof(on));
     rp_bundle(head, on);
@@ -738,6 +778,9 @@ int main(void) {
         m2inj_wait_launch_s = -1;
         out("armed by the auto-launcher: launch the game whenever you like\n");
     }
+#if !ONE_CONTROL
+    one_codemem_pick(); /* VI-Patch step 2: code memory's mode for this launch, before m2inj writes anything */
+#endif
     const int m2 = m2inj_main();
     if (m2 == 3) { /* m2inj: no profile - the firmware version could not be read (or a FW_REFUSE_UNKNOWN build) */
         const uint32_t fw = kernel_get_fw_version();
@@ -774,6 +817,14 @@ int main(void) {
                "/data/ps5-framegen-logs/ps5-fg-loader.txt");
         return 1;
     }
+    if (m2 == 5) { /* code memory (VI-Patch step 2): the first stage went to the game's own RegisterBuffers2 */
+        out("Code memory could not be used at this launch and the game ran its own display registration: frame "
+            "generation is off at this launch. The next launch uses the old placement and the launches are counted "
+            "towards turning code memory off (see the \"code memory\" lines).\nps5-fg: done\n");
+        notify("Frame generation is off at this launch: code memory could not be used.\nSee "
+               "/data/ps5-framegen-logs/ps5-fg-loader.txt");
+        return 1;
+    }
     if (m2 != 0) {
         out("the launch hook did not complete (see the m2inj lines). Close the game and send this again.\n"
             "ps5-fg: done\n");
@@ -800,6 +851,7 @@ int main(void) {
         out("ps5-fg: done\n");
         return 1;
     }
+    up_vp_world_reached(); /* VI-Patch picks on trial passed (user_patches.inc; a launch that never gets here holds them) */
     if (find_game() != pid) {
         out("the game restarted (pid changed): its new instance has no extra buffers. Close it, send this again.\n"
             "ps5-fg: done\n");
@@ -841,8 +893,13 @@ int main(void) {
     }
     watch_registrations(pid, base, "before the module load");
     step("Frame generation is loading.\nIt takes up to a minute. Keep playing, do not close the game.");
+#if !ONE_60
+    (void)unlink(TR_THUNK_FILE); /* the Trainer: the module writes its tick's addresses anew (trainer.inc) */
+    (void)unlink(LK_THUNK_FILE); /* the look tick: the same (lookhook.inc) */
+#endif
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
+    one_codemem_world(pid, base); /* VI-Patch step 2: a good or a bad launch when code memory was in use */
     /* the loader's verdict, in words (its own lines above are marked "module:") */
     if (r == 5)
         out("The module started in the game, but its marker file in /data is missing: on this console the game seems unable "
@@ -860,6 +917,12 @@ int main(void) {
 #if !ONE_60 /* the 30->60 module has no overlay */
     if (r == 0 || r == 5)
         sensors_start(pid);
+#endif
+#if !ONE_60 /* the Trainer (test): its script tick, only with /data/ps5-fg-trainer */
+    if (r == 0 || r == 5)
+        trainer_install(pid, base);
+    if (r == 0 || r == 5)
+        look_install(pid, base); /* the look tick (ViceTuner port V3): only with /data/ps5-fg-look */
 #endif
 #if !ONE_60 /* the 30->60 module has no apply hook to publish the inputs */
     if (r == 0 || r == 5)

@@ -3,7 +3,9 @@
  * "Game patches" page writes them; they apply at the next launch):
  *   fps-unlock | fps-40 | fps-full (one of the three), noblur, pssr-off, fpscounter, weather | weather-story (one of
  *   the two: the story fix wins), gpumem (base PS5),
- *   fov-110 | fov-120 | fov-130 | fov-140 (one of the four: the menu's Field of view); closefix is on unless
+ *   fov-70 | fov-80 | fov-90 | fov-110 | fov-120 | fov-130 | fov-140 (one of the seven: the menu's Field of view,
+ *   live once in - m3b3/menu.inc fov_live); qualitylock, lodlock (ViceTuner's tables: the LOOK & WORLD page);
+ *   closefix is on unless
  *   /data/ps5-fg-patch-closefix-off (v0.7: no menu row); lightgfx is on by itself on a base PS5 unless
  *   /data/ps5-fg-patch-lightgfx-off, on a Pro (or a console not known) only with /data/ps5-fg-patch-lightgfx (F4z:
  *   ported from Swordpdf/ps5-mvfg 17acf86 - no menu row in the FSR4 fork, its Game patches page has no room);
@@ -399,6 +401,13 @@ static void gp_apply_res_profile(pid_t pid, uintptr_t base, int prof, int keep_p
 }
 
 #include "user_patches.inc" /* the players' own XML patches */
+/* both lists the menu reads: the Your XML patches page's and the VI-Patch page's (with our pieces' sizes, cave.inc) */
+static void up_write_lists(void) {
+    uint32_t sz[VP_NPIECES];
+    one_cave_sizes(sz);
+    up_write_list();
+    up_write_vp_list(sz);
+}
 static void st_at_game_launch(void); /* settings.inc: a settings.txt edited while this payload waited for the launch */
 
 /* 0: the game's code is not readable yet (call again); 1: done (applied, skipped or nothing switched on) */
@@ -590,7 +599,8 @@ int one_patch_game(int pid) {
     const int seriess = ss_wanted(model, &ss_level, &ss_allow, &ss_page), keytest = ss_keytest_wanted();
     if (!n && !restore && !res_prof && !up_want && !gfxtab && !gfxprobe && !seriess && !keytest) {
         out("game patches: none switched on\n");
-        up_write_list();
+        up_snapshot_padding((pid_t)pid, base); /* if readable yet: the VI-Patch list's #taken */
+        up_write_lists();
         return 1;
     }
     uint8_t cur[512]; /* a line of a game patch at a time (the Field of view's code: 302 bytes) */
@@ -602,6 +612,7 @@ int one_patch_game(int pid) {
     for (int i = 0; i < GP_COUNT; i++)
         if (want[i] && rd((pid_t)pid, base + GP_PATCHES[i].lines[0].addr - GP_BASE, cur, GP_PATCHES[i].lines[0].len) != 0)
             return 0;
+    up_snapshot_padding((pid_t)pid, base); /* before anything is written: the VI-Patch list's #taken */
     const int stopped = (kill(pid, SIGSTOP) == 0);
     if (stopped)
         for (int i = 0; i < 50 && proc_stopped(pid) != 1; i++)
@@ -689,6 +700,6 @@ int one_patch_game(int pid) {
                 break;
         }
     out("game patches: %d applied%s%s\n", applied, applied ? ": " : "", done);
-    up_write_list();
+    up_write_lists();
     return 1;
 }

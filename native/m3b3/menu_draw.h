@@ -32,6 +32,17 @@
 #else
 #include "fan_switch.h"
 #endif
+/* the Menu button row: its values, help and the pad logic (menu.inc runs it; tests/menu_key_test.cpp) */
+#include "menu_key.h"
+/* the VI-Patch page (pages 18 / 19): VI-Patch's entries table and the code room check, shared with the payload
+ * (native/one/user_patches.inc); a flat copy beside this file is the fallback (setup.sh stages them, with cave_layout.h) */
+#if __has_include("../one/vipatch_rows.h")
+#include "../one/vipatch_rows.h"
+#include "../one/vp_room.h"
+#else
+#include "vipatch_rows.h"
+#include "vp_room.h"
+#endif
 
 #define MD_W 1024
 #define MD_H 1152
@@ -87,8 +98,9 @@ enum
     IT_ANTILAG,  /* tuning: Anti-Lag 2-style pre-input pacer (/data/ps5-fg-antilag) */
     IT_F4JIT,    /* upscaling, F4 builds only: the sign of FSR4's jitter - both negated (default) / the game's / x / y
                   * (/data/ps5-fg-fsr4-jit-game, -jit-x, -jit-y) */
-    IT_F4EXP,    /* upscaling, F4 builds only (F4e): FSR4's exposure moves smoothly (default) / in steps with a history
-                  * reset, as up to F4d (/data/ps5-fg-fsr4-exp-step) */
+    IT_F4EXP,    /* upscaling, F4 builds only (F4e; not on a page since v0.9): FSR4's exposure - SMOOTH (i6, default) /
+                  * STEP with a history reset, as up to F4d / SMOOTH F7C / HOLD (/data/ps5-fg-fsr4-exp-step, -exp-f7c,
+                  * -exp-hold) */
     IT_F4TAA,    /* upscaling, F4 builds only (F4f, experimental): the game's TAA runs under FSR4 (default) / its
                   * dispatches are skipped on frames with FSR4's block (/data/ps5-fg-fsr4-skip-taa; fsr4_f4.inc) */
     IT_F4LUP,    /* game patches, F4 builds only (F4g): the launch render (BALANCED / FAST / PERF 1116P) goes into the
@@ -103,7 +115,8 @@ enum
     IT_TAAMODE,  /* game patches: PS5 Pro, PSSR at 35 % or the game's TAA (/data/ps5-fg-patch-ps5-preset-taa, next launch) */
     IT_ULKEEP,   /* upscaling: the Upscaling picks kept across launches (/data/ps5-fg-upscale-keep, upscale_live.inc) */
     IT_LODBIAS,  /* upscaling: the game's texture LOD bias (lod_bias.inc, /data/ps5-fg-lodbias-auto) */
-    IT_FOV,      /* game patches: Field of view (/data/ps5-fg-patch-fov-110 .. -140, next launch) */
+    IT_FOV,      /* game patches: Field of view (/data/ps5-fg-patch-fov-70 .. -140, next launch; live while the view
+                  * code is in: md_fov_live) */
     IT_WSTORY,   /* game patches: Story Mode Weather Fix (VI-Patch's Weather fix 3.3: the season follows the story
                   * chapter; /data/ps5-fg-patch-weather-story, next launch; one weather patch at a time with
                   * IT_WEATHER) */
@@ -114,7 +127,22 @@ enum
                   * payload / auto-launcher writes it to the fan controller, sensors.inc) */
     IT_FGMULT,   /* main, F4 builds (F5g): the generated-frame count in UNLOCK FG 120HZ on the x3 / x4 layout, live -
                   * DYNAMIC (by the frame rate) / X2 (/data/ps5-fg-f5-nodyn) / X3 (-f5-pin3) / X4 (-f5-pin4) */
+    IT_LOOKWORLD, /* tuning (ViceTuner port V2): an action row -> the LOOK & WORLD page (MD_LK, menu_lk.h) */
+    IT_MENUKEY,   /* tuning (owner 12-13): the buttons that open the menu, menu_key.h's MK_* (/data/ps5-fg-menukey-*,
+                   * live); on Game patches in a build with LSFG while LSFG runs in HDR (md_build_pages) */
+    IT_OVLPOS,    /* tuning (owner 12-16): where the stats bar sits - TOP (default) / BOTTOM / AUTO (bottom while OnionHEN
+                   * Mod's bar is set to the top), live (/data/ps5-fg-statbar-bottom, -statbar-auto; menu.inc
+                   * menu_bar_kind); CORNER is shown only (/data/ps5-fg-statbar-old set by hand). On Game patches,
+                   * under Overlay, when Tuning has no room (md_build_pages) */
     IT_COUNT
+};
+/* IT_OVLPOS's values (the last one shown only) */
+enum
+{
+    OVLPOS_TOP,
+    OVLPOS_BOTTOM,
+    OVLPOS_AUTO,
+    OVLPOS_CORNER
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
  * no value stands for - the menu leaves those switches alone until the row is changed) */
@@ -143,6 +171,13 @@ enum
     F4S_MS_FAILED, /* the build failed this session */
     F4S_MS_OFF,    /* not this session: /data/ps5-fg-f4s-off, the last build did not finish, no diet store */
     F4S_MS_COUNT
+};
+/* F4t (fsr4/fsr4_f4t.inc, G6_FSR4_LSFG=1): LSFG's state for the Generator row - F4S_MS_*, then two of its own */
+enum
+{
+    MD_F4T_MS_4K = F4S_MS_COUNT, /* LSFG picked at Output 4K without /data/ps5-fg-f4t-4k: MOTION there */
+    MD_F4T_MS_SDR,               /* 10-bit buffers and no usable 10-bit views: MOTION in HDR */
+    MD_F4T_MS_COUNT
 };
 enum
 {
@@ -201,6 +236,9 @@ enum
 #ifndef G6_FSR4_F4
 #define G6_FSR4_F4 0 /* PC menu_preview.cpp, and every build but the F4 one */
 #endif
+#ifndef G6_FSR4_LSFG
+#define G6_FSR4_LSFG 0 /* F4t: LSFG beside FSR4 - the owner's console only (setup.sh) */
+#endif
 #define MD_UPS_PICK (G6_FSR4_F4 ? 4 : 2)
 /* the names shown (2026-12-05, the owner's): FSR4-SOLIZ is the student, FSR4 the teacher (2026-12-04: FSR4-SOLIZ
  * LITE / FSR 4.1.2; up to F4h they read FSR4 / FSR4 FULL). Display only: the switches (upscaler-fsr4,
@@ -226,10 +264,46 @@ static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
 /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling; F4z2 part B: 5 Game graphics, 6 Shadows,
  * 7 Lighting, 8 Draw distance, 9 Effects and water (MD_GG, md_build_gg_pages); F4z3: 10 Textures, 11 Post and more
- * (the full list: reached only with /data/ps5-fg-patch-gamegfx-full) */
-#define MD_PAGES 12
+ * (the full list: reached only with /data/ps5-fg-patch-gamegfx-full); LOOK & WORLD: MD_LK (12); the Trainer: MD_TR (13)
+ * and, round 2 (THIET-KE-TRAINER2.md 3.1), its four pages PLAYER, WEAPONS, VEHICLE, WORLD (14..17), opened from its
+ * first four rows; the VI-Patch page: 18 its hub, 19 a group, the built-in entries or the new ones (MD_VP / MD_VPG,
+ * md_vp_build; reached from page 3's first row) */
+#define MD_LK 12  /* LOOK & WORLD (menu_lk.h, ViceTuner port): Tuning's last row */
+#define MD_TR 13  /* the Trainer (menu_tr.h): Triangle from any page of the open menu but its own four */
+#define MD_TRP 14 /* PLAYER  (menu_tr.h) */
+#define MD_TRW 15 /* WEAPONS */
+#define MD_TRV 16 /* VEHICLE */
+#define MD_TRO 17 /* WORLD   */
+#define MD_TR_IS_SUB(p) ((p) >= MD_TRP && (p) <= MD_TRO)
+#define MD_VP 18  /* the VI-Patch page's hub */
+#define MD_VPG 19 /* a group of it, its built-in entries or its new ones */
+#define MD_PAGES 20
 #define MD_MAX_ITEMS 10 /* rows on a page, at most (F4r: the upscaling page's ninth, 72 px a row; the merge of v0.9: the game patches page's tenth in F4 builds, 64 px a row) */
 #define MD_MAX_VALS 16
+/* V1 (THIET-KE-VICETUNER-PORT.md 3.1): the Field of view row's values as percents (0: OFF), one switch each
+ * (/data/ps5-fg-patch-fov-<pct>, native/one/patches.inc). The view code (VI-Patch's view cave, our make_xml.py fov())
+ * reads its percent from a live word in the game's data (VI-Patch's payload writes it; 0 without it), else from the
+ * launch word the entry applied at launch wrote, else 100. So once the code is in, the row changes the view at once by
+ * the live word; with no code in (launch word 0) a pick waits for the next launch. Game code is execute-only inside
+ * the game, so the launch word (in the read-only segment's padding) is the one way to tell the code went in. */
+#define MD_FOV_NVALS 8
+#define MD_FOV_VA_LIVE 0xe7c7f80u   /* the live word (bss, the writable tail the layout keeps free) */
+#define MD_FOV_VA_LAUNCH 0x9ec9f08u /* the launch word (XML 0x0a2c9f08) */
+static const int MD_FOV_PCT[MD_FOV_NVALS] = {0, 70, 80, 90, 110, 120, 130, 140};
+/* a launch word written by a view-code entry: ours (70..90, 110..140) or VI-Patch's own in the same ranges */
+static inline bool md_fov_code_in(uint32_t launch_word)
+{
+    return (launch_word >= 70u && launch_word <= 90u) || (launch_word >= 110u && launch_word <= 140u);
+}
+/* the row's pick -> the live word: true (and *word) when it is to be written - the view code went in at launch; OFF
+ * writes 100, the view as shipped (the code multiplies by percent / 100) */
+static inline bool md_fov_live(int pick, uint32_t launch_word, uint32_t *word)
+{
+    if (!md_fov_code_in(launch_word))
+        return false;
+    *word = pick > 0 && pick < MD_FOV_NVALS ? (uint32_t)MD_FOV_PCT[pick] : 100u;
+    return true;
+}
 struct md_item
 {
     const char *icon, *label;
@@ -252,7 +326,7 @@ static const md_item MD_IT[IT_COUNT] = {
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},
     {"☀", "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
      "Vibrance & highlight-safe contrast in the RCAS pass.\nApplies at once (SDR + HDR; free when RCAS is on)."},
-    {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
+    {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, the menu button, scene changes,\ncharacter guard, LSFG settings, your own presets."},
     {"⚙", "Game patches", 0, {}, "Overlay, blur, intro, weather, view, auto-launch and\nyour own XML patches: no PS Patch System needed."},
     {"▣", "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
     {"▦", "UI masks", 3, {"ON", "OFF", "SHOW"},
@@ -276,15 +350,16 @@ static const md_item MD_IT[IT_COUNT] = {
                 * The first four keep their places: the switches in /data are theirs */
     {"▦", "Launch resolution", 6,
      {"QUALITY 1440P", "BALANCED 1260P", "FAST 1188P", "PERF 1116P", "PERF 1080P", "PERF 720P"},
-     "The game’s launch render: lower is faster. PERF 1080P /\n720P keep a 1440p output (untested). At the next launch."},
+     "The game’s launch render: lower is faster. PERF 1080P /\n720P keep a 1440p output. At the next launch."},
 #else
     {"▦", "Launch res.", 4, {"QUALITY 1440P", "BALANCED 1260P", "FAST 1188P", "PERF 1116P"},
      "The game’s launch render resolution, upscaled to 4K:\nlower is faster (GPU headroom). At the next launch."},
 #endif
     {"⚡", "Auto-launch", 2, {"ON", "OFF"},
      "With the auto-launcher ELF. OFF: launches run without\nframe generation until it is started again."},
-    {"◈", "Your XML patches", 0, {},
-     "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-fg-patches/ or its xml_prospero folder."},
+    /* the VI-Patch page (THIET-KE-VIPATCH-MENU.md 1.1): its way in is this row's page */
+    {"◈", "VI-Patch & XML patches", 0, {},
+     "VI-Patch's file and your own patches in the PS Patch\nSystem's XML format. Applied at the next launch."},
     {"▦", "Output", 2, {"1440P", "4K"}, ""}, /* help: MD_OUT_HELP */
     {"◷", "Render resolution", 3, {"1440P", "1080P", "720P"}, /* from the launch render down (md_page_set) */
      "Below the output, the game’s TAA upscales: more fps, a\nsofter picture. Applies at once (a short hitch)."},
@@ -294,12 +369,12 @@ static const md_item MD_IT[IT_COUNT] = {
      "Paces controller input just before GPU/frame deadlines\n(-11 to -20 ms latency, no FPS drop). Applies at once."},
     {"≋", "FSR4 jitter", 4, {"BOTH FLIPPED", "GAME", "X FLIPPED", "Y FLIPPED"},
      "Test: the jitter’s sign given to both FSR4 upscalers.\nBOTH FLIPPED is the default. GAME: the game’s. At once."},
-    {"☀", "FSR4 exposure", 2, {"SMOOTH", "STEP"},
-     "SMOOTH: FSR4’s exposure follows the scene, no history\nreset. STEP: resets at each stop (as before). At once."},
+    {"☀", "FSR4 exposure", 4, {"SMOOTH", "STEP", "F7C", "HOLD"},
+     "SMOOTH: follows the scene, held when steady. STEP: resets\nat each stop. F7C: as up to F7c. HOLD: test. At once."},
     {"⚡", "Game TAA under FSR4", 2, {"RUN", "SKIP"},
      "Test. SKIP: the game’s TAA is not computed under FSR4.\nAlpha stays old; TAA ghosts briefly after. At once."},
     {"▦", "Launch upscale", 2, {"OFF", "TO 1440P"},
-     "TO 1440P: 1260P / 1188P / 1116P render into a 1440p\noutput, so FSR4 can run (untested). At the next launch."},
+     "TO 1440P: 1260P / 1188P / 1116P render into a 1440p\noutput, so FSR4 can run. At the next launch."},
     /* F4i; F5: ON X3; F5d: ON X4; help: MD_F4FG_HELP / MD_F5_X3_HELP / MD_F5_X4_HELP (md_page_set) */
     {"✦", "Frame gen", 4, {"OFF", "ON", "ON X3", "ON X4"}, ""},
     {"◉", "Capture comparison", 0, {}, /* F4k; help: the last run's result once there is one (md_page_set) */
@@ -314,8 +389,10 @@ static const md_item MD_IT[IT_COUNT] = {
      "ON: these picks come back each launch (one short hitch\nonce loaded)."},
     {"◈", "Texture detail", 2, {"OFF", "AUTO"},
      "The game’s own texture LOD bias. AUTO: textures as\nsharp as the render size allows. Applies at once."},
-    {"◉", "Field of view", 5, {"OFF", "110 %", "120 %", "130 %", "140 %"},
-     "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
+    /* V1 (THIET-KE-VICETUNER-PORT.md 3.1): 70 / 80 / 90 % beside the four wider ones; live while the view code is in
+     * (menu.inc fov_live, md_fov_live below) */
+    {"◉", "Field of view", MD_FOV_NVALS, {"OFF", "70 %", "80 %", "90 %", "110 %", "120 %", "130 %", "140 %"},
+     "Third-person view, narrower or wider. Changes at\nonce while the view code is in. From OFF: next launch."},
     {"☀", "Story Mode Weather Fix", 2, {"OFF", "ON"},
      "The season follows the story chapter, not winter all\ngame (VI-Patch’s fix). Next launch; Dynamic weather off."},
     {"☰", "Graphics menu", 2, {"OFF", "ON"},
@@ -329,6 +406,13 @@ static const md_item MD_IT[IT_COUNT] = {
      * F6f: picking X3 / X4 with Frame gen ON (Generator FSR3) raises Frame gen to ON X3 / ON X4 (menu.inc) */
     {"✦", "Multiplier", 4, {"DYNAMIC (BETA)", "X2", "X3", "X4"},
      "UNLOCK FG 120HZ, FSR3. DYNAMIC (beta): by frame rate.\nX3: 40 real fps, X4: 30. X2 / X3 / X4: its layout next launch."},
+    /* ViceTuner port V2 (THIET-KE-VICETUNER-PORT.md 3.2) */
+    {"◈", "Look & world", 0, {}, "Colour looks, film grain, lens effects and the\nquality locks. From ViceTuner by HSgod."},
+    {"◉", "Menu button", MK_COUNT, MK_PILLS, ""}, /* help: MK_HELP (menu_key.h, md_page_set) */
+    /* owner 12-16: the stats bar went to the bottom because OnionHEN Mod's config.ini says its bar is on at the top,
+     * while OnionHEN Mod was not running - the file says the setting, not that the bar shows. TOP is the default now */
+    {"▤", "Overlay position", 3, {"TOP", "BOTTOM", "AUTO", "CORNER"},
+     "Where the STATS bar sits (Overlay row). At once. AUTO:\nthe bottom while OnionHEN Mod’s bar is set to the top."},
 };
 static_assert(FAN_NVALS == 6, "the Fan row's values are k_fan_names");
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
@@ -368,8 +452,9 @@ static const char *const MD_COLOR_F4_OFF_HELP =
 /* F4i: the Frame gen row's help - [its value][MOTION runs beside FSR4 this session] - and, while it runs, the Mode
  * row's names and help (one generated frame a real frame; none in 40 -> 120: two do not fit beside FSR4) */
 /* F6g (owner 12-12): the row reads OFF / ON - its value keeps the layout (1 ON, 2 ON X3, 3 ON X4: the switches, the
- * help below; the Multiplier row raises it for FSR3, menu.inc) and every ON value shows what runs now: [f4fg_mult] */
-static const char *const MD_F4FG_ON_NAMES[5] = {"ON", "ON", "ON X2", "ON X3", "ON X4"};
+ * help below; the Multiplier row raises it for FSR3, menu.inc) and every ON value shows what runs now: [f4fg_mult];
+ * 5: MOTION / FSR3 refuse the render (above 1080P beside FSR4, mvfg.inc fg_render_size): no generated frames */
+static const char *const MD_F4FG_ON_NAMES[6] = {"ON", "ON", "ON X2", "ON X3", "ON X4", "ON: NEEDS 1080P"};
 /* a press: OFF from any ON; from OFF, ON at the layout it had (last_on 1..3), else 1 */
 static inline int md_f4fg_press(int cur, int last_on)
 {
@@ -392,10 +477,16 @@ static inline int md_f4fg_layout(int f4fg, bool fsr3, int mult, bool mode_40_120
     return f4fg;
 }
 static const char *const MD_F4FG_HELP[2][2] = {
-    {"MOTION frame generation beside FSR4, 30→60. ON: at the\nnext launch, with PERF 1080P / PERF 720P.",
-     "OFF at the next launch: real frames only then.\nIt runs this session until the game closes."},
-    {"ON at the next launch (PERF 1080P / PERF 720P). If\nit cannot fit beside FSR4, the FSR4 log says why.",
+    {"Frame generation beside FSR4 (the Generator row picks\nMOTION, FSR3 or LSFG). ON: at the next launch.",
+     "OFF at the next launch: no MOTION, FSR3 or LSFG, real\nframes only. It runs this session until the game closes."},
+    {"ON at the next launch. Generated frames need a render\nof 1080P or less (Upscaling: Render resolution).",
      "MOTION beside FSR4: one generated frame after each\nreal one (Mode 30→60 or UNLOCK FG). OFF: next launch."}};
+/* the row at ON: NEEDS 1080P (MD_F4FG_ON_NAMES[5]) - [0] the Render row can switch, [1] it is greyed (Upscaler OFF),
+ * [2] no Render row this launch */
+static const char *const MD_F4FG_SIZE_HELP[3] = {
+    "No generated frames: the render is above 1080P.\nUpscaling: set Render resolution to 1080P or 720P.",
+    "No generated frames: the render is above 1080P.\nUpscaling: pick GAME TAA or FSR4, then Render 1080P.",
+    "No generated frames: the render is above 1080P.\nLaunch resolution: PERF 1080P or PERF 720P, next launch."};
 /* F4j: slot 1 (MODE_60_120) is UNLOCK FG 120HZ - no cap, 1 generated after each real frame, its phase following the
  * real frame rate (loop_label_inline.inc f4j_sample, mvfg.inc pc.t0) */
 static const char *const MD_MODE_FG_NAMES[6] = {"40 LOCK 120HZ", "UNLOCK FG 120HZ", "30→60", "UNLOCK 60HZ", "OFF (30)",
@@ -447,6 +538,18 @@ static const char *const MD_GEN_F4_MOTION_HELP =
     "MOTION: the game’s motion vectors. FSR3: AMD FSR 3.1\noptical flow + interpolation, lighter. Live.";
 static const char *const MD_GEN_F4_LSFG_HELP =
     "LSFG is not in the FSR4 build: MOTION runs.\nLeft / right picks MOTION or FSR3.";
+#if G6_FSR4_LSFG
+/* F4t: LSFG offered in the Generator row (/data/ps5-fg-f4t-on) - [F4S_MS_*, MD_F4T_MS_*] while it is picked */
+static const char *const MD_GEN_F4T_HELP[MD_F4T_MS_COUNT] = {
+    "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
+    "LSFG is being built: a few seconds without\ngenerated frames. MOTION runs until then.",
+    "LSFG: no room to build it now. Leave it picked\nand restart the game. MOTION runs meanwhile.",
+    "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
+    "LSFG cannot run this session (the FSR4 log says\nwhy). MOTION runs.",
+    "LSFG cannot run this session (the FSR4 log says\nwhy). MOTION runs.",
+    "LSFG is not cleared for Output 4K beside FSR4:\nMOTION runs at 4K, LSFG at 1440P.",
+    "LSFG needs SDR on this console: its 10-bit path\nfailed. MOTION runs in HDR."};
+#endif
 static const char *const MD_GEN_F4_OFF_HELP =
     "Frame gen does not run this session (Frame gen row).\nThe generator is picked while it runs.";
 /* F6f: the Multiplier row while the Generator row is on MOTION (x2 only) */
@@ -535,15 +638,56 @@ struct md_state
     const char *f4r_help = nullptr;                        /* F4r: the render-switch test's last result */
     bool rcas_f4 = false; /* F4l: the upscaler is FSR4 (either): the Sharpness row drives the chain's RCAS */
     int f4s_gen = 0;      /* F4s step 4: FSR3's state for the Generator row (F4S_MS_*, fsr4/fsr4_f4s.inc) */
+    int f4t_gen = -1;     /* F4t: LSFG's state for the row (F4S_MS_* / MD_F4T_MS_*); -1: LSFG not offered */
+    /* the VI-Patch page's cross-check (md_vp_builtin_set): the Game patches row (IT_FOV, IT_WSTORY, IT_OVERLAY) whose
+     * change switched a VI-Patch pick off, and that row's help saying so; -1 none */
+    int vp_note_item = -1;
+    const char *vp_note_help = nullptr;
 };
+/* the Generator row's press in an FSR4 build (menu.inc): MOTION <-> FSR3, LSFG stepped over (it is not beside FSR4);
+ * F4t, LSFG offered (/data/ps5-fg-f4t-on): MOTION -> FSR3 -> LSFG and back - FSR3 before LSFG, for passing over LSFG
+ * would start its build. n: the row's values (3 with FSR3, 2 without); cur outside them: an end */
+static inline int md_f4_gen_next(int cur, int d, int n, bool lsfg_offered)
+{
+    if (!lsfg_offered)
+    {
+        int next = cur < 0 || cur >= n ? (d > 0 ? 0 : n - 1) : (cur + n + d) % n;
+        if (next == GEN_LSFG)
+            next = (next + n + d) % n;
+        return next;
+    }
+    int order[3], k = 0;
+    order[k++] = GEN_MOTION;
+    if (n > GEN_FSR3)
+        order[k++] = GEN_FSR3;
+    order[k++] = GEN_LSFG;
+    int i = -1;
+    for (int j = 0; j < k; j++)
+        if (order[j] == cur)
+            i = j;
+    return order[i < 0 ? (d > 0 ? 0 : k - 1) : (i + k + d) % k];
+}
+/* all4 (owner 12-14: LSFG picked after the Frame gen row was turned OFF - its help named MOTION alone - so nothing was
+ * built at the next launch): the Frame gen row is every generator's switch at the next launch. Picking FSR3 or LSFG on
+ * the Generator row while it is OFF turns it back ON at the layout it had (md_f4fg_press); MOTION, and a row already
+ * ON, leave it */
+static inline int md_f4fg_for_gen(int f4fg, int gen, int last_on)
+{
+    if (f4fg >= 1 || (gen != GEN_FSR3 && gen != GEN_LSFG))
+        return f4fg;
+    return md_f4fg_press(0, last_on);
+}
 /* pages 0-2 and 4: the rows that apply now (md_build_pages), with the item each one is (page 3 is built in menu.inc) */
 static md_item g_md_rows[MD_PAGES][MD_MAX_ITEMS];
 static int g_md_rowid[MD_PAGES][MD_MAX_ITEMS];
 static volatile int g_md_rcount[MD_PAGES] = {};
 /* page 3, the players' own XML patches: rows built at run time from the list the payload writes at launch (menu.inc
- * mx_build_rows; menu_preview.cpp fills samples). Every vals[] slot always points at a string. */
+ * mx_build_rows; menu_preview.cpp fills samples). Every vals[] slot always points at a string. Pages 12 and 13 (the
+ * VI-Patch page, md_vp_build) are built into the same rows: one of the three is shown at a time. */
 static md_item g_md_xitems[MD_MAX_ITEMS];
 static volatile int g_md_xcount = 0;
+static char g_md_vp_title[2][48] = {"VI-PATCH", "VI-PATCH"}; /* page MD_VPG's title (md_vp_build), two sets */
+static volatile int g_md_vp_tset = 0;
 
 static void md_page_set(int page, const int *ids, int n, const md_state &s)
 {
@@ -579,10 +723,11 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
         }
         else if (id == IT_F4FG)
         {
-            /* F6g: ON, ON X3 and ON X4 all read as what runs now (OFF stays OFF) */
+            /* F6g: ON, ON X3 and ON X4 all read as what runs now (OFF stays OFF); 5: ON: NEEDS 1080P */
             for (int j = 1; j < it.nvals && j < MD_MAX_VALS; j++)
-                it.vals[j] = MD_F4FG_ON_NAMES[s.f4fg_mult >= 0 && s.f4fg_mult <= 4 ? s.f4fg_mult : 0];
-            it.help = s.f4fg_yield ? MD_F4FG_YIELD_HELP
+                it.vals[j] = MD_F4FG_ON_NAMES[s.f4fg_mult >= 0 && s.f4fg_mult <= 5 ? s.f4fg_mult : 0];
+            it.help = s.f4fg_yield            ? MD_F4FG_YIELD_HELP
+                      : v >= 1 && s.f4fg_mult == 5 ? MD_F4FG_SIZE_HELP[s.render_top < 0 ? 2 : s.render_off ? 1 : 0]
                       : v == 3    ? MD_F5_X4_HELP[s.f5_x4                ? 1 /* F5d: ON X4 runs */
                                                    : s.f5_x4_short        ? 2 /* ...did not fit this launch */
                                                    : s.out_now == OUT_4K ? 3 /* ...Output 4K: x2 only */
@@ -622,6 +767,10 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             it.greyed = !s.f4fg_now;
             it.help = !s.f4fg_now    ? MD_GEN_F4_OFF_HELP
                       : v == GEN_FSR3 ? MD_GEN_F4_FSR3_HELP[s.f4s_gen >= 0 && s.f4s_gen < F4S_MS_COUNT ? s.f4s_gen : 0]
+#if G6_FSR4_LSFG
+                      : v == GEN_LSFG && s.f4t_gen >= 0 /* F4t: offered (/data/ps5-fg-f4t-on) */
+                          ? MD_GEN_F4T_HELP[s.f4t_gen < MD_F4T_MS_COUNT ? s.f4t_gen : 0]
+#endif
                       : v == GEN_LSFG ? MD_GEN_F4_LSFG_HELP
                                       : MD_GEN_F4_MOTION_HELP;
         }
@@ -640,6 +789,8 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
 #endif
         else if (id == IT_HUD)
             it.help = MD_HUD_HELP[v >= 0 && v <= HUD_OTHER ? v : 0];
+        else if (id == IT_MENUKEY) /* what the pick does and how to open the menu with it */
+            it.help = MK_HELP[mk_valid(v)];
         else if (id == IT_SAVE)
             it.help = s.save_help ? s.save_help : "";
         else if (id == IT_OUTPUT)
@@ -692,6 +843,8 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             else if (pick == 1 && s.ups_help)
                 it.help = s.ups_help; /* GAME TAA: the sizes it runs at now */
         }
+        if (id == s.vp_note_item && s.vp_note_help) /* a VI-Patch pick went OFF with this row's change */
+            it.help = s.vp_note_help;
         g_md_rows[page][i] = it;
         g_md_rowid[page][i] = id;
     }
@@ -733,12 +886,34 @@ static void md_build_pages(const md_state &s)
         tuning[n++] = IT_FLOW;
     if (gen == GEN_LSFG && s.hdr)
         tuning[n++] = IT_LSFGHDR;
+    /* Overlay position (owner 12-16), before Anti-Lag when Tuning keeps room for it, Anti-Lag, Fan, Save as preset and
+     * Look & world (an FSR4 build always: 10 rows at most then); else under Overlay on Game patches (a build with
+     * LSFG while LSFG runs in HDR: 8 rows there, 10 with it and the Menu button) */
+    const bool ovl_tuning = n + 5 <= MD_MAX_ITEMS;
+    if (ovl_tuning)
+        tuning[n++] = IT_OVLPOS;
     tuning[n++] = IT_ANTILAG;
-    tuning[n++] = IT_FAN; /* F5f: at most 9 rows here (LSFG in HDR: 8 before it) */
+    /* the Menu button (menu_key.h), beside Anti-Lag: Tuning has 9 rows at most with it in an FSR4 build (no LSFG
+     * there). In a build with LSFG, LSFG in HDR already fills the page's 10: there it goes on Game patches (8 rows in
+     * such a build), before Your XML patches */
+    const bool mk_tuning = n + 4 <= MD_MAX_ITEMS; /* it, Fan, Save as preset, Look & world */
+    if (mk_tuning)
+        tuning[n++] = IT_MENUKEY;
+    tuning[n++] = IT_FAN; /* F5f */
     tuning[n++] = IT_SAVE;
+    tuning[n++] = IT_LOOKWORLD; /* ViceTuner port V2: -> LOOK & WORLD (10 rows at most here) */
+    int patches[MD_MAX_ITEMS], np = 0;
+    for (int i = 0; i < npatches && np < MD_MAX_ITEMS; i++)
+    {
+        if (PATCHES[i] == IT_XML && !mk_tuning && np < MD_MAX_ITEMS - 1)
+            patches[np++] = IT_MENUKEY;
+        patches[np++] = PATCHES[i];
+        if (PATCHES[i] == IT_OVERLAY && !ovl_tuning && np < MD_MAX_ITEMS - 1)
+            patches[np++] = IT_OVLPOS;
+    }
     md_page_set(0, MAIN, (int)(sizeof(MAIN) / sizeof(MAIN[0])), s);
     md_page_set(1, tuning, n, s);
-    md_page_set(2, PATCHES, npatches, s);
+    md_page_set(2, patches, np, s);
     /* no Render resolution row without the live render resolution in this session (another upscaler, or the hook
      * could not go in) */
     /* the Upscaling page: a Pro running PSSR 35% gets Pro mode (PSSR 35% / GAME TAA, next launch); in the TAA mode
@@ -769,7 +944,7 @@ static void md_build_pages(const md_state &s)
 /* the row an item is on (-1: not on that page now) */
 static inline int md_row_of(int page, int id)
 {
-    for (int i = 0; page >= 0 && page < MD_PAGES && page != 3 && i < g_md_rcount[page]; i++)
+    for (int i = 0; page >= 0 && page < MD_PAGES && page != 3 && page < MD_VP && i < g_md_rcount[page]; i++)
         if (g_md_rowid[page][i] == id)
             return i;
     return -1;
@@ -855,6 +1030,9 @@ struct md_gg
     ss_bits skip;   /* /data/ps5-fg-seriess-skip.txt's bits */
     bool file_big;  /* /data/ps5-fg-game-graphics.txt over GG_MAX_BYTES */
     md_gg_live live;
+    /* the VI-Patch page's rule R7: a picked VI-Patch entry whose code uses the Series S words (its row's label) - the
+     * Game graphics row says these settings are skipped while it is on (seriess.inc ss_words_taken); nullptr none */
+    const char *vp_s_label;
 };
 /* what the pad needs of a row of pages 5-9 (menu.inc gg_pad) */
 struct md_gg_row
@@ -1236,6 +1414,13 @@ static void md_build_gg_pages(const md_gg &g)
                  : g.full && state == 1   ? MD_GG_ON_HELP_FULL1
                  : g.full && state == 5   ? MD_GG_ON_HELP_FULL5
                                           : MD_GG_ON_HELP[state]);
+        if (g.vp_s_label) /* the VI-Patch page's R7: the entry wins, its line 2 */
+        {
+            char l1[128];
+            const char *nl = strchr(hb[n - 1], '\n');
+            snprintf(l1, sizeof(l1), "%.*s", nl ? (int)(nl - hb[n - 1]) : (int)strlen(hb[n - 1]), hb[n - 1]);
+            snprintf(hb[n - 1], HN, "%s\nSkipped while VI-Patch's %s is on.", l1, g.vp_s_label);
+        }
     }
     {
         const int p = g.preset >= 0 && g.preset < MD_GG_NPRESETS ? g.preset : 0;
@@ -1342,15 +1527,33 @@ static int md_gg_action(md_gg &g, int page, int row, bool cross, int *to)
 }
 struct md_view
 {
-    int page; /* 0 the main page, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling, 5..11 Game graphics */
+    int page; /* 0 the main page, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling, 5..11 Game graphics, 12 LOOK & WORLD,
+               * 13 TRAINER, 14..17 its PLAYER, WEAPONS, VEHICLE, WORLD, 18 / 19 the VI-Patch page */
     int sel;
     int vals[MD_MAX_ITEMS]; /* the page's values, a row each */
     int real_fps, gen_fps;  /* < 0: still measuring */
     bool hdr;
 };
+#include "menu_tr.h" /* the Trainer page's rows (THIET-KE-TRAINER.md M4) */
+#include "menu_lk.h" /* the LOOK & WORLD page's rows (THIET-KE-VICETUNER-PORT.md 3.2-3.4) */
 static inline const md_item *md_page_items(int page, int *count)
 {
-    if (page == 3)
+    if (page == MD_TR)
+    {
+        *count = g_tr_items[0].label ? g_tr_count : 0; /* built by md_build_tr_page (trainer.inc at the start) */
+        return g_tr_items;
+    }
+    if (MD_TR_IS_SUB(page)) /* its four pages, built with it */
+    {
+        *count = g_tr_items[0].label ? TR_SUB_NROWS[page - MD_TRP] : 0;
+        return g_tr_sub_items[page - MD_TRP];
+    }
+    if (page == MD_LK)
+    {
+        *count = g_lk_items[0].label ? g_lk_count : 0; /* built by md_build_lk_page (menu_lk.inc at the start) */
+        return g_lk_items;
+    }
+    if (page == 3 || page == MD_VP || page == MD_VPG) /* built at run time (mx_build_rows, md_vp_build) */
     {
         *count = g_md_xcount;
         return g_md_xitems;
@@ -1365,7 +1568,21 @@ struct md_rgb
 {
     float r, g, b;
 };
+/* the "Vice City" look (ps5-fsr4-lite THIET-KE-VICEUI.md, after the ViceFX logo): a dusk sky and a sea in the panel's
+ * body, a striped setting sun and two palms in the header, hot pink and cyan neon, the title VICEFX. The fork's builds
+ * only: with 0 (every build but the F4 one, PC menu_preview.cpp included) the menu is upstream's, texel for texel.
+ * Layout, rows, fonts and hit areas are the same in both. */
+#ifndef MD_VICE
+#define MD_VICE G6_FSR4_F4
+#endif
+#if MD_VICE
+static const md_rgb MD_MAG = {255, 63, 164}, MD_CYAN = {95, 240, 255}, MD_VIOLET = {255, 46, 136};
+static const md_rgb MD_SUN0 = {255, 228, 107}, MD_SUN1 = {255, 138, 61}, MD_SUN2 = {255, 46, 136}; /* top to bottom */
+static const md_rgb MD_PALM = {13, 5, 24};
+#define MD_HZ (MD_INSET + 252) /* the horizon (canvas y 286): the header's hairline; the sky above, the sea below */
+#else
 static const md_rgb MD_MAG = {255, 47, 214}, MD_CYAN = {46, 230, 255}, MD_VIOLET = {150, 90, 255};
+#endif
 static const md_rgb MD_WHITE = {255, 255, 255};
 
 static inline float md_clip01(float v)
@@ -1421,11 +1638,32 @@ static inline float md_sd_rrect(float px, float py, float cx, float cy, float hw
     const float ox = md_max(qx, 0.f), oy = md_max(qy, 0.f);
     return md_sqrt(ox * ox + oy * oy) + md_min(md_max(qx, qy), 0.f) - r;
 }
-/* the border gradient: magenta top-left -> violet -> cyan bottom-right */
+/* the border gradient: magenta top-left -> violet -> cyan bottom-right (MD_VICE: the sun's orange -> hot pink -> cyan) */
 static inline md_rgb md_grad(float px, float py)
 {
     const float t = md_clip01(px / (float)g_md_cw * 0.55f + py / (float)g_md_ch * 0.45f);
+#if MD_VICE
+    return t < 0.5f ? md_mix(MD_SUN1, MD_VIOLET, t / 0.5f) : md_mix(MD_VIOLET, MD_CYAN, (t - 0.5f) / 0.5f);
+#else
     return t < 0.5f ? md_mix(MD_MAG, MD_VIOLET, t / 0.5f) : md_mix(MD_VIOLET, MD_CYAN, (t - 0.5f) / 0.5f);
+#endif
+}
+/* the panel body's colour on a canvas row (one colour a row: md_render fills a row's inside in one run). MD_VICE: the
+ * dusk sky above the horizon (#120624 -> #3d1158 at 55 % -> {138, 28, 104}, 3/4 of the way to #a3206f, so the chips
+ * keep a dark ground), the sea below it (#2a0c3f -> #07061a at the panel's foot); the step is under the hairline */
+static inline md_rgb md_body(float py)
+{
+#if MD_VICE
+    if (py < (float)MD_HZ)
+    {
+        const float t = md_clip01((py - MD_INSET) / (float)(MD_HZ - MD_INSET));
+        return t < 0.55f ? md_mix(md_rgb{18, 6, 36}, md_rgb{61, 17, 88}, t / 0.55f)
+                         : md_mix(md_rgb{61, 17, 88}, md_rgb{138, 28, 104}, (t - 0.55f) / 0.45f);
+    }
+    return md_mix(md_rgb{42, 12, 63}, md_rgb{7, 6, 26}, md_clip01((py - MD_HZ) / (float)(MD_H - MD_INSET - MD_HZ)));
+#else
+    return md_mix(md_rgb{27, 15, 51}, md_rgb{10, 18, 34}, py / MD_H);
+#endif
 }
 
 /* ---- the canvas: MD_W x MD_H, premultiplied RGBA, 0..65535 = 0..1 ---- */
@@ -1524,7 +1762,7 @@ static const char *md_caps(const char *s, char *out, size_t cap)
 enum
 {
     MD_PLAIN,
-    MD_TITLE_GRAD /* white -> pink downwards (the title) */
+    MD_TITLE_GRAD /* white -> pink downwards (the title; MD_VICE: a paler pink, the logo's word) */
 };
 static float g_md_text_a = 1.f; /* text opacity (md_stext's shadow) */
 static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rgb k, int style)
@@ -1536,7 +1774,8 @@ static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rg
             continue;
         md_rgb kk = k;
         if (style == MD_TITLE_GRAD)
-            kk = md_mix(MD_WHITE, md_rgb{255, 170, 235}, md_clip01(((float)y + 0.5f - (MD_INSET + 50)) / 80.f));
+            kk = md_mix(MD_WHITE, MD_VICE ? md_rgb{255, 194, 230} : md_rgb{255, 170, 235},
+                        md_clip01(((float)y + 0.5f - (MD_INSET + 50)) / 80.f));
         for (int i = 0; i < g->w; i++)
         {
             const int x = ox + g->xoff + i;
@@ -1632,17 +1871,124 @@ static void md_capsule(uint16_t *cv, float cx, float cy, float hw, float hh, flo
         }
 }
 
+#if MD_VICE
+/* ---- the Vice City header (MD_VICE): stars, the setting sun, two palms - drawn procedurally, no bitmap ---- */
+/* the setting sun: a disc of radius r centred (cx, cy), cut at the horizon yh (nothing at or below it), yellow ->
+ * orange -> pink downwards, four stripes cut out of its lower part (wider towards the horizon), a pink glow around it
+ * up to 64 px out, never right of the panel's border */
+static void md_vice_sun(uint16_t *cv, float cx, float cy, float r, float yh)
+{
+    static const float k_stripe[4][2] = {{-0.50f, -0.46f}, {-0.36f, -0.30f}, {-0.21f, -0.13f}, {-0.04f, 0.06f}};
+    const md_rgb GLOW = {255, 79, 139};
+    const float m = 64.f;
+    int x0 = (int)(cx - r - m), y0 = (int)(cy - r - m), x1 = (int)(cx + r + m + 1), y1 = (int)yh;
+    md_box(x0, y0, x1, y1);
+    if (x1 > MD_W - MD_INSET - 4)
+        x1 = MD_W - MD_INSET - 4;
+    for (int y = y0; y < y1; y++)
+    {
+        /* the fill by the row's height in the visible part; v: the row from the centre, in radii */
+        const float py = (float)y + 0.5f, v = (py - cy) / r, g = md_clip01((py - (cy - r)) / (yh - (cy - r)));
+        const md_rgb k = g < 0.5f ? md_mix(MD_SUN0, MD_SUN1, g / 0.5f) : md_mix(MD_SUN1, MD_SUN2, (g - 0.5f) / 0.5f);
+        bool cut = false;
+        for (int i = 0; i < 4; i++)
+            cut = cut || (v >= k_stripe[i][0] && v < k_stripe[i][1]);
+        for (int x = x0; x < x1; x++)
+        {
+            const float dx = (float)x + 0.5f - cx, dy = py - cy;
+            const float d = md_sqrt(dx * dx + dy * dy) - r; /* < 0 inside the disc */
+            if (d > m)
+                continue;
+            uint16_t *c = md_px(cv, x, y);
+            if (d > 0.f)
+                md_over(c, GLOW, 0.50f * md_exp(-d / 16.f));
+            else if (cut) /* a stripe: the glow's colour, the sky through it */
+                md_over(c, GLOW, 0.42f);
+            if (!cut)
+                md_over(c, k, md_clip01(0.5f - d));
+        }
+    }
+}
+/* a blade - a frond or a trunk: the area between two parabolas along its main axis (x, or y if vert), from the origin
+ * to (ex, ey). Edge A: the chord + ha 4t(1-t); edge B: the chord + wa (1-t) + wb t + hb 4t(1-t). In palm units. */
+struct md_blade
+{
+    uint8_t vert;
+    float ex, ey, wa, wb, ha, hb;
+};
+/* blade b from (ox, oy), s px a palm unit, mirrored when mx is -1, in colour k, opaque, cut at the horizon yh;
+ * anti-aliased across the blade only */
+static void md_vice_blade(uint16_t *cv, float ox, float oy, float s, float mx, const md_blade &b, md_rgb k, float yh)
+{
+    const float eu = (b.vert ? b.ey : b.ex * mx) * s, ev = (b.vert ? b.ex * mx : b.ey) * s, sg = b.vert ? mx : 1.f;
+    const float u0 = b.vert ? oy : ox, v0 = b.vert ? ox : oy;
+    const float wa = b.wa * s * sg, wb = b.wb * s * sg, ha = b.ha * s * sg, hb = b.hb * s * sg;
+    const int ulim = b.vert ? (int)md_min((float)g_md_ch, yh) : g_md_cw;
+    const int vlim = b.vert ? g_md_cw : (int)md_min((float)g_md_ch, yh);
+    int i0 = (int)md_min(u0, u0 + eu), i1 = (int)md_max(u0, u0 + eu) + 1;
+    if (i0 < 0)
+        i0 = 0;
+    if (i1 > ulim)
+        i1 = ulim;
+    for (int i = i0; i < i1; i++)
+    {
+        const float t = md_clip01(((float)i + 0.5f - u0) / eu), q = 4.f * t * (1.f - t);
+        const float a = v0 + ev * t + ha * q, bb = v0 + ev * t + wa * (1.f - t) + wb * t + hb * q;
+        const float lo = md_min(a, bb), hi = md_max(a, bb);
+        for (int j = (int)lo; j <= (int)hi; j++)
+        {
+            if (j < 0 || j >= vlim)
+                continue;
+            const float cov = md_min((float)j + 1.f, hi) - md_max((float)j, lo);
+            md_over(b.vert ? md_px(cv, j, i) : md_px(cv, i, j), k, cov);
+        }
+    }
+}
+/* a palm with its crown at (ox, oy): six fronds and a trunk down to the horizon yh, its foot lean * mx px beside the
+ * crown; s px a palm unit, mx -1 mirrors it. The fronds are the ViceFX logo's left palm (native/tools/vicefx/logo.svg)
+ * measured from its paths, in logo pixels from the crown: tip (ex, ey), width at the crown wa, the edges' sags ha, hb
+ * (negative: arched upwards). The trunk: 7 units wide at the crown, 13 at the foot, bowed by 35 % of its lean. */
+static void md_vice_palm(uint16_t *cv, float ox, float oy, float s, float mx, float lean, float yh)
+{
+    static const md_blade k_frond[6] = {
+        {0, -106, -16, 8, 0, -22, -13}, {1, 4, -102, 6, 0, -21, -10}, {0, 110, -24, 8, 0, -24, -11},
+        {0, -96, 44, 8, 0, -18, -11},   {0, 86, 42, 8, 0, -15, -8},   {0, 88, -72, 8, 0, -13.5f, -7}};
+    const md_blade trunk = {1, lean / s, (yh - oy) / s, 7, 13, -lean * 0.35f / s, -lean * 0.35f / s};
+    md_vice_blade(cv, ox - 3.5f * s * mx, oy, s, mx, trunk, MD_PALM, yh);
+    for (int i = 0; i < 6; i++)
+        md_vice_blade(cv, ox, oy, s, mx, k_frond[i], MD_PALM, yh);
+}
+/* the header's scene, right of the title (it ends at x 448) and above the horizon, behind the header's texts: seven
+ * stars, the sun (x 720..944, its top at y 162: right of the subtitle, which ends by x 699, and of the chips, by x 713;
+ * under the sparkle, whose ink ends at y 148), a large palm right of it and a small mirrored one left of it */
+static void md_vice_scene(uint16_t *cv)
+{
+    static const short k_star[7][3] = {{520, 66, 50}, {606, 104, 38}, {668, 58, 55}, {744, 96, 34},
+                                       {800, 62, 45}, {948, 132, 42}, {566, 150, 30}}; /* x, y, alpha % */
+    for (int i = 0; i < 7; i++) /* a texel, and half as much right of it and under it */
+    {
+        const int x = k_star[i][0], y = k_star[i][1];
+        md_over(md_px(cv, x, y), MD_WHITE, (float)k_star[i][2] / 100.f);
+        md_over(md_px(cv, x + 1, y), MD_WHITE, (float)k_star[i][2] / 200.f);
+        md_over(md_px(cv, x, y + 1), MD_WHITE, (float)k_star[i][2] / 200.f);
+    }
+    const float sx = MD_W - MD_INSET - 158, hz = (float)MD_HZ;
+    md_vice_sun(cv, sx, hz - 12.f, 112.f, hz);
+    md_vice_palm(cv, sx + 80.f, hz - 88.f, 0.54f, 1.f, 30.f, hz);
+    md_vice_palm(cv, sx - 62.f, hz - 48.f, 0.34f, -1.f, -14.f, hz);
+}
+#endif
+
 /* ---- the menu ---- */
 static void md_render(uint16_t *cv, const md_view &v)
 {
     /* the panel, in one pass from transparent: outer glow, translucent body, top sheen, gradient border */
     g_md_cw = MD_W, g_md_ch = MD_H;
     const float cx = MD_W / 2.f, cy = MD_H / 2.f, hw = MD_W / 2.f - MD_INSET, hh = MD_H / 2.f - MD_INSET;
-    const md_rgb BODY0 = {27, 15, 51}, BODY1 = {10, 18, 34};
     for (int y = 0; y < MD_H; y++)
     {
         const float py = (float)y + 0.5f;
-        const md_rgb body = md_mix(BODY0, BODY1, py / MD_H);
+        const md_rgb body = md_body(py);
         const float sheen = md_clip01(1.f - (py - MD_INSET) / 220.f) * 0.05f;
         /* well inside the border (d < -3.5: no glow, no stroke) a row is one colour: worked out once */
         uint16_t in[4] = {0, 0, 0, 0};
@@ -1688,19 +2034,30 @@ static void md_render(uint16_t *cv, const md_view &v)
 
     /* header: title, subtitle, sparkle */
     const float L = MD_L;
+#if MD_VICE /* the scene behind the texts; the fork's name over a hot pink shadow 3 px down right */
+    md_vice_scene(cv);
+    md_text(cv, MF_TITLE, L + 3, MD_INSET + 37, "VICEFX", md_rgb{255, 46, 136}, 3.f);
+    md_text(cv, MF_TITLE, L, MD_INSET + 34, "VICEFX", MD_WHITE, 3.f, MD_TITLE_GRAD);
+#else
     md_text(cv, MF_TITLE, L, MD_INSET + 34, "FRAME GEN", MD_WHITE, 3.f, MD_TITLE_GRAD);
+#endif
     md_text(cv, MF_SUB, L + 2, MD_INSET + 136,
-            v.page >= MD_GG && v.page < MD_GG + MD_GG_NPAGES ? MD_GG_TITLES[v.page - MD_GG]
+            v.page == MD_TR ? "TRAINER"
+            : MD_TR_IS_SUB(v.page) ? TR_SUB_TITLES[v.page - MD_TRP]
+            : v.page == MD_LK ? "LOOK & WORLD"
+            : v.page >= MD_GG && v.page < MD_GG + MD_GG_NPAGES ? MD_GG_TITLES[v.page - MD_GG]
+            : v.page == MD_VP                      ? "VI-PATCH"
+            : v.page == MD_VPG                     ? g_md_vp_title[g_md_vp_tset & 1]
             : v.page == 4                          ? "UPSCALING"
-            : v.page == 3 ? "YOUR XML PATCHES"
+            : v.page == 3 ? "XML PATCHES" /* VI-Patch above the generic list (THIET-KE-VIPATCH-MENU.md 1.1) */
             : v.page == 2 ? "GAME PATCHES"
             : v.page == 1 ? "TUNING"
                           : G6_FSR4_F4 ? "GITHUB.COM/WINDYSTRIFE" /* F4 builds (the owner's, 2026-12-04) */
                                        : "PS5-MVFG  ·  " MD_VERSION,
-            MD_MAG, 7.f);
+            MD_VICE ? md_rgb{111, 243, 255} : MD_MAG, 7.f); /* Vice: the logo's cyan (hot pink: 4.7:1 on the sky) */
     const int sx = MD_W - MD_INSET - 150, sy = MD_INSET + 26;
     md_image(cv, g_mf_glow, sx, sy, MD_MAG, 0.9f);
-    md_text(cv, MF_SPARK, (float)sx, (float)sy, "✦", md_rgb{255, 120, 230}, 0.f);
+    md_text(cv, MF_SPARK, (float)sx, (float)sy, "✦", MD_VICE ? md_rgb{111, 243, 255} : md_rgb{255, 120, 230}, 0.f);
 
     /* status chips: real fps, generated fps, the output format */
     {
@@ -1719,9 +2076,14 @@ static void md_render(uint16_t *cv, const md_view &v)
         else
             snprintf(s, sizeof(s), "-- GEN");
         x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{245, 205, 235}, 2.f) + 56.f;
-        md_text(cv, MF_STAT, x, y, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", md_rgb{150, 158, 190}, 2.f);
+        md_text(cv, MF_STAT, x, y, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT",
+                MD_VICE ? md_rgb{196, 190, 222} : md_rgb{150, 158, 190}, 2.f); /* Vice: lighter, on the brighter sky */
     }
+#if MD_VICE /* the horizon: one pink-white line almost edge to edge */
+    md_hline(cv, MD_HZ, 1.4f, MD_INSET + 14, MD_W - MD_INSET - 14, md_rgb{255, 154, 208}, 0.8f, false);
+#else
     md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, MD_WHITE, 0.7f, true);
+#endif
 
     /* the rows (nine fit at 72 px a row, eight at 80, seven at 90, six at the mock-up's 98) */
     int count = 0;
@@ -1742,7 +2104,11 @@ static void md_render(uint16_t *cv, const md_view &v)
         }
         else if (i < count - 1) /* separators */
             md_hline(cv, ry + row_h, 0.8f, L, MD_W - L, MD_WHITE, 0.07f, false);
+#if MD_VICE /* the selected row's icon yellow, as the sun: one more mark of it */
+        const md_rgb ic = sel ? MD_SUN0 : (i % 2 == 0 ? md_rgb{111, 243, 255} : md_rgb{255, 140, 200});
+#else
         const md_rgb ic = sel ? MD_MAG : (i % 2 == 0 ? md_rgb{120, 200, 255} : md_rgb{200, 140, 255});
+#endif
         md_text(cv, MF_ICON, L + 4, rc - 30, it.icon, ic, 0.f);
         const int lf = sel ? MF_ROWB : MF_ROW;
         const md_rgb lc = it.greyed ? md_rgb{120, 126, 150} : sel ? MD_WHITE : md_rgb{226, 230, 242};
@@ -1822,6 +2188,1051 @@ static void md_render(uint16_t *cv, const md_view &v)
     const float hw_ = md_text_w(MF_FOOT, hint, 2.f) + 36.f;
     md_capsule(cv, MD_W - L - hw_ / 2.f + 6.f, yf + 14.f, hw_ / 2.f, 22.f, 22.f, FOOT, 0.f, 1.f, 0.f, 0.8f, 0.8f);
     md_text(cv, MF_FOOT, MD_W - L - hw_ + 24.f, yf, hint, md_rgb{160, 168, 196}, 2.f);
+}
+
+/* ---- the VI-Patch page (ps5-fsr4-lite THIET-KE-VIPATCH-MENU.md, step 1). VI-Patch (github.com/ZiZc3/VI-Patch, by ZiZc3
+ * and its contributors) is the player's own file: the payload runs it at launch (native/one/user_patches.inc) and
+ * nothing of it is in this repository. The payload lists its entries in /data/ps5-framegen-logs/ps5-fg-vp-list.txt
+ * (up_write_vp_list); menu.inc reads that list (md_vp_parse) and the picks (md_vp_read_picks: /data/ps5-fg-vp-<slot>,
+ * an old /data/ps5-fg-xml-<id>, a new entry's xml-<id>) and writes them back (md_vp_switches). The rest is here, with
+ * no console code, so menu_test.cpp drives every rule:
+ *   page 12, the hub: a row per group with a usable entry (Camera & controls, Characters, Gore, Picture), Built in (the
+ *            entries that are byte for byte one of this mod's patches), New in this file (entries vipatch_rows.h does
+ *            not know: plain ON / OFF), Untested entries HIDE / SHOW, Code room (FITS / NO ROOM) and the credit; with
+ *            no VI-Patch file, one row saying where to put it;
+ *   page 13: one group (a row an entry, one selector row a family), or the built-in / new entries, a screen at a time.
+ * The five frame-rate / resolution entries (vipatch_rows.h VP_F_X) are shown nowhere and counted nowhere (owner,
+ * 2026-12-13): Mode and Upscaling set those, and the payload refuses them.
+ * Rules (1.5): R1 the built-in entries are BUILT IN rows naming our row; R2 Ultrawide against Field of view - the last
+ * pick wins; R5 the Pro presets on a Pro only; R7 an entry using the Series S words says Game graphics is skipped; R8
+ * a family is one selector row; R9 a pick that leaves frame generation's code no room in the padding is refused,
+ * naming what to switch off (vp_room.h, the payload's own check); untested entries (U) greyed until the hub's SHOW;
+ * a held pick (H) says so; R10's blocked entries (X) are BLOCKED rows with the payload's reason. ---- */
+#define MD_VP_MAX 64     /* the list's entries kept (VI-Patch v1.9.5: 33) */
+#define MD_VP_RANGES 16  /* an entry's lines in the padding (v1.9.5: at most 5) */
+#define MD_VP_FIT 7      /* a list's entries on one screen; more: MD_VP_PER a screen and "More entries" */
+#define MD_VP_PER 6
+enum
+{
+    MD_VPS_NA, /* the list's states, as ps5-fg-xml-list.txt's */
+    MD_VPS_OFF,
+    MD_VPS_ON,
+    MD_VPS_APPLIED,
+    MD_VPS_ALREADY,
+    MD_VPS_SKIPPED
+};
+#define MD_VPF_X 1u  /* not usable here (the detail says why) */
+#define MD_VPF_U 2u  /* not tested with frame generation yet */
+#define MD_VPF_S 4u  /* its code uses the Series S words: Game graphics steps aside while it is on */
+#define MD_VPF_N 8u  /* the entry changed since it was picked (a newer file): applied, on trial */
+#define MD_VPF_H 16u /* held: the game did not reach its world with it on trial; its pick was taken away */
+#define MD_VPF_B 32u /* byte for byte the built-in patch md_vp_ent.builtin */
+/* the built-in rows with code in the padding (vp_room.h VP_BUILTIN_CODE), on now */
+#define MD_VPB_WSTORY 1u /* Story Mode Weather Fix */
+#define MD_VPB_FOV 2u    /* Field of view */
+#define MD_VPB_FPS 4u    /* the Overlay row's GAME FPS (the game's own counter) */
+struct md_vp_ent
+{
+    char slot[VP_SLOT_MAX]; /* "" (the list's "-"): not in vipatch_rows.h - New in this file, picked by xml-<id> */
+    char id[9];
+    char name[72];    /* VI-Patch's, as the list has it */
+    char detail[128]; /* why it was skipped or cannot be used */
+    char builtin[24]; /* MD_VPF_B: the built-in patch's id */
+    int state;        /* MD_VPS_* at the last launch */
+    unsigned flags;   /* MD_VPF_* */
+    cl_range cave[MD_VP_RANGES]; /* its lines in the padding */
+    int ncave;
+    uint32_t cave_bytes;
+    vp_hit hit;       /* vipatch_rows.h: group, family, label, help (zero for a new entry) */
+    char vlabel[48];  /* how a rule names it: its label, a family member's "Play as MANDY" */
+    bool hidden;      /* a frame-rate / resolution entry: shown nowhere */
+    bool sw;          /* its switch (vp-<slot>; a new entry's xml-<id>) as read or last written */
+    bool xml;         /* a known entry still picked by its old xml-<id>: moved to vp-<slot> at the next write */
+    bool pick0, pick; /* picked as this launch started / now */
+};
+enum
+{
+    MD_VPV_HUB,
+    MD_VPV_GROUP,
+    MD_VPV_BUILTIN,
+    MD_VPV_NEW
+};
+struct md_vp
+{
+    bool found; /* the list names VI-Patch's file */
+    char file[96];
+    int entries, known;
+    uint32_t pieces[VP_NPIECES]; /* frame generation's pieces at the last launch's mode (#pieces; an older list's seven:
+                                  * no first stage) */
+    bool pieces_ok;              /* #pieces and #taken read: the room can be worked out */
+    int codemem;                 /* code memory's mode at the last launch (#codemem, vp_room.h VP_CM_*; none: OFF) */
+    char codemem_why[96];        /* its reason, "" = none */
+    cl_range taken[CL_MAX_EXTRA]; /* the padding in use besides the picks and the built-in rows (#taken) */
+    int ntaken;
+    md_vp_ent e[MD_VP_MAX];
+    int n;
+    bool untested, untested0, untested_sw; /* the hub's Untested entries SHOW: now, at launch, its switch */
+    int model;      /* 0 not known, 1 base PS5, 2 PS5 Pro (R5) */
+    unsigned bmask; /* MD_VPB_*: the built-in rows with code in the padding that are on now (menu.inc) */
+    int view, group, off; /* page MD_VPG: MD_VPV_*, the group (VP_G_*), the first entry of a list screen */
+    int refused;          /* R9: the row (md_vp_key) a pick was refused on, -1 */
+    char refused_why[96];
+    bool fov_off;  /* R2: an Ultrawide pick switched Field of view OFF in this session */
+    int note_item; /* the Game patches row whose change switched a pick off (IT_*), -1; note_ent: that entry */
+    int note_ent;
+    char note[2][224];
+    int note_set;
+};
+/* page 12 / 13's rows: what each one is */
+enum
+{
+    MD_VPR_INFO, /* no VI-Patch file: where to put it */
+    MD_VPR_GROUP,
+    MD_VPR_BUILTIN,
+    MD_VPR_NEW,
+    MD_VPR_UNTESTED,
+    MD_VPR_ROOM,
+    MD_VPR_ABOUT,
+    MD_VPR_ENT, /* arg: the entry */
+    MD_VPR_FAM, /* arg: the family */
+    MD_VPR_MORE
+};
+struct md_vp_row
+{
+    int kind, arg, val; /* val: the value shown (menu.inc's md_view.vals) */
+};
+static md_vp_row g_md_vprow[MD_MAX_ITEMS];
+static char g_md_vp_help[2][MD_MAX_ITEMS][224]; /* two sets: the menu thread may still draw the last one */
+static char g_md_vp_lbl[2][MD_MAX_ITEMS][48];
+static const char *g_md_vp_fvals[2][MD_MAX_ITEMS][MD_MAX_VALS];
+static int g_md_vp_hset = 0;
+static const char *const MD_VP_ONOFF[2] = {"OFF", "ON"};
+static const char *const MD_VP_HIDESHOW[2] = {"HIDE", "SHOW"};
+static const char *const MD_VP_GROUP_ICON[VP_G_N] = {"◈", "◉", "★", "✂", "☀", "⚙"};
+/* the help texts (each line within MD_W - 2 * MD_L = 848 px of MF_HELP: menu_test.cpp checks them) */
+static const char *const MD_VP_NOTFOUND_HELP =
+    "Put VI-Patch's PPSA38500.xml in /data/ps5-fg-patches/\nand launch the game again. github.com/ZiZc3/VI-Patch";
+static const char *const MD_VP_ABOUT_HELP = /* the README has the whole credit line (THIET-KE-VIPATCH-MENU.md 5) */
+    "With Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-,\nidarius, Kemerd, SoftCastleCode, Raul. This mod runs it.";
+static const char *const MD_VP_UNTESTED_HELP =
+    "SHOW lets you pick the entries not tested with frame\ngeneration yet (UNTESTED). Read at the next launch.";
+static const char *const MD_VP_BUILTIN_HELP =
+    "VI-Patch entries this mod already has: each one is\nswitched on its own row (Game patches, Upscaling).";
+static const char *const MD_VP_NEW_HELP =
+    "Entries this menu does not know yet: plain ON / OFF,\neach applied at the next launch. Not tested with it.";
+static const char *const MD_VP_MORE_HELP = "The next entries in the list.\nCircle goes back.";
+static const char *const MD_VP_L2_UNTESTED = "Not tested with frame generation yet (hub: SHOW).";
+static const char *const MD_VP_L2_U_PICKED = "Not applied while the hub's Untested entries is HIDE.";
+static const char *const MD_VP_L2_HELD = "Held: the game did not start with it. Pick to retry.";
+static const char *const MD_VP_L2_SS_ON = "Game graphics settings are skipped while this is on.";
+static const char *const MD_VP_L2_SS_NEXT = "On at the next launch; Game graphics then skipped.";
+static const char *const MD_VP_L2_FOV = "Field of view goes OFF (the same game code).";
+static const char *const MD_VP_L2_FAM_NONE = "As the game ships. A value applies at the next launch.";
+
+static inline bool md_vp_slot_ok(const char *s)
+{
+    size_t n = 0;
+    for (; s[n]; n++)
+        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '-'))
+            return false;
+    /* never a switch the payload keeps for itself (/data/ps5-fg-vp-trying) or the hub's own (vp-untested) */
+    return n > 0 && n < VP_SLOT_MAX && strcmp(s, "trying") != 0 && strcmp(s, "untested") != 0;
+}
+/* an entry the menu picks and writes: not hidden, not built in, not blocked */
+static inline bool md_vp_owned(const md_vp_ent &e)
+{
+    return !e.hidden && !(e.flags & (MD_VPF_X | MD_VPF_B));
+}
+/* in one of the four groups (page 13's group rows) */
+static inline bool md_vp_in_group(const md_vp_ent &e)
+{
+    return e.slot[0] && md_vp_owned(e) && e.hit.group >= VP_G_CAMERA && e.hit.group <= VP_G_PICTURE;
+}
+/* listed under New in this file: not in a group, not built in, not hidden (a new entry, or a known one this table
+ * cannot place) */
+static inline bool md_vp_is_new(const md_vp_ent &e)
+{
+    return !e.hidden && !(e.flags & MD_VPF_B) && !md_vp_in_group(e);
+}
+/* not tested with frame generation, and the hub's Untested entries is HIDE: the payload skips it (UP_UNTESTED_WHY) */
+static inline bool md_vp_u_held(const md_vp &vp, const md_vp_ent &e)
+{
+    return (e.flags & MD_VPF_U) && !vp.untested;
+}
+/* greyed UNTESTED: as md_vp_u_held and not picked (a pick stays changeable: it can always be switched off) */
+static inline bool md_vp_untested_grey(const md_vp &vp, const md_vp_ent &e)
+{
+    return md_vp_u_held(vp, e) && !e.pick;
+}
+/* with this pick, is the entry written at the next launch (its code counts in the room)? */
+static inline bool md_vp_writes(const md_vp &vp, int i, bool pick)
+{
+    const md_vp_ent &e = vp.e[i];
+    return pick && md_vp_owned(e) && !md_vp_u_held(vp, e);
+}
+/* the Pro presets (R5): left out on a base PS5 */
+static inline bool md_vp_builtin_shown(const md_vp &vp, const md_vp_ent &e)
+{
+    return (e.flags & MD_VPF_B) && !e.hidden &&
+           !(vp.model == 1 && (strcmp(e.builtin, "ps5-preset") == 0 || strcmp(e.builtin, "ps5-preset-taa") == 0));
+}
+
+/* the payload's list (its text, cut up in place) -> vp. The picks are md_vp_read_picks'; the console model and the
+ * built-in rows' code stay as they were. */
+static void md_vp_parse(md_vp &vp, char *buf)
+{
+    const int model = vp.model;
+    const unsigned bmask = vp.bmask;
+    memset(&vp, 0, sizeof(vp));
+    vp.model = model, vp.bmask = bmask;
+    vp.refused = vp.note_item = vp.note_ent = -1;
+    bool pieces = false, taken = false;
+    char *next = nullptr;
+    for (char *line = buf; line && *line; line = next)
+    {
+        next = strchr(line, '\n');
+        if (next)
+            *next++ = 0;
+        char *cr = strchr(line, '\r');
+        if (cr)
+            *cr = 0;
+        const char *f[10] = {"", "", "", "", "", "", "", "", "", ""};
+        int nf = 0;
+        for (char *p = line; p && nf < 10;)
+        {
+            f[nf++] = p;
+            p = strchr(p, '\t');
+            if (p)
+                *p++ = 0;
+        }
+        if (line[0] == '#')
+        {
+            if (strcmp(f[0], "#file") == 0 && nf >= 4)
+            {
+                vp.found = f[1][0] && strcmp(f[1], "-") != 0;
+                snprintf(vp.file, sizeof(vp.file), "%s", f[1]);
+                vp.entries = atoi(f[2]), vp.known = atoi(f[3]);
+            }
+            else if (strcmp(f[0], "#pieces") == 0 && nf >= VP_NPIECES)
+            {
+                /* VI-Patch step 2's eighth number, the first stage, 0 when missing (an older payload: step 1). A piece
+                 * of length 0 is not in the padding at that mode (vp_room.h vp_mode_sizes): the launch hook and the
+                 * module loader both there (OFF, TRIAL) or both not (PROVEN, with a first stage); the counters always */
+                for (int k = 0; k < VP_NPIECES; k++)
+                    vp.pieces[k] = (uint32_t)strtoul(f[1 + k], nullptr, 10);
+                const uint32_t *s = vp.pieces;
+                pieces = s[VP_P_COUNTERS] > 0 && ((s[VP_P_HOOK] > 0 && s[VP_P_LOADER] > 0) ||
+                                                  (!s[VP_P_HOOK] && !s[VP_P_LOADER] && s[VP_P_STAGE] > 0));
+            }
+            else if (strcmp(f[0], "#codemem") == 0 && nf >= 2)
+            {
+                for (int k = 0; k < VP_CM_N; k++)
+                    if (strcmp(f[1], VP_CM_NAME[k]) == 0)
+                        vp.codemem = k;
+                snprintf(vp.codemem_why, sizeof(vp.codemem_why), "%s", strcmp(f[2], "-") != 0 ? f[2] : "");
+            }
+            else if (strcmp(f[0], "#taken") == 0 && nf >= 2)
+            {
+                const int k = vp_parse_ranges(f[1], vp.taken, 0, CL_MAX_EXTRA);
+                taken = k >= 0;
+                vp.ntaken = k > 0 ? k : 0;
+            }
+            continue;
+        }
+        static const char *const ST[6] = {"na", "off", "on", "applied", "already", "skipped"};
+        int st = -1;
+        for (int k = 0; k < 6; k++)
+            if (strcmp(f[1], ST[k]) == 0)
+                st = k;
+        if (nf < 6 || st < 0 || strlen(f[2]) != 8 || vp.n >= MD_VP_MAX)
+            continue;
+        const bool known = strcmp(f[0], "-") != 0;
+        if (known && !md_vp_slot_ok(f[0]))
+            continue; /* never a switch name that is not a slot */
+        md_vp_ent &e = vp.e[vp.n];
+        memset(&e, 0, sizeof(e));
+        if (known)
+            snprintf(e.slot, sizeof(e.slot), "%s", f[0]);
+        memcpy(e.id, f[2], 9);
+        e.state = st;
+        for (const char *p = f[3]; *p && strcmp(f[3], "-") != 0;)
+        {
+            const char *c = strchr(p, ',');
+            const size_t l = c ? (size_t)(c - p) : strlen(p);
+            if (l > 2 && p[0] == 'B' && p[1] == ':')
+                e.flags |= MD_VPF_B, snprintf(e.builtin, sizeof(e.builtin), "%.*s", (int)(l - 2), p + 2);
+            else if (l == 1)
+                e.flags |= p[0] == 'X' ? MD_VPF_X : p[0] == 'U' ? MD_VPF_U : p[0] == 'S' ? MD_VPF_S
+                           : p[0] == 'N' ? MD_VPF_N : p[0] == 'H' ? MD_VPF_H : 0u;
+            p += l + (c ? 1 : 0);
+        }
+        const int nc = vp_parse_ranges(f[4], e.cave, 0, MD_VP_RANGES);
+        e.ncave = nc > 0 ? nc : 0;
+        if (nc < 0) /* not readable: room for it is not known - counted as the whole padding, so it is never let in */
+            e.cave[0].va = CL_LO, e.cave[0].len = CL_HI - CL_LO, e.ncave = 1;
+        for (int k = 0; k < e.ncave; k++)
+            e.cave_bytes += e.cave[k].len;
+        snprintf(e.name, sizeof(e.name), "%s", f[5]);
+        snprintf(e.detail, sizeof(e.detail), "%s", nf > 6 ? f[6] : "");
+        if (known)
+        {
+            /* the payload's slot, as vipatch_rows.h knows it (the same header: the name gives the same slot) */
+            if (!vp_lookup(e.name, &e.hit) || strcmp(e.hit.slot, e.slot) != 0)
+            {
+                const vp_row *r = vp_row_by_slot(e.slot);
+                memset(&e.hit, 0, sizeof(e.hit));
+                e.hit.family = VP_FAM_NONE;
+                if (r)
+                {
+                    e.hit.row = r, e.hit.family = r->family, e.hit.group = r->group, e.hit.help = r->help;
+                    e.hit.builtin = r->builtin, e.hit.flags = r->flags;
+                    snprintf(e.hit.label, sizeof(e.hit.label), "%s", r->label);
+                }
+                snprintf(e.hit.slot, sizeof(e.hit.slot), "%s", e.slot);
+            }
+            e.hidden = (e.hit.row && (e.hit.row->flags & VP_F_X)) || (e.hit.flags & VP_F_X);
+        }
+        else
+            e.hit.family = VP_FAM_NONE;
+        char t[sizeof(e.vlabel)]; /* through a copy: the fields are one struct (-Wrestrict) */
+        if (!e.hit.label[0])
+        {
+            snprintf(t, sizeof(t), "%.20s", e.name);
+            memcpy(e.hit.label, t, sizeof(e.hit.label) - 1);
+            e.hit.label[sizeof(e.hit.label) - 1] = 0;
+        }
+        if (e.hit.family != VP_FAM_NONE && e.hit.family < VP_FAM_N)
+            snprintf(t, sizeof(t), "%s %s", VP_FAMILIES[e.hit.family].label, e.hit.label);
+        else
+            snprintf(t, sizeof(t), "%s", known ? e.hit.label : e.name);
+        memcpy(e.vlabel, t, sizeof(t));
+        vp.n++;
+    }
+    vp.pieces_ok = pieces && taken;
+}
+/* the picks from the switches (menu.inc: flag_on), once a launch: a known entry by its slot switch or its old
+ * xml-<id> (1.4), a new one by its xml-<id>; the hub's Untested entries */
+static void md_vp_read_picks(md_vp &vp, bool (*on)(const char *name, void *ctx), void *ctx)
+{
+    char nm[48];
+    for (int i = 0; i < vp.n; i++)
+    {
+        md_vp_ent &e = vp.e[i];
+        e.sw = e.xml = e.pick0 = e.pick = false;
+        if (!md_vp_owned(e))
+            continue; /* built in, blocked, hidden: never switched here */
+        snprintf(nm, sizeof(nm), "xml-%s", e.id);
+        if (e.slot[0])
+        {
+            e.xml = on(nm, ctx);
+            snprintf(nm, sizeof(nm), "vp-%s", e.slot);
+            e.sw = on(nm, ctx);
+        }
+        else
+            e.sw = on(nm, ctx);
+        e.pick0 = e.pick = e.sw || e.xml;
+    }
+    vp.untested_sw = vp.untested0 = vp.untested = on("vp-untested", ctx);
+}
+/* the switches the picks need now (menu.inc menu_write_switches: fn = flag_set): every entry whose pick is not its
+ * switch any more (vp-<slot>; a new entry's xml-<id>), an old xml-<id> pick of a known entry moved to its slot switch
+ * (1.4), the hub's Untested entries (vp-untested). Nothing else: never vp-trying or vp-ids.txt (the payload's).
+ * Returns how many were written. */
+static int md_vp_switches(md_vp &vp, void (*fn)(const char *name, bool on, void *ctx), void *ctx)
+{
+    int k = 0;
+    char nm[48];
+    for (int i = 0; i < vp.n; i++)
+    {
+        md_vp_ent &e = vp.e[i];
+        if (!md_vp_owned(e))
+            continue;
+        if (e.slot[0])
+        {
+            if (e.pick != e.sw || e.xml)
+            {
+                snprintf(nm, sizeof(nm), "vp-%s", e.slot);
+                fn(nm, e.pick, ctx), e.sw = e.pick, k++;
+            }
+            if (e.xml)
+            {
+                snprintf(nm, sizeof(nm), "xml-%s", e.id);
+                fn(nm, false, ctx), e.xml = false, k++;
+            }
+        }
+        else if (e.pick != e.sw)
+        {
+            snprintf(nm, sizeof(nm), "xml-%s", e.id);
+            fn(nm, e.pick, ctx), e.sw = e.pick, k++;
+        }
+    }
+    if (vp.untested != vp.untested_sw)
+        fn("vp-untested", vp.untested, ctx), vp.untested_sw = vp.untested, k++;
+    return k;
+}
+/* the built-in rows' code that is on (MD_VPB_*) from the rows' values (IT_*) */
+static inline unsigned md_vp_bmask_of(int wstory, int fov, int overlay)
+{
+    return (wstory == 1 ? MD_VPB_WSTORY : 0u) | (fov > 0 ? MD_VPB_FOV : 0u) | ((overlay & OVL_GAME) ? MD_VPB_FPS : 0u);
+}
+static const char *md_vp_bname(unsigned b)
+{
+    return b == MD_VPB_WSTORY ? "Story Mode Weather Fix" : b == MD_VPB_FOV ? "Field of view" : "the game's FPS counter";
+}
+/* the room for frame generation's needed pieces with these picks and built-in rows (vp_room.h, as the payload's gate;
+ * the pieces of the last launch's mode, #pieces): -1 fits, >= 0 the piece (VP_P_*) that has no place, -2 not known
+ * (no #pieces / #taken) */
+static int md_vp_room(const md_vp &vp, const bool *pick, unsigned bmask)
+{
+    if (!vp.pieces_ok)
+        return -2;
+    static cl_range r[CL_MAX_EXTRA + 8 + MD_VP_MAX * MD_VP_RANGES];
+    int n = 0;
+    for (int k = 0; k < vp.ntaken; k++)
+        r[n++] = vp.taken[k];
+    for (int k = 0; k < VP_NBUILTIN_CODE; k++)
+        if (((bmask & MD_VPB_WSTORY) && vp_builtin_code_of("weather-story", k)) ||
+            ((bmask & MD_VPB_FOV) && vp_builtin_code_of("fov-110", k)) ||
+            ((bmask & MD_VPB_FPS) && vp_builtin_code_of("fpscounter", k)))
+            r[n].va = VP_BUILTIN_CODE[k].va, r[n].len = VP_BUILTIN_CODE[k].len, n++;
+    for (int i = 0; i < vp.n; i++)
+        for (int c = 0; md_vp_writes(vp, i, pick[i]) && c < vp.e[i].ncave; c++)
+            r[n++] = vp.e[i].cave[c];
+    return vp_room_place(nullptr, r, n, vp.pieces, nullptr);
+}
+static inline void md_vp_picks(const md_vp &vp, bool *p)
+{
+    for (int i = 0; i < MD_VP_MAX; i++)
+        p[i] = i < vp.n && vp.e[i].pick;
+}
+/* R9: these picks leave no room - the picked entry whose removal makes room, the largest first (never `except`, the
+ * one being picked); none: *bi = the built-in row (MD_VPB_*) whose code's removal makes room, else 0 */
+static int md_vp_culprit(const md_vp &vp, bool *pick, unsigned bmask, int except, unsigned *bi)
+{
+    *bi = 0;
+    bool tried[MD_VP_MAX] = {};
+    for (;;)
+    {
+        int best = -1;
+        for (int i = 0; i < vp.n; i++)
+            if (!tried[i] && i != except && md_vp_writes(vp, i, pick[i]) && vp.e[i].cave_bytes &&
+                (best < 0 || vp.e[i].cave_bytes > vp.e[best].cave_bytes))
+                best = i;
+        if (best < 0)
+            break;
+        tried[best] = true;
+        pick[best] = false;
+        const bool fits = md_vp_room(vp, pick, bmask) == -1;
+        pick[best] = true;
+        if (fits)
+            return best;
+    }
+    for (unsigned b = MD_VPB_WSTORY; b <= MD_VPB_FPS; b <<= 1)
+        if ((bmask & b) && md_vp_room(vp, pick, bmask & ~b) == -1)
+            return *bi = b, -1;
+    return -1;
+}
+/* R9's line: what to switch off for room */
+static void md_vp_noroom(const md_vp &vp, bool *pick, unsigned bmask, int except, char *s, size_t n)
+{
+    unsigned bi = 0;
+    const int c = md_vp_culprit(vp, pick, bmask, except, &bi);
+    if (c >= 0)
+        snprintf(s, n, "No room: switch off %s first.", vp.e[c].vlabel);
+    else if (bi)
+        snprintf(s, n, "No room: switch off %s first.", md_vp_bname(bi));
+    else
+        snprintf(s, n, "No room beside frame generation's code.");
+}
+/* the members of family f in the file, in the table's order, then the new ones joined by their name (file order) */
+static int md_vp_members(const md_vp &vp, int f, int *m, int cap)
+{
+    int n = 0;
+    for (int r = 0; r < VP_NROWS; r++)
+        for (int i = 0; VP_ROWS[r].family == f && i < vp.n && n < cap; i++)
+            if (md_vp_in_group(vp.e[i]) && vp.e[i].hit.row == &VP_ROWS[r])
+                m[n++] = i;
+    for (int i = 0; i < vp.n && n < cap; i++)
+        if (md_vp_in_group(vp.e[i]) && vp.e[i].hit.family == f && !vp.e[i].hit.row)
+            m[n++] = i;
+    return n;
+}
+/* a group's rows: an entry (kind MD_VPR_ENT, arg the entry) or a family's selector (MD_VPR_FAM, arg the family), in
+ * the table's order (the design's 1.3) */
+static int md_vp_units(const md_vp &vp, int g, md_vp_row *u, int cap)
+{
+    int n = 0;
+    bool fam[VP_FAM_N] = {};
+    int m[MD_MAX_VALS];
+    for (int r = 0; r < VP_NROWS && n < cap; r++)
+    {
+        if (VP_ROWS[r].group != g)
+            continue;
+        const int f = VP_ROWS[r].family;
+        if (f != VP_FAM_NONE)
+        {
+            if (!fam[f] && md_vp_members(vp, f, m, MD_MAX_VALS - 2))
+                u[n].kind = MD_VPR_FAM, u[n].arg = f, u[n].val = 0, n++;
+            fam[f] = true;
+            continue;
+        }
+        for (int i = 0; i < vp.n && n < cap; i++)
+            if (md_vp_in_group(vp.e[i]) && vp.e[i].hit.row == &VP_ROWS[r])
+            {
+                u[n].kind = MD_VPR_ENT, u[n].arg = i, u[n].val = 0, n++;
+                break;
+            }
+    }
+    for (int f = 0; f < VP_FAM_N && n < cap; f++) /* a family whose table members are all missing: its new ones */
+        if (!fam[f] && VP_FAMILIES[f].group == g && md_vp_members(vp, f, m, MD_MAX_VALS - 2))
+            u[n].kind = MD_VPR_FAM, u[n].arg = f, u[n].val = 0, n++;
+    return n;
+}
+/* a family's values: the members a pick can reach (not blocked, not greyed untested; a picked one always); *cur the
+ * one picked now (index into m), -1 none */
+static int md_vp_fam_vals(const md_vp &vp, int f, int *m, int *cur)
+{
+    int all[MD_MAX_VALS], n = 0;
+    const int na = md_vp_members(vp, f, all, MD_MAX_VALS - 2);
+    *cur = -1;
+    for (int k = 0; k < na; k++)
+    {
+        const md_vp_ent &e = vp.e[all[k]];
+        if (md_vp_untested_grey(vp, e))
+            continue;
+        if (e.pick && *cur < 0)
+            *cur = n;
+        m[n++] = all[k];
+    }
+    return n;
+}
+/* a row's key for R9's note (an entry: its index; a family: MD_VP_MAX + the family) */
+static inline int md_vp_key(const md_vp_row &r)
+{
+    return r.kind == MD_VPR_FAM ? MD_VP_MAX + r.arg : r.arg;
+}
+/* line 2 of an entry's help (1.5), with this pick */
+static void md_vp_line2(const md_vp &vp, int i, bool pick, char *s, size_t n)
+{
+    const md_vp_ent &e = vp.e[i];
+    const bool was = e.state == MD_VPS_APPLIED || e.state == MD_VPS_ALREADY;
+    const char *why = e.detail[0] ? e.detail : "see ps5-fg-loader.txt";
+    if (e.flags & MD_VPF_X)
+        snprintf(s, n, "Cannot be used: %s", why);
+    else if (md_vp_u_held(vp, e) && !pick)
+        snprintf(s, n, "%s", MD_VP_L2_UNTESTED);
+    else if (md_vp_u_held(vp, e))
+        snprintf(s, n, "%s", MD_VP_L2_U_PICKED);
+    else if ((e.flags & MD_VPF_H) && !pick)
+        snprintf(s, n, "%s", MD_VP_L2_HELD);
+    else if (pick && (e.flags & MD_VPF_S) && e.state != MD_VPS_SKIPPED) /* R7 */
+        snprintf(s, n, "%s", was ? MD_VP_L2_SS_ON : MD_VP_L2_SS_NEXT);
+    else if (pick && e.hit.family == VP_FAM_UW && vp.fov_off) /* R2 */
+        snprintf(s, n, "%s", MD_VP_L2_FOV);
+    else if (was)
+        snprintf(s, n, "%s", !pick ? "Switched off: gone at the next launch."
+                             : (e.flags & MD_VPF_N) ? "Applied at this launch: updated since you picked it."
+                                                    : "Applied at this launch.");
+    else if (e.state == MD_VPS_SKIPPED)
+        snprintf(s, n, pick ? "Not applied at this launch: %s" : "Switched off (it was not applied: %s)", why);
+    else
+        snprintf(s, n, "%s", pick ? "Switched on: applies at the next launch." : "Off. ON applies it at the next launch.");
+}
+/* two lines into h, each cut to 848 px */
+static void md_vp_help2(char *h, size_t hn, const char *l1, const char *l2)
+{
+    char c1[256], c2[256];
+    const float w = (float)(MD_W - 2 * MD_L);
+    snprintf(h, hn, "%s\n%s", md_fit(MF_HELP, l1, w, c1, sizeof(c1)), md_fit(MF_HELP, l2, w, c2, sizeof(c2)));
+}
+/* the picks counted for the hub and page 3's VI-Patch row: owned entries picked now */
+static int md_vp_picked(const md_vp &vp)
+{
+    int k = 0;
+    for (int i = 0; i < vp.n; i++)
+        k += md_vp_owned(vp.e[i]) && vp.e[i].pick;
+    return k;
+}
+/* the changes that wait for the next launch: picks changed since it started, and the Untested switch */
+static int md_vp_changes(const md_vp &vp)
+{
+    int k = vp.untested != vp.untested0;
+    for (int i = 0; i < vp.n; i++)
+        k += md_vp_owned(vp.e[i]) && vp.e[i].pick != vp.e[i].pick0;
+    return k;
+}
+/* page 3's first row, VI-Patch ›: its help (found: the file's entries - the hidden ones not counted - and the picks) */
+static const char *md_vp_entry_help(const md_vp &vp)
+{
+    static char h[2][224];
+    static int set = 0;
+    if (!vp.found)
+        return MD_VP_NOTFOUND_HELP;
+    int shown = 0;
+    for (int i = 0; i < vp.n; i++)
+        shown += !vp.e[i].hidden;
+    char l1[96];
+    snprintf(l1, sizeof(l1), "VI-Patch file found: %d patches, %d switched on.", shown, md_vp_picked(vp));
+    set ^= 1;
+    md_vp_help2(h[set], sizeof(h[set]), l1, "By ZiZc3 and contributors - github.com/ZiZc3/VI-Patch");
+    return h[set];
+}
+/* the built-in entries' line 2 (R1, R4, R5): the row that switches it, or that it is on anyway */
+static const char *md_vp_builtin_where(const char *id)
+{
+    static const struct
+    {
+        const char *id, *where;
+    } W[] = {
+        {"noblur", "Same patch as Game patches > Motion blur OFF."},
+        {"skipintro", "Same patch as Game patches > Skip intro logos."},
+        {"weather-story", "Same patch as Game patches > Story Mode Weather Fix."},
+        {"weather", "Same patch as Game patches > Dynamic weather."},
+        {"ps5-preset", "Built in: the mod sets it on a Pro (Upscaling > Pro mode)."},
+        {"ps5-preset-taa", "Built in: the mod sets it on a Pro (Upscaling > Pro mode)."},
+    };
+    for (size_t k = 0; k < sizeof(W) / sizeof(W[0]); k++)
+        if (strcmp(W[k].id, id) == 0)
+            return W[k].where;
+    return "Already on in this mod."; /* no vignette, no dark edges, no depth of field, no lens flare, close fix */
+}
+
+/* page MD_VP or MD_VPG (vp.view) into g_md_xitems / g_md_vprow (menu.inc: under the pad lock, on every change) */
+static void md_vp_build(md_vp &vp, int page)
+{
+    g_md_vp_hset ^= 1;
+    const int hs = g_md_vp_hset;
+    char(*const hb)[224] = g_md_vp_help[hs];
+    const size_t HN = sizeof(g_md_vp_help[0][0]);
+    bool pick[MD_VP_MAX];
+    md_vp_picks(vp, pick);
+    if (vp.note_ent >= 0 && vp.note_ent < vp.n && vp.e[vp.note_ent].pick)
+        vp.note_item = -1; /* the entry a Game patches row switched off is back on */
+    int n = 0;
+    auto row = [&](int kind, int arg, const char *icon, const char *label, int nv, const char *const *vals, int val,
+                   bool greyed) -> md_item & {
+        md_item &it = g_md_xitems[n];
+        it = md_item{};
+        it.icon = icon, it.label = label, it.nvals = nv, it.greyed = greyed;
+        for (int j = 0; j < MD_MAX_VALS; j++)
+            it.vals[j] = j < nv && vals ? vals[j] : "";
+        it.help = hb[n];
+        hb[n][0] = 0;
+        g_md_vprow[n].kind = kind, g_md_vprow[n].arg = arg, g_md_vprow[n].val = val;
+        n++;
+        return it;
+    };
+    if (page == MD_VP || vp.view == MD_VPV_HUB)
+    {
+        vp.view = MD_VPV_HUB;
+        if (!vp.found)
+        {
+            md_item &it = row(MD_VPR_INFO, 0, "◈", "VI-Patch not found", 0, nullptr, 0, false);
+            it.info = true, it.help = MD_VP_NOTFOUND_HELP;
+            g_md_xcount = n;
+            return;
+        }
+        bool any_u = false;
+        int nb = 0, nn = 0;
+        for (int i = 0; i < vp.n; i++)
+        {
+            any_u = any_u || (md_vp_owned(vp.e[i]) && (vp.e[i].flags & MD_VPF_U));
+            nb += md_vp_builtin_shown(vp, vp.e[i]);
+            nn += md_vp_is_new(vp.e[i]);
+        }
+        md_vp_row u[MD_MAX_ITEMS];
+        for (int g = VP_G_CAMERA; g <= VP_G_PICTURE; g++)
+        {
+            const int nu = md_vp_units(vp, g, u, MD_MAX_ITEMS);
+            if (!nu)
+                continue; /* a group with no usable entry in this file is left out */
+            char l1[256] = "";
+            int on = 0;
+            for (int k = 0; k < nu; k++)
+            {
+                const size_t l = strlen(l1);
+                /* a family by its name; Play as (a value that replaces, not OFF) by its members */
+                const char *lab = u[k].kind != MD_VPR_FAM ? vp.e[u[k].arg].hit.label
+                                  : u[k].arg == VP_FAM_CHAR ? "Mandy or Vicky"
+                                                            : VP_FAMILIES[u[k].arg].label;
+                snprintf(l1 + l, sizeof(l1) - l, "%s%s%s", k ? ", " : "", lab, k == nu - 1 ? "." : "");
+                if (u[k].kind == MD_VPR_FAM)
+                {
+                    int m[MD_MAX_VALS];
+                    const int nm = md_vp_members(vp, u[k].arg, m, MD_MAX_VALS - 2);
+                    bool p = false;
+                    for (int j = 0; j < nm; j++)
+                        p = p || vp.e[m[j]].pick;
+                    on += p;
+                }
+                else
+                    on += vp.e[u[k].arg].pick;
+            }
+            char l2[64];
+            snprintf(l2, sizeof(l2), "%d of %d switched on.", on, nu);
+            row(MD_VPR_GROUP, g, MD_VP_GROUP_ICON[g], VP_GROUPS[g].row, 0, nullptr, 0, false);
+            md_vp_help2(hb[n - 1], HN, l1, l2);
+        }
+        if (nb)
+        {
+            snprintf(g_md_vp_lbl[hs][n], sizeof(g_md_vp_lbl[0][0]), "Built in (%d)", nb);
+            md_item &it = row(MD_VPR_BUILTIN, 0, "⚙", g_md_vp_lbl[hs][n], 0, nullptr, 0, false);
+            it.help = MD_VP_BUILTIN_HELP;
+        }
+        if (nn)
+        {
+            snprintf(g_md_vp_lbl[hs][n], sizeof(g_md_vp_lbl[0][0]), "New in this file (%d)", nn);
+            if (strlen(g_md_vp_lbl[hs][n]) > VP_LABEL_MAX - 1) /* at most 20 characters */
+                snprintf(g_md_vp_lbl[hs][n], sizeof(g_md_vp_lbl[0][0]), "New entries (%d)", nn);
+            md_item &it = row(MD_VPR_NEW, 0, "✚", g_md_vp_lbl[hs][n], 0, nullptr, 0, false);
+            it.help = MD_VP_NEW_HELP;
+        }
+        if (any_u)
+        {
+            md_item &it = row(MD_VPR_UNTESTED, 0, "◈", "Untested entries", 2, MD_VP_HIDESHOW, vp.untested ? 1 : 0, false);
+            it.help = MD_VP_UNTESTED_HELP;
+        }
+        {
+            /* Code room: FITS / NO ROOM, greyed (computed, not changeable) */
+            static const char *const FITS[1] = {"FITS"}, *const NOROOM[1] = {"NO ROOM"}, *const UNKNOWN[1] = {"UNKNOWN"};
+            const int r = md_vp_room(vp, pick, vp.bmask);
+            row(MD_VPR_ROOM, 0, "▦", "Code room", 1, r == -1 ? FITS : r == -2 ? UNKNOWN : NOROOM, 0, true);
+            static cl_range pr[MD_VP_MAX * MD_VP_RANGES];
+            int np = 0;
+            for (int i = 0; i < vp.n; i++)
+                for (int c = 0; md_vp_writes(vp, i, pick[i]) && c < vp.e[i].ncave; c++)
+                    pr[np++] = vp.e[i].cave[c];
+            const uint32_t used = (vp_room_used(pr, np) + 50u) / 100u, all = (CL_HI - CL_LO + 50u) / 100u;
+            char l1[96], l2[96];
+            if (vp.codemem == VP_CM_TRIAL) /* VI-Patch step 2: code memory on trial, more room once it passed */
+                snprintf(l1, sizeof(l1), "%u.%u of %u.%u KB used. More room after one good launch.", used / 10u,
+                         used % 10u, all / 10u, all % 10u);
+            else
+                snprintf(l1, sizeof(l1), "Your picks use %u.%u of %u.%u KB beside frame generation.", used / 10u,
+                         used % 10u, all / 10u, all % 10u);
+            const int ch = md_vp_changes(vp);
+            if (r == -2)
+                snprintf(l2, sizeof(l2), "Not known: no list of the padding from the last launch.");
+            else if (r >= 0)
+                md_vp_noroom(vp, pick, vp.bmask, -1, l2, sizeof(l2));
+            else if (ch)
+                snprintf(l2, sizeof(l2), "%d change%s wait%s for the next launch.", ch, ch == 1 ? "" : "s",
+                         ch == 1 ? "s" : "");
+            else
+                snprintf(l2, sizeof(l2), "No change waits for the next launch.");
+            md_vp_help2(hb[n - 1], HN, l1, l2);
+        }
+        {
+            md_item &it = row(MD_VPR_ABOUT, 0, "✦", "VI-Patch by ZiZc3", 0, nullptr, 0, false);
+            it.info = true, it.help = MD_VP_ABOUT_HELP;
+        }
+        g_md_xcount = n;
+        return;
+    }
+    /* page 13 */
+    const int t = g_md_vp_tset ^ 1;
+    if (vp.view == MD_VPV_GROUP)
+    {
+        const int g = vp.group >= VP_G_CAMERA && vp.group <= VP_G_PICTURE ? vp.group : VP_G_CAMERA;
+        snprintf(g_md_vp_title[t], sizeof(g_md_vp_title[0]), "VI-PATCH · %s", VP_GROUPS[g].title);
+        md_vp_row u[MD_MAX_ITEMS];
+        const int nu = md_vp_units(vp, g, u, MD_MAX_ITEMS);
+        for (int k = 0; k < nu; k++)
+        {
+            char l2[200];
+            const bool refused = vp.refused == md_vp_key(u[k]);
+            if (u[k].kind == MD_VPR_ENT)
+            {
+                const int i = u[k].arg;
+                const md_vp_ent &e = vp.e[i];
+                static const char *const UNTESTED[1] = {"UNTESTED"};
+                const bool grey = md_vp_untested_grey(vp, e);
+                md_item &it = row(MD_VPR_ENT, i, MD_VP_GROUP_ICON[g], e.hit.label, grey ? 1 : 2,
+                                  grey ? UNTESTED : MD_VP_ONOFF, grey ? 0 : e.pick ? 1 : 0, grey);
+                (void)it;
+                md_vp_line2(vp, i, e.pick, l2, sizeof(l2));
+                md_vp_help2(hb[n - 1], HN, e.hit.help ? e.hit.help : e.name, refused ? vp.refused_why : l2);
+                continue;
+            }
+            const int f = u[k].arg;
+            int m[MD_MAX_VALS], cur = -1;
+            const int nm = md_vp_fam_vals(vp, f, m, &cur);
+            const char **vals = g_md_vp_fvals[hs][n];
+            vals[0] = VP_FAMILIES[f].none;
+            for (int j = 0; j < nm; j++)
+                vals[1 + j] = vp.e[m[j]].hit.label;
+            for (int j = nm + 1; j < MD_MAX_VALS; j++)
+                vals[j] = "";
+            static const char *const UNTESTED[1] = {"UNTESTED"};
+            const bool grey = nm == 0;
+            row(MD_VPR_FAM, f, MD_VP_GROUP_ICON[g], VP_FAMILIES[f].label, grey ? 1 : nm + 1, grey ? UNTESTED : vals,
+                grey ? 0 : cur + 1, grey);
+            /* line 2: the member picked now; none - the one the last launch applied, or held */
+            int all[MD_MAX_VALS], was = -1, held = -1;
+            const int na = md_vp_members(vp, f, all, MD_MAX_VALS - 2);
+            for (int j = 0; j < na; j++)
+            {
+                const md_vp_ent &e = vp.e[all[j]];
+                if (e.state == MD_VPS_APPLIED || e.state == MD_VPS_ALREADY)
+                    was = all[j];
+                if (e.flags & MD_VPF_H)
+                    held = all[j];
+            }
+            if (grey)
+                snprintf(l2, sizeof(l2), "%s", MD_VP_L2_UNTESTED);
+            else if (cur >= 0)
+                md_vp_line2(vp, m[cur], true, l2, sizeof(l2));
+            else if (was >= 0)
+                snprintf(l2, sizeof(l2), "Switched off: gone at the next launch.");
+            else if (held >= 0)
+                snprintf(l2, sizeof(l2), "%s", MD_VP_L2_HELD);
+            else
+                snprintf(l2, sizeof(l2), "%s", MD_VP_L2_FAM_NONE);
+            md_vp_help2(hb[n - 1], HN, VP_FAMILIES[f].help, refused ? vp.refused_why : l2);
+        }
+    }
+    else
+    {
+        /* Built in / New in this file: a screen at a time */
+        const bool bi = vp.view == MD_VPV_BUILTIN;
+        snprintf(g_md_vp_title[t], sizeof(g_md_vp_title[0]), bi ? "VI-PATCH · BUILT IN" : "VI-PATCH · NEW");
+        int list[MD_VP_MAX], nl = 0;
+        if (bi) /* in the table's order */
+        {
+            for (int r = 0; r < VP_NROWS; r++)
+                for (int i = 0; i < vp.n; i++)
+                    if (md_vp_builtin_shown(vp, vp.e[i]) && vp.e[i].hit.row == &VP_ROWS[r])
+                        list[nl++] = i;
+            for (int i = 0; i < vp.n; i++) /* a built-in entry the table places nowhere (not expected) */
+                if (md_vp_builtin_shown(vp, vp.e[i]) && !vp.e[i].hit.row)
+                    list[nl++] = i;
+        }
+        else
+            for (int i = 0; i < vp.n; i++)
+                if (md_vp_is_new(vp.e[i]))
+                    list[nl++] = i;
+        if (vp.off < 0 || vp.off >= nl)
+            vp.off = 0;
+        const int shown = nl <= MD_VP_FIT ? nl : (nl - vp.off < MD_VP_PER ? nl - vp.off : MD_VP_PER);
+        for (int k = 0; k < shown; k++)
+        {
+            const int i = list[vp.off + k];
+            const md_vp_ent &e = vp.e[i];
+            char l1[160], l2[200];
+            if (bi)
+            {
+                static const char *const BUILTIN[1] = {"BUILT IN"};
+                row(MD_VPR_ENT, i, "⚙", e.hit.label, 1, BUILTIN, 0, true);
+                snprintf(l1, sizeof(l1), "VI-Patch's \"%s\" is built into this mod.", e.name);
+                md_vp_help2(hb[n - 1], HN, l1, md_vp_builtin_where(e.builtin));
+                continue;
+            }
+            static const char *const BLOCKED[1] = {"BLOCKED"}, *const UNTESTED[1] = {"UNTESTED"};
+            const bool x = (e.flags & MD_VPF_X) != 0, grey = md_vp_untested_grey(vp, e);
+            row(MD_VPR_ENT, i, "◈", e.slot[0] ? e.hit.label : e.name, x || grey ? 1 : 2,
+                x ? BLOCKED : grey ? UNTESTED : MD_VP_ONOFF, x || grey ? 0 : e.pick ? 1 : 0, x || grey);
+            snprintf(l1, sizeof(l1), "New in this file (not known to this menu): \"%s\"", e.name);
+            md_vp_line2(vp, i, e.pick, l2, sizeof(l2));
+            md_vp_help2(hb[n - 1], HN, l1, vp.refused == i ? vp.refused_why : l2);
+        }
+        if (nl > MD_VP_FIT)
+        {
+            md_item &it = row(MD_VPR_MORE, 0, "↻", "More entries", 0, nullptr, 0, false);
+            it.help = MD_VP_MORE_HELP;
+        }
+    }
+    g_md_vp_tset = t;
+    g_md_xcount = n;
+}
+
+/* R9 for a candidate set of picks (pick[], the built-in code bmask): 1 = it fits, or adds no code, or the room is not
+ * known (the payload's gate still holds); 0 = refused, vp.refused_why says what to switch off */
+static int md_vp_admit(md_vp &vp, bool *pick, unsigned bmask, int except, bool adds)
+{
+    const int r = adds ? md_vp_room(vp, pick, bmask) : -1;
+    if (r < 0)
+        return 1;
+    md_vp_noroom(vp, pick, bmask, except, vp.refused_why, sizeof(vp.refused_why));
+    return 0;
+}
+enum
+{
+    MD_VPP_NONE, /* nothing changed */
+    MD_VPP_PICK, /* a pick changed: the switches are written (menu.inc: g_menu_values) */
+    MD_VPP_VIEW, /* the page changed: *page, *sel */
+    MD_VPP_DRAW  /* drawn again only (a refused pick, a list's next screen) */
+};
+/* a press on row `row` of page 12 / 13 (d: -1 left, +1 right or Cross). *fov: the Field of view row's value (R2 sets
+ * it to 0). On MD_VPP_VIEW *page / *sel are where the menu goes. The page is built again on every change. */
+static int md_vp_press(md_vp &vp, int page, int row, int d, int *fov, int *to_page, int *to_sel)
+{
+    if (row < 0 || row >= g_md_xcount || !d)
+        return MD_VPP_NONE;
+    const md_vp_row r = g_md_vprow[row];
+    const md_item &it = g_md_xitems[row];
+    *to_page = page, *to_sel = row;
+    switch (r.kind)
+    {
+    case MD_VPR_GROUP:
+    case MD_VPR_BUILTIN:
+    case MD_VPR_NEW:
+        if (d < 0)
+            return MD_VPP_NONE;
+        vp.view = r.kind == MD_VPR_GROUP ? MD_VPV_GROUP : r.kind == MD_VPR_BUILTIN ? MD_VPV_BUILTIN : MD_VPV_NEW;
+        vp.group = r.arg, vp.off = 0, vp.refused = -1;
+        md_vp_build(vp, MD_VPG);
+        *to_page = MD_VPG, *to_sel = 0;
+        return MD_VPP_VIEW;
+    case MD_VPR_MORE:
+        if (d < 0)
+            return MD_VPP_NONE;
+        vp.off += MD_VP_PER, vp.refused = -1;
+        md_vp_build(vp, MD_VPG); /* past the end: back to the first screen */
+        *to_sel = g_md_xcount - 1; /* still on "More entries" */
+        return MD_VPP_DRAW;
+    case MD_VPR_UNTESTED:
+        vp.untested = !vp.untested;
+        vp.refused = -1;
+        md_vp_build(vp, page);
+        return MD_VPP_PICK;
+    case MD_VPR_ENT:
+    {
+        md_vp_ent &e = vp.e[r.arg];
+        if (it.greyed || it.nvals < 2 || !md_vp_owned(e))
+            return MD_VPP_NONE;
+        bool pick[MD_VP_MAX];
+        md_vp_picks(vp, pick);
+        pick[r.arg] = !e.pick;
+        if (!md_vp_admit(vp, pick, vp.bmask, r.arg, pick[r.arg] && e.ncave > 0))
+        {
+            vp.refused = r.arg;
+            md_vp_build(vp, page);
+            return MD_VPP_DRAW;
+        }
+        e.pick = pick[r.arg];
+        vp.refused = -1;
+        md_vp_build(vp, page);
+        return MD_VPP_PICK;
+    }
+    case MD_VPR_FAM:
+    {
+        if (it.greyed || it.nvals < 2)
+            return MD_VPP_NONE;
+        const int f = r.arg;
+        int m[MD_MAX_VALS], cur = -1;
+        const int nm = md_vp_fam_vals(vp, f, m, &cur);
+        const int nv = nm + 1, next = (cur + 1 + nv + d) % nv;
+        int all[MD_MAX_VALS];
+        const int na = md_vp_members(vp, f, all, MD_MAX_VALS - 2);
+        bool pick[MD_VP_MAX];
+        md_vp_picks(vp, pick);
+        for (int j = 0; j < na; j++)
+            pick[all[j]] = false;
+        const int to = next > 0 ? m[next - 1] : -1;
+        if (to >= 0)
+            pick[to] = true;
+        /* R2: an Ultrawide value takes Field of view's place (the same 8 bytes at 0x196c03c) */
+        const bool r2 = f == VP_FAM_UW && to >= 0 && *fov > 0;
+        const unsigned bmask = r2 ? vp.bmask & ~MD_VPB_FOV : vp.bmask;
+        if (!md_vp_admit(vp, pick, bmask, to, to >= 0 && vp.e[to].ncave > 0))
+        {
+            vp.refused = MD_VP_MAX + f;
+            md_vp_build(vp, page);
+            return MD_VPP_DRAW;
+        }
+        for (int j = 0; j < na; j++)
+            vp.e[all[j]].pick = all[j] == to;
+        if (r2)
+            *fov = 0, vp.bmask = bmask, vp.fov_off = true;
+        if (f == VP_FAM_UW && to < 0)
+            vp.fov_off = false;
+        vp.refused = -1;
+        md_vp_build(vp, page);
+        return MD_VPP_PICK;
+    }
+    default:
+        return MD_VPP_NONE;
+    }
+}
+/* Circle on page MD_VP / MD_VPG: where it goes back to (MD_VPG -> MD_VP at the row it came from, MD_VP -> 3 at its VI-Patch row, the
+ * first); -1: not a VI-Patch page */
+static int md_vp_back(md_vp &vp, int page, int *row)
+{
+    if (page == MD_VPG)
+    {
+        const int from = vp.view, g = vp.group;
+        vp.view = MD_VPV_HUB, vp.refused = -1;
+        md_vp_build(vp, MD_VP);
+        *row = 0;
+        for (int i = 0; i < g_md_xcount; i++)
+            if ((from == MD_VPV_GROUP && g_md_vprow[i].kind == MD_VPR_GROUP && g_md_vprow[i].arg == g) ||
+                (from == MD_VPV_BUILTIN && g_md_vprow[i].kind == MD_VPR_BUILTIN) ||
+                (from == MD_VPV_NEW && g_md_vprow[i].kind == MD_VPR_NEW))
+                *row = i;
+        return MD_VP;
+    }
+    if (page == MD_VP)
+        return *row = 0, 3;
+    return -1;
+}
+/* a Game patches row with code in the padding changed (menu.inc, after its new value: item IT_WSTORY, IT_FOV or
+ * IT_OVERLAY; bmask: the built-in code on now). R2: Field of view picked - VI-Patch's Ultrawide goes OFF. The room:
+ * while frame generation's code has no place, the largest pick whose removal makes room goes OFF (the last pick wins,
+ * as R2). The row's help says so (md_state.vp_note_*). Returns the picks switched off. */
+static int md_vp_builtin_set(md_vp &vp, int item, unsigned bmask)
+{
+    vp.bmask = bmask;
+    vp.note_item = vp.note_ent = -1;
+    int off = 0, first = -1;
+    char l2[160] = "";
+    if (item == IT_FOV && (bmask & MD_VPB_FOV))
+    {
+        for (int i = 0; i < vp.n; i++)
+            if (vp.e[i].pick && vp.e[i].hit.family == VP_FAM_UW && md_vp_owned(vp.e[i]))
+                vp.e[i].pick = false, off++, first = first < 0 ? i : first;
+        if (off)
+            snprintf(l2, sizeof(l2), "VI-Patch's Ultrawide goes OFF (the same game code).");
+        vp.fov_off = false;
+    }
+    bool pick[MD_VP_MAX];
+    md_vp_picks(vp, pick);
+    int dropped = 0, firstd = -1;
+    while (md_vp_room(vp, pick, bmask) >= 0)
+    {
+        unsigned bi = 0;
+        int c = md_vp_culprit(vp, pick, bmask, -1, &bi);
+        if (c < 0) /* no one pick makes room: the largest goes, then look again */
+            for (int i = 0; i < vp.n; i++)
+                if (md_vp_writes(vp, i, pick[i]) && vp.e[i].cave_bytes && (c < 0 || vp.e[i].cave_bytes > vp.e[c].cave_bytes))
+                    c = i;
+        if (c < 0)
+            break; /* nothing of VI-Patch's in the way: the payload's gate decides */
+        pick[c] = false, vp.e[c].pick = false;
+        dropped++, firstd = firstd < 0 ? c : firstd;
+    }
+    if (dropped == 1)
+        snprintf(l2, sizeof(l2), "No room with VI-Patch's %s: it goes OFF.", vp.e[firstd].vlabel);
+    else if (dropped > 1)
+        snprintf(l2, sizeof(l2), "No room with VI-Patch's picks: %d of them go OFF.", dropped);
+    off += dropped;
+    if (!off)
+        return 0;
+    const char *h = MD_IT[item].help, *nl = strchr(h, '\n');
+    char l1[160];
+    snprintf(l1, sizeof(l1), "%.*s", nl ? (int)(nl - h) : (int)strlen(h), h);
+    vp.note_set ^= 1;
+    md_vp_help2(vp.note[vp.note_set], sizeof(vp.note[0]), l1, l2);
+    vp.note_item = item, vp.note_ent = firstd >= 0 ? firstd : first;
+    return off;
+}
+/* R7 (menu.inc, for the Game graphics page's first row): the label of a picked entry whose code uses the Series S
+ * words, nullptr none */
+static const char *md_vp_series_s(const md_vp &vp)
+{
+    for (int i = 0; i < vp.n; i++)
+        if (md_vp_owned(vp.e[i]) && vp.e[i].pick && (vp.e[i].flags & MD_VPF_S))
+            return vp.e[i].vlabel;
+    return nullptr;
 }
 
 /* ---- the stats overlay (top left): small text only - real and total fps, CPU temperature and use, GPU temperature

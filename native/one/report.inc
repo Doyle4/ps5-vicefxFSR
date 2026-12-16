@@ -1,9 +1,9 @@
 /* report.inc (included by ps5fg.c) - one file to send with a problem report: /data/ps5-fg/report.zip.
  *
  * Written at every start of the payload (the one before is kept as report-prev.zip). Inside, in this order:
- *   report.txt      what this is: the date, the build, the console, the switches that are on, the players' XML patch
- *                   files, what is in the bundle and what was left out, and the last lines of the last session's
- *                   loader log and of the module's log;
+ *   report.txt      what this is: the date, the build, the console, the switches that are on, the VI-Patch picks on
+ *                   trial or last applied (rp_vp), the players' XML patch files, what is in the bundle and what
+ *                   was left out, and the last lines of the last session's loader log and of the module's log;
  *   logs/<name>     every .txt file of /data/ps5-framegen-logs up to 2 MiB (not the .raw captures, nothing larger);
  *   settings.txt    /data/ps5-fg/settings.txt (settings.inc).
  * At most 64 files and 16 MiB in all: when the logs are more than that, the newest ones go in and report.txt names the
@@ -344,6 +344,45 @@ static uint8_t *rp_slurp(const char *path, size_t cap, uint32_t *len) {
     return buf;
 }
 
+/* VI-Patch's picks (user_patches.inc): the ones on trial when the last launch ended before the game's world (the next
+ * game launch takes them away: "held"), and the ids the picks last reached the world with. Nothing when neither file is
+ * there. The page's own list, ps5-fg-vp-list.txt, is in the bundle with the other logs. */
+#ifndef RP_VP_TRYING
+#define RP_VP_TRYING "/data/ps5-fg-vp-trying"
+#endif
+#ifndef RP_VP_IDS
+#define RP_VP_IDS "/data/ps5-fg-vp-ids.txt"
+#endif
+static void rp_vp(void) {
+    static const struct {
+        const char *path, *label;
+    } F[] = {{RP_VP_TRYING, "VI-Patch picks on trial when the last launch ended before the game's world (held at the "
+                            "next launch):"},
+             {RP_VP_IDS, "VI-Patch picks that last reached the game's world (slot, id):"}};
+    for (size_t i = 0; i < sizeof(F) / sizeof(F[0]); i++) {
+        uint32_t len = 0;
+        uint8_t *b = rp_slurp(F[i].path, 2048, &len);
+        if (!b)
+            continue;
+        rp_add("%s", F[i].label);
+        for (uint32_t k = 0; k < len;) {
+            uint32_t e = k;
+            while (e < len && b[e] != '\n')
+                e++;
+            char one[64];
+            uint32_t o = 0;
+            for (uint32_t j = k; j < e && o + 1 < sizeof(one); j++)
+                one[o++] = b[j] == '\t' ? ' ' : (b[j] >= 0x20 && b[j] < 0x7f) ? (char)b[j] : '?';
+            one[o] = 0;
+            if (o)
+                rp_add(" %s", one);
+            k = e + 1;
+        }
+        rp_add("\n");
+        free(b);
+    }
+}
+
 /* The bundle. head: the labelled lines the caller knows (build, firmware, console, game), each ending in a newline.
  * switches_on: the names that are on, each with a blank in front (settings.inc st_on_line). */
 static void rp_bundle(const char *head, const char *switches_on) {
@@ -357,6 +396,13 @@ static void rp_bundle(const char *head, const char *switches_on) {
 
     struct stat sst;
     const int have_settings = lstat(settings, &sst) == 0 && S_ISREG(sst.st_mode) && (uint64_t)sst.st_size <= RP_MAX_FILE;
+    /* VI-Patch step 2: code memory's state file and the image the first stage read, both in RP_DIR */
+    char codemem[200], stageimg[200];
+    snprintf(codemem, sizeof(codemem), "%s/codemem.txt", RP_DIR);
+    snprintf(stageimg, sizeof(stageimg), "%s/stage.img", RP_DIR);
+    struct stat cst, gst;
+    const int have_codemem = lstat(codemem, &cst) == 0 && S_ISREG(cst.st_mode) && (uint64_t)cst.st_size <= RP_MAX_FILE;
+    const int have_stageimg = lstat(stageimg, &gst) == 0 && S_ISREG(gst.st_mode) && (uint64_t)gst.st_size <= RP_MAX_FILE;
     const time_t now = time(NULL);
     rp_txt_n = 0;
     rp_txt[0] = 0;
@@ -366,6 +412,7 @@ static void rp_bundle(const char *head, const char *switches_on) {
     rp_add("%s", head);
     rp_add("switches on:%s\n", switches_on[0] ? switches_on : " none");
     rp_list_xml();
+    rp_vp();
     rp_add("\nfiles in this bundle (name, bytes, last changed UTC):\n  report.txt (this file)\n");
     int skipped = 0;
     for (int i = 0; i < rp_nfiles; i++)
@@ -377,6 +424,14 @@ static void rp_bundle(const char *head, const char *switches_on) {
     if (have_settings) {
         rp_stamp(sst.st_mtime, when, sizeof(when));
         rp_add("  settings.txt, %lu, %s\n", (unsigned long)sst.st_size, when);
+    }
+    if (have_codemem) {
+        rp_stamp(cst.st_mtime, when, sizeof(when));
+        rp_add("  codemem.txt, %lu, %s\n", (unsigned long)cst.st_size, when);
+    }
+    if (have_stageimg) {
+        rp_stamp(gst.st_mtime, when, sizeof(when));
+        rp_add("  stage.img, %lu, %s\n", (unsigned long)gst.st_size, when);
     }
     rp_add("left out (the .raw captures and other files that are not .txt are never bundled):%s\n",
            skipped || rp_unscanned ? "" : " nothing");
@@ -425,6 +480,24 @@ static void rp_bundle(const char *head, const char *switches_on) {
         uint8_t *data = rp_slurp(settings, (size_t)sst.st_size, &len);
         if (data) {
             bad = rp_zip_add(fd, "settings.txt", data, len, sst.st_mtime);
+            free(data);
+        } else
+            unread++;
+    }
+    if (!bad && have_codemem) {
+        uint32_t len = 0;
+        uint8_t *data = rp_slurp(codemem, (size_t)cst.st_size, &len);
+        if (data) {
+            bad = rp_zip_add(fd, "codemem.txt", data, len, cst.st_mtime);
+            free(data);
+        } else
+            unread++;
+    }
+    if (!bad && have_stageimg) {
+        uint32_t len = 0;
+        uint8_t *data = rp_slurp(stageimg, (size_t)gst.st_size, &len);
+        if (data) {
+            bad = rp_zip_add(fd, "stage.img", data, len, gst.st_mtime);
             free(data);
         } else
             unread++;

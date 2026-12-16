@@ -96,7 +96,8 @@ layout(push_constant) uniform PC
                    //   bit 21 = no carry (TEST 5O), 22 = its tint, 24 = no edge tolerance for B (5Q2), 25 = no seam
                    //   feather / brightness match (5Q3/5Q5), 26 = no brightness match alone (5Q5); 23 = hold always
                    //   (5V), 27 = nominimapring (#229), 28 = nearhudskip (5Y: the corner skipped with the exact masks too);
-                   //   PASS 13 (F7a): bit 29 = UI motion's early-out where B's mask is A's unmoved (uimo-fast)
+                   //   PASS 13 (F7a): bit 29 = UI motion's early-out where B's mask is A's unmoved (uimo-fast);
+                   //   bit 30 = issue #4's moving-shadow crossfade (the resolve; /data/ps5-fg-shadowfade, off by default)
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
@@ -471,6 +472,15 @@ float metres(float d) { return d > 0.0 ? NEAR / d : 1e5; }
 /* the largest channel, and the per-channel difference of two colours - functions because the resolve writes them out
  * dozens of times and has to stay within what the console's shader compiler takes */
 float mx3(vec3 v) { return max(v.r, max(v.g, v.b)); }
+#ifndef MVFG_SHADOW_FADE
+#define MVFG_SHADOW_FADE 1 /* issue #4's moving-shadow crossfade (bit 30); 0: compiled out, the resolve as before */
+#endif
+#ifndef MVFG_SF_TAPS
+#define MVFG_SF_TAPS 8 /* its ring of neighbour pairs (0: the per-pixel test alone) */
+#endif
+#ifndef MVFG_SF_TINT
+#define MVFG_SF_TINT 0 /* 1: its pixels tinted with /data/ps5-fg-exitdebug (a debug build) */
+#endif
 vec3 ad3(vec4 a, vec4 b) { return abs(a.rgb - b.rgb); }
 /* a frame's depth (its ring slot) at a render texel */
 float depth_at(uint frame, ivec2 r)
@@ -1870,6 +1880,69 @@ void main()
      * 6.87 on the bumper sets, 4.23 -> 4.42 on four older driving sets). r5: an option until judged on the console -
      * off by default (both rules as before); /data/ps5-fg-nostillmean (bit 18) leaves them out. */
     const bool uiKnown = (exact || marks) && (pc.hud_mask & 262144u) != 0u;
+    /* issue #4 (THIET-KE-SHADOW-FLICKER.md; bit 30, /data/ps5-fg-shadowfade, off by default until the console A/B):
+     * a shadow that moves against its surface (a pedestrian's or an NPC car's on the ground, leaves' under a tree) is
+     * not in the game's vectors - a shadowed ground pixel carries the ground's vector. Where the shadow sweeps between
+     * A and B the same ground point is lit in one real frame and shaded in the other, both samples are visible, and
+     * wBoth showed the nearer one alone: B's shadow carried with the ground to time t, at x_B + (1 - t)·g. Its phase
+     * between A's and B's place is 1 + (1 - t)·g / (x_B - x_A): 1.0 with the camera still (the shadow steps at the
+     * real rate while its caster moves at the output rate), above 1 panning with it (it overshoots B and comes back),
+     * near 0 panning against it - each a flicker of the shadow against its caster at half the output rate. The
+     * shadow rules above (r17 / r18, 5J, r5, rule 4) are all for a shadow still on the screen over moving ground and
+     * need the place itself unchanged, so none fire. Here, where the same surface point is plainly dimmer in one real
+     * frame than in the other - every channel, by about the same amount, not a light or a glare - the two warped
+     * samples are crossfaded by t, as FSR3's resolve does: the shadow's centroid at (1 - t)·x_A + t·x_B for any camera
+     * motion. Lavapipe (shadow_fg_test, the console's SPIR-V, x2): phase 1.00 / 0.10 / 1.13 -> ~0.5 on the walker
+     * still / panned and the NPC car panned, bad pixels in the shadow 8.7 -> 0.1 %; the chase camera and screen-still
+     * shading unchanged (du >= 0.5·dw is the complement of r5's du < 0.5·dw). Not where r17 rejected the sample
+     * (tReject: a dark bumper over light road dims too). 8-bit buffers are gamma-coded, so a shadow scales the code
+     * values (the dimming as a fraction of the brighter); 10-bit ones are PQ, where it shifts them nearly evenly
+     * (halving the light: 13-19 units from 10 to 400 nits), so there the fraction is of 72 units; and PQ squeezes a
+     * soft shadow's band ~2.3x against gamma coding (lavapipe, grass / clay in linear light), so the smallest difference
+     * looked at is 3 there, not 6 (with 6 the coloured scene's phase stayed at 0.25). A resampling residue
+     * over gritty ground in a pan can pass the per-pixel test too; a shadow's dimming is shared by its neighbours, a
+     * residue's is not, so MVFG_SF_TAPS texel pairs on a ring of 4 px around both samples must dim the same way, at
+     * least half as much. MVFG_SHADOW_FADE 0 compiles it out (the pass as before, byte for byte). */
+#if MVFG_SHADOW_FADE
+    bool fade = false;
+    const vec3 sd = cA.rgb - cB.rgb;
+    const float dw0 = mx3(abs(sd));
+    if (all(bvec4((pc.hud_mask & 1073741824u) != 0u, visA, visB, !tReject)) &&
+        all(bvec4(!hudBoth, !(rejA || rejB), dw0 > (hdr() ? 3.0 : 6.0), du >= 0.5 * dw0)))
+    {
+        const vec3 hi = max(cA.rgb, cB.rgb);
+        const vec3 q = abs(sd) / (hdr() ? vec3(72.0) : hi + 2.0);
+        const float qx = mx3(q), qn = min(q.r, min(q.g, q.b));
+        const bool one = all(lessThanEqual(sd, vec3(3.0))) || all(greaterThanEqual(sd, vec3(-3.0)));
+        if (all(bvec4(one, qn > 0.04, qx < 0.80, qx - qn < 0.25)) && mx3(hi) < 245.0)
+        {
+#if MVFG_SF_TAPS > 0
+            const float s0 = dot(sd, vec3(1.0));
+            const ivec2 hiP = ivec2(fsz) - 1, iA = ivec2(qA), iB = ivec2(qB);
+            float sn = 0.0;
+            for (int k = 0; k < MVFG_SF_TAPS; ++k)
+            {
+                const float an = 6.2831853 * float(k) / float(MVFG_SF_TAPS);
+                const ivec2 d = ivec2(round(4.0 * vec2(cos(an), sin(an))));
+                /* sum3(fetch(A) - fetch(B)) without fetch() (~190 words each): 10-bit, the three fields' sum from the
+                 * bytes - byte 0 + byte 1's low 2 bits x 256 + its high 6, byte 2's low 4 x 64 + its high 4, byte 3's
+                 * low 6 x 16 */
+                const vec4 ra = texelFetch(frameA, clamp(iA + d, ivec2(0), hiP), 0), rb = texelFetch(frameB, clamp(iB + d, ivec2(0), hiP), 0);
+                const uvec4 ua = uvec4(ra * 255.0 + 0.5), ub = uvec4(rb * 255.0 + 0.5);
+                const uvec4 M = uvec4(255u, 3u, 15u, 63u), S = uvec4(8u, 2u, 4u, 8u);
+                const float h = dot(vec4(ua & M) - vec4(ub & M), vec4(1.0, 256.0, 64.0, 16.0)) + dot(vec4(ua >> S) - vec4(ub >> S), vec4(1.0));
+                sn += hdr() ? 0.25 * h : dot(ra.rgb - rb.rgb, vec3(255.0));
+            }
+            fade = sn * sign(s0) >= 0.5 * float(MVFG_SF_TAPS) * abs(s0);
+#else
+            fade = true;
+#endif
+        }
+    }
+    if (fade)
+        { o = mix(cA, cB, pc.t); rule = 21u; }
+    else
+#endif
     if (du < 3.0 && length(m) > 2.0 && !passing && !uiKnown)
         { o = (a0 + b0) * 0.5; rule = 4u; }
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
@@ -2204,6 +2277,12 @@ void main()
         if (w > 0.0)
             o = mix(o, bilinear(frameB, clamp(qB, vec2(0.5), lim - 0.5), fsz), w);
     }
+#if MVFG_SHADOW_FADE && MVFG_SF_TINT
+    /* issue #4's crossfade made visible (also bit 22): its pixels half magenta - on the shadows' bands, not on road grain,
+     * leaves, rain or lights. A debug build's only (-DMVFG_SF_TINT=1): 91 words the pass has no room for */
+    if ((pc.hud_mask & 4194304u) != 0u && rule == 21u)
+        o.rgb = mix(o.rgb, hdr() ? vec3(166.0, 0.0, 166.0) : vec3(255.0, 0.0, 255.0), 0.5);
+#endif
     /* TEST 5O's exit band made visible (bit 22, /data/ps5-fg-exitdebug), holes only: green - carried on past
      * the edge, A's sample kept; yellow - carried on, A's sample thrown out; orange - the band without the carry (it
      * was refused, or noexitfix); blue - another hole, warped by A's own vectors ((1)) or filled */

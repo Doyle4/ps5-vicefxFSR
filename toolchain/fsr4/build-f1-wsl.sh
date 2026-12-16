@@ -43,6 +43,9 @@
 #   No Lossless.dll (2026-12-14): an F4 payload carries no Lossless.dll and the build needs none (native/one/build.sh
 #   NODLL=1). The FSR4 module never reads it: lsfg_test.cpp skips the DLL and the LSFG backend under G6_FSR4_F4, and
 #   the menu steps over LSFG. The DLL is a paid app's file: a payload for other people must never carry it.
+#   PS5 Pro (2026-12-14): the F4 payload is built with the AUTO flip-hook pool (none on a base PS5, as SF_POOL_BYTES=0
+#   was), and the module loads at the head of the launch hook's early pool when it outgrows the 32 MiB early region
+#   (native/m3b3/modregion.h).
 set -euo pipefail
 export PATH=/usr/lib/llvm-18/bin:$PATH
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; TC=$R/toolchain; M3=$R/native/m3b3; F=$M3/fsr4
@@ -53,7 +56,14 @@ cd "$R"
 [ -f "$RUN14/jobs.txt" ] || { echo "no student run at $RUN14 (m3/run14_build.sh)"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 if [ "${G6_FSR4_F4:-0}" = 1 ]; then
-  F4_OUT=${F4_OUT:-ps5-fg-f4.elf}
+  # F4t (G6_FSR4_LSFG=1, THIET-KE-F4T-LSFG.md 4.1): LSFG 3.1 beside FSR4 - the owner's console only: its shaders are
+  # read from his Lossless.dll at run time. Never a release, never the tester build. Default ps5-fg-f4t.elf
+  G6_FSR4_LSFG=${G6_FSR4_LSFG:-0}
+  if [ "$G6_FSR4_LSFG" = 1 ]; then
+    [ "${TESTER:-0}" != 1 ] || { echo "G6_FSR4_LSFG=1 is never a tester build (TESTER=1)"; exit 1; }
+    [ "${G6_FSR4_FG:-1}" = 1 ] || { echo "G6_FSR4_LSFG=1 needs G6_FSR4_FG=1"; exit 1; }
+  fi
+  F4_OUT=${F4_OUT:-$([ "$G6_FSR4_LSFG" = 1 ] && echo ps5-fg-f4t.elf || echo ps5-fg-f4.elf)}
   # F4e: the chains whose last kernel keeps the output's alpha -> $RUN14/f4e (student) and $RUN14/f4et (teacher);
   # f4d/ and f4dt/ stay F4d's (the launch-profile pairs, alpha 0), f4/ and f4t/ F4c's
   F4_STU=${F4_STU:-f4n_b1500n1500}
@@ -68,7 +78,7 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
   [ -f "$RUN14/f4nt/jobs.txt" ] || python3 "$F/make_teacher_chain.py" "$RUN14/f4nt" --keep-alpha --native-n
   [ -f "$RUN14/f4ut/jobs.txt" ] || python3 "$F/make_teacher_chain.py" "$RUN14/f4ut" --keep-alpha --native-n --ultra-4u
   [ -f "$RUN14/$F4_TEA/jobs.txt" ] || { echo "no teacher chains at $RUN14/$F4_TEA"; exit 1; }
-  for n in f4_exp f4_rcas; do   # F4f: the exposure is one kernel (f4_exp_a + f4_exp_b up to F4e); F4l: RCAS
+  for n in f4_exp f4_rcas f4_hist; do   # F4f: the exposure is one kernel (f4_exp_a + f4_exp_b up to F4e); F4l: RCAS; 2b
     glslangValidator -V --target-env vulkan1.1 -o "$T/$n.spv" "$F/$n.comp" > /dev/null
     spirv-val --target-env vulkan1.1 "$T/$n.spv"
   done
@@ -76,7 +86,7 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
   [ -f native/one/ps5-fg.elf ] && [ ! -f native/one/ps5-fg-f0.elf ] && cp native/one/ps5-fg.elf native/one/ps5-fg-f0.elf
   (
     . "$TC/env.sh"
-    export G6_MULTIGEN=1 G6_INLINE=1 G6_MVFG=1 G6_FSR4_F1=0 G6_FSR4_F2=0 G6_FSR4_F4=1 G6_FSR4_FG=${G6_FSR4_FG:-1}
+    export G6_MULTIGEN=1 G6_INLINE=1 G6_MVFG=1 G6_FSR4_F1=0 G6_FSR4_F2=0 G6_FSR4_F4=1 G6_FSR4_FG=${G6_FSR4_FG:-1} G6_FSR4_LSFG
     bash "$M3/gen_mvfg_spv_h.sh"
     if [ "$G6_FSR4_FG" = 1 ]; then # F4i: MOTION's passes at its 1920x1080 ring beside FSR4
       MVFG_RW=1920 MVFG_RH=1080 MVFG_OUT=mvfg_spv_f4i.h bash "$M3/gen_mvfg_spv_h.sh"
@@ -93,9 +103,17 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
     cp /tmp/g6mod/lsfg/mod-native.elf "$M3/vk.bin"
     (cd "$M3" && "$LLD" -m elf_x86_64 -r -b binary -o vk_blob.o vk.bin)
     grep -aqF 'F4 (FSR4 fork)' "$M3/vk.bin" || { echo "the module does not hold the F4 code"; exit 1; }
+    if [ "$G6_FSR4_LSFG" = 1 ]; then # F4t: there exactly when it is asked for
+      grep -aqF 'F4t (LSFG beside FSR4)' "$M3/vk.bin" || { echo "the module does not hold the F4t code"; exit 1; }
+    elif grep -aqF 'F4t (LSFG beside FSR4)' "$M3/vk.bin"; then
+      echo "the module holds the F4t code without G6_FSR4_LSFG=1"; exit 1
+    fi
     echo "module F4 $(sha256sum "$M3/vk.bin" | cut -c1-8) ($(stat -c %s "$M3/vk.bin") bytes)"
   )
-  G6_FSR4_F1=0 SF_POOL_BYTES=0 VARIANT=120 NODLL=1 bash native/one/build.sh | tail -1
+  # 2026-12-14: no SF_POOL_BYTES=0 any more - the AUTO pool (m3b3c.c, modregion.h m3_pool_auto): none on a base PS5 as
+  # before, the flip hook's pool on a PS5 Pro when the launch hook took none early (0 had left a Pro's driver with the
+  # kernel's last few MiB: "Frame generation did not start.")
+  G6_FSR4_F1=0 VARIANT=120 NODLL=1 bash native/one/build.sh | tail -1
   mv native/one/ps5-fg.elf "native/one/$F4_OUT"
   [ -f native/one/ps5-fg-f0.elf ] && cp native/one/ps5-fg-f0.elf native/one/ps5-fg.elf
   echo "$F4_OUT $(sha256sum "native/one/$F4_OUT" | cut -c1-8) ($(stat -c %s "native/one/$F4_OUT") bytes)"

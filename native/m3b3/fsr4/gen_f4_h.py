@@ -177,6 +177,7 @@ def main():
          "#pragma once", ""]
     o.append(c_words("f4_spv_exp", words(os.path.join(toy, "f4_exp.spv"))))
     o.append(c_words("f4_spv_rcas", words(os.path.join(toy, "f4_rcas.spv"))))  # F4l: FSR4's own RCAS
+    o.append(c_words("f4_spv_hist", words(os.path.join(toy, "f4_hist.spv"))))  # 2b: the history follows the exposure
     o += spv_c
     wsum = [0, 0]
     for i, (run, t) in enumerate(wt):

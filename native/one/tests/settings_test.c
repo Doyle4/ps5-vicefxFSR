@@ -34,10 +34,11 @@ static void fg_auto_request_drop(const char *why) {
     (void)why;
     g_auto_dropped++;
 }
-static char g_top[64], g_root[80], g_dir[96], g_xml[96];
+static char g_top[64], g_root[80], g_dir[96], g_xml[96], g_vpl[96];
 #define ST_ROOT g_root
 #define ST_DIR g_dir
 #define ST_XML_LIST g_xml
+#define ST_VP_LIST g_vpl
 #include "../settings.inc"
 
 static int g_fail;
@@ -166,6 +167,11 @@ static void test_first_run(void) {
           "first run: settings.txt and settings.applied written, the same bytes");
     CHECK(listed("mvfg") && listed("patch-noblur"), "first run: what is on is listed as on");
     CHECK(listed("#lsfg") && listed("#patch-fps-40") && listed("#testpad"), "first run: known switches listed as off");
+    /* the ViceTuner port: its game patches come from game_patches.h, listed off by default */
+    CHECK(listed("#patch-fov-70") && listed("#patch-fov-90") && listed("#patch-qualitylock") && listed("#patch-lodlock"),
+          "first run: Field of view 70 / 90, Quality lock and LOD lock listed as off");
+    CHECK(listed("#look") && st_not_switch("tr-season") && st_not_switch("tr-weather") && st_not_switch("look.txt"),
+          "the look tick's switch listed; the Trainer's picks and look.txt are not switches");
     CHECK(!listed("loader.txt") && !listed("armed.pid") && !listed("autoarm") && !listed("guard") && !listed("presets") &&
               !listed("patches") && !listed("#patches"),
           "first run: logs, locks, markers and data folders are not switches");
@@ -324,6 +330,28 @@ static void test_other(void) {
     rmdir(sw("xml-1234abcd"));
     rmdir(sw("xml-0badf00d"));
     rmdir(sw("profile-s31"));
+    /* VI-Patch's list: its entries with a slot that can be applied are vp-<slot> switches; the payload's trial file
+     * is not a switch */
+    put(g_vpl, "# VI-Patch's entries as found at the last launch\n#file\tps5-fg-patches/VI-Patch.xml\t3\t2\n"
+               "#pieces\t3877\t2068\t53\t303\t36\t181\t51\n#taken\t-\n"
+               "firstperson\toff\ta5704deb\tU\t8f692e0:156\tFirst person\n"
+               "nomotionblur\tna\t53461ade\tB:noblur\t-\tNo Motion Blur\n"
+               "-\toff\t11112222\t-\t-\tSomething new\n");
+    put(sw("vp-trying"), "firstperson\n");
+    launch();
+    b = slurp(in_dir("settings.txt"), &len);
+    CHECK(listed("#vp-firstperson") && b && strstr(b, "## First person (VI-Patch)"), "VI-Patch: a picked-by-slot entry, off");
+    CHECK(!listed("#vp-nomotionblur") && !listed("vp-nomotionblur") && !listed("#vp--") && !listed("vp-trying") &&
+              !listed("#vp-trying"),
+          "VI-Patch: a built-in row, a row with no slot and the trial file are not switches here");
+    CHECK(listed("#vp-untested"), "VI-Patch: its Untested entries switch is known");
+    free(b);
+    edit("#vp-firstperson", "vp-firstperson");
+    launch();
+    CHECK(there(sw("vp-firstperson")) && there(sw("vp-trying")), "VI-Patch: picked from settings.txt, the trial file kept");
+    rmdir(sw("vp-firstperson"));
+    unlink(sw("vp-trying"));
+    unlink(g_vpl);
 }
 static void test_no_applied(void) {
     /* settings.txt copied from another console (no settings.applied): every line of it is applied */
@@ -395,6 +423,7 @@ int main(void) {
     snprintf(g_root, sizeof(g_root), "%s/data", g_top);
     snprintf(g_dir, sizeof(g_dir), "%s/ps5-fg", g_root);
     snprintf(g_xml, sizeof(g_xml), "%s/xml-list.txt", g_top);
+    snprintf(g_vpl, sizeof(g_vpl), "%s/vp-list.txt", g_top);
     mkdir(g_root, 0777);
     test_first_run();
     test_edit();

@@ -1,5 +1,5 @@
-"""The README's pictures in docs/readme/: the in-game menu's four pages (menu-pages.png) and the stats overlay
-(overlay.png), drawn by the console's own menu code (native/m3b3/menu_preview.py) over a plain dark frame - no game
+"""The README's pictures in docs/readme/: the in-game menu's four pages (menu-pages.png), the stats overlay
+(overlay.png) and the trainer's five pages (trainer-pages.png), drawn by the console's own menu code (native/m3b3/menu_preview.py) over a plain dark frame - no game
 picture in them - and composed on the background of the social preview (native/tools/social_preview.py).
     python3 native/tools/readme_pictures.py      (WSL / Linux: g++, PIL, numpy, DejaVu fonts)"""
 import os
@@ -17,7 +17,12 @@ DEFS = os.environ.get('MD_DEFS', '-DG6_FSR4_F4=1')  # this fork's FSR4 build; MD
 BG = '/tmp/readme-bg.png'
 FONTS = '/usr/share/fonts/truetype/dejavu/'
 BOLD = FONTS + 'DejaVuSans-Bold.ttf'
-MAG, VIO, CYAN = (255, 47, 214), (150, 90, 255), (46, 230, 255)
+# the background's colours follow the menu drawn: the Vice City look (menu_draw.h MD_VICE, by default the FSR4 build's)
+# - its hot pink, its border's hot pink middle stop, its cyan - or upstream's magenta, violet, cyan
+_DEF = dict((d[2:] + '=1').split('=')[:2] for d in DEFS.split() if d.startswith('-D'))
+VICE = _DEF.get('MD_VICE', _DEF.get('G6_FSR4_F4', '0')) != '0'
+MAG, VIO, CYAN = (((255, 63, 164), (255, 46, 136), (95, 240, 255)) if VICE else
+                  ((255, 47, 214), (150, 90, 255), (46, 230, 255)))
 os.makedirs(OUT, exist_ok=True)
 
 # the items in IT_* order (native/m3b3/menu_draw.h), for the values string: one digit an item
@@ -57,7 +62,7 @@ PANEL = (154, 114, 1110, 1198)
 
 
 def background(w, h):
-    """night navy with a magenta glow top left, cyan bottom right and violet in the middle (social_preview.py)"""
+    """night navy with a MAG glow top left, CYAN bottom right and VIO in the middle (social_preview.py)"""
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     bg = np.zeros((h, w, 3), np.float32)
     bg[:] = (9, 9, 20)
@@ -139,3 +144,26 @@ canvas[PAD:PAD + sy, PAD:PAD + sx] = np.clip(reg - dark + add, 0, 255)
 img = Image.fromarray(canvas.clip(0, 255).astype(np.uint8))
 img.save(os.path.join(OUT, 'overlay.png'), optimize=True)
 print('wrote overlay.png', img.size)
+
+# 3. the trainer's five pages (menu_preview.py pages 6..10, a sample state: READY, in a vehicle, God mode, Run speed
+# +10% and Infinite ammo ON), three over two, each with its name under it
+TR_PAGES = [('TRAINER', 6, 0), ('PLAYER', 7, 0), ('WEAPONS', 8, 0), ('VEHICLE', 9, 0), ('WORLD', 10, 5)]
+for i, (label, page, sel) in enumerate(TR_PAGES):
+    menu_page('/tmp/readme-tr%d' % i, page, sel, {})
+W = 3 * w_menu + 4 * GAP
+H = TOP + 2 * (H_MENU + LAB) + GAP
+canvas = background(W, H)
+spots = []
+for i in range(5):
+    row, col = i // 3, i % 3
+    cx = GAP + col * (w_menu + GAP) + (row * (w_menu + GAP) // 2)
+    cy = TOP + row * (H_MENU + LAB + GAP // 2)
+    spots.append((cx, cy))
+    place_menu(canvas, '/tmp/readme-tr%d-sdr-crop.png' % i, cx, cy, H_MENU)
+img = Image.fromarray(canvas.clip(0, 255).astype(np.uint8))
+d = ImageDraw.Draw(img)
+for (label, *_), (cx, cy) in zip(TR_PAGES, spots):
+    tw = spaced_w(d, label, f_lab)
+    spaced(d, (cx + (w_menu - tw) / 2, cy + H_MENU + 2), label, f_lab, (200, 206, 225))
+img.save(os.path.join(OUT, 'trainer-pages.png'), optimize=True)
+print('wrote trainer-pages.png', img.size)

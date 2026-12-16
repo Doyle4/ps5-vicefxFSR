@@ -21,9 +21,14 @@
  *  - even pacing (2026-12-04, automatic): when the game runs slower than the display needs, each block's frames are
  *    spread evenly over its real-frame interval (30 -> 90 shows 90 Hz on a VRR TV, 33 -> 99 shows 99); see "even
  *    pacing" at pace_gap_ticks. A game that fills the display (40 -> 120) keeps the vblank spacing.
- *  - pause/stop restore the game's own flip rate (the period's vblanks - 1: 1 = 30 at 60 Hz, 2 = 40 at 120 Hz). */
+ *  - pause/stop restore the game's own flip rate (the period's vblanks - 1: 1 = 30 at 60 Hz, 2 = 40 at 120 Hz).
+ *  - native pacing (I6, issue 6's FSR4-only mode; native_pace.h): with no generated frame and nothing of ours on the
+ *    picture, after 1 s of such frames the hook stops pacing the game (no limiter, no back-pressure spin) and the
+ *    worker gives the handle the flip rate that holds the game's frame - the unmodded game's own pacing. A speed
+ *    watchdog, a full-queue rule and the rate's rc take it back out; /data/ps5-fg-native-off keeps the limiter. */
 
 #include <sys/stat.h>
+#include "native_pace.h"
 
 #define FLIP_RING 16
 struct label_slot
@@ -31,6 +36,7 @@ struct label_slot
     uint64_t handle, buf, mode, arg;
     uint32_t label;
     bool gpu_flip; /* gens 0, nothing of ours on top: the game's own flip went into its DCB (off_direct_ok) */
+    int8_t np_rate; /* I6: native pacing - the flip rate the worker gives the handle (-1: not a native frame) */
 };
 static label_slot g_lslots[FLIP_RING];
 static volatile uint64_t g_worker_done = 0; /* the last seq the worker finished (worker writes) */
@@ -100,6 +106,23 @@ static volatile bool g_off_direct = true;
 static bool g_off_direct_logged = false;
 static bool g_off_prev_gpu = false; /* the hook: the last published frame was flipped by the GPU */
 static uint64_t g_off_gpu_flips = 0, g_off_copied = 0, g_off_switches = 0, g_off_waits_present = 0;
+/* I6: native pacing (native_pace.h, the hook and wf_begin). The switch is read on the worker (poll_live_switches),
+ * never in the hook: sw_on may stat() */
+static volatile bool g_np_off = false;  /* /data/ps5-fg-native-off: the limiter as in F7c */
+static bool g_np_off_logged = false;
+static volatile bool g_np_dead = false; /* off for the session: NP_STRIKES refused rates or watchdog exits */
+static volatile uint32_t g_np_kick = 0; /* the worker: one more each time SetFlipRate refused a native rate */
+static volatile int g_np_why = NPW_WAIT;         /* the hook: why the last frame was not native (NPW_NATIVE: it was) */
+static volatile int g_np_why_exit = NPW_NATIVE;  /* the hook: why the last native stretch ended */
+static volatile int g_np_rate_now = -1;          /* the hook: the last frame's native rate (-1: not native) */
+static uint64_t g_np_entries = 0, g_np_exits = 0, g_np_frames = 0, g_np_fast_exits = 0, g_np_pend_exits = 0;
+static uint64_t g_np_exit_by[NPW_COUNT] = {};
+static uint64_t g_np_exit_bp_ns = 0;   /* back-pressure waits in the NP_EXIT_BP_FRAMES frames after an exit */
+static uint32_t g_np_exit_left = 0;
+#define NP_EXIT_BP_FRAMES 4u
+static int64_t g_np_pending_max = 0;   /* VideoOut's queue on native frames */
+static uint64_t g_np_sets = 0, g_np_rc_fails = 0, g_np_logs = 0;
+static int32_t g_np_set_rc = 0;
 /* the frame capture: when /data/ps5-fg-capture appears, the present thread writes everything it shows for the next
  * CAPTURE_FRAMES frames (gen 1/3, gen 2/3, real - or gen 1/2, real at 30 -> 60 - as tiled 64KB_R_X, the display layout) to
  * /data/ps5-cap-NN-<seq>-<kind>.raw, with /data/ps5-framegen-logs/ps5-cap-index.txt; native/tools/detile_frames.py turns them
@@ -1156,6 +1179,20 @@ static void poll_live_switches(void)
                  od ? "absent" : "present");
         }
     }
+    {
+        /* I6: native pacing's opt-out (live); read here, the hook reads the bool */
+        const bool no = sw_on("/data/ps5-fg-native-off");
+        if (no != g_np_off || !g_np_off_logged)
+        {
+            g_np_off = no;
+            g_np_off_logged = true;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                 "live: native pacing (I6) %s (/data/ps5-fg-native-off %s)\n",
+                 no ? "OFF - the limiter paces every frame, as F7c"
+                    : "on - no generated frames and nothing of ours on screen for 1 s: the game's own flip rate",
+                 no ? "present" : "absent");
+        }
+    }
     if (sw_on("/data/ps5-fg-gens0"))
         want = 0;
     else if (sw_on("/data/ps5-fg-gens1"))
@@ -1545,6 +1582,28 @@ static void label_counters_append(void)
          "no-gen frames: direct_flips %llu copied %llu switches %llu waited_for_present %llu (direct flip %s)\n",
          (unsigned long long)g_off_gpu_flips, (unsigned long long)g_off_copied, (unsigned long long)g_off_switches,
          (unsigned long long)g_off_waits_present, g_off_direct ? "on" : "off: /data/ps5-fg-off-copy");
+    {
+        /* I6: native pacing - entries / exits, why the stretches ended, the watchdog's and the queue's exits, the
+         * back-pressure the frames after an exit waited, the rate calls */
+        char by[400];
+        size_t k = 0;
+        by[0] = 0;
+        for (int i = 0; i < NPW_COUNT && k + 40 < sizeof(by); i++)
+            if (g_np_exit_by[i])
+                k += (size_t)snprintf(by + k, sizeof(by) - k, " %s:%llu", k_np_why[i], (unsigned long long)g_np_exit_by[i]);
+        const int w = g_np_why, x = g_np_why_exit;
+        flog("/data/ps5-framegen-logs/ps5-lsfg-run.txt",
+             "native pacing: %s | now %s (rate %d) | entries %llu exits %llu native_frames %llu | exits by:%s | "
+             "last_exit %s fast_exits %llu pending_exits %llu pending_max %lld exit_bp_ms %llu | rate_sets %llu "
+             "last_rc 0x%08x refused %llu\n",
+             g_np_off ? "off (/data/ps5-fg-native-off)" : g_np_dead ? "OFF for the session (strikes)" : "on",
+             k_np_why[w >= 0 && w < NPW_COUNT ? w : 0], (int)g_np_rate_now, (unsigned long long)g_np_entries,
+             (unsigned long long)g_np_exits, (unsigned long long)g_np_frames, k ? by : " none",
+             k_np_why[x >= 0 && x < NPW_COUNT ? x : 0], (unsigned long long)g_np_fast_exits,
+             (unsigned long long)g_np_pend_exits, (long long)g_np_pending_max,
+             (unsigned long long)(g_np_exit_bp_ns / 1000000ull), (unsigned long long)g_np_sets, (unsigned)g_np_set_rc,
+             (unsigned long long)g_np_rc_fails);
+    }
     flog("/data/ps5-framegen-logs/ps5-lsfg-run.txt",
          "multi: gens %u vblank_us %llu period_ticks %llu refresh_rc 0x%08x restore_rate %d | made by gens: 0:%llu 1:%llu "
          "2:%llu 3:%llu | gate %s waits %llu wait_ms %llu timeouts %llu rearms %llu | gens changes %llu | 30->60 at "
@@ -1866,6 +1925,9 @@ static void inline_chain_into(void *cb, const uint32_t *label, uint64_t prev)
 #include "fsr4_f4.inc" /* FSR4 fork, F4: the student chain over the game's TAA output, in the game's own stream */
 #include "fsr4_f4k.inc" /* F4k: the comparison capture (one shot per upscaler, the camera still) */
 #include "fsr4_f4s.inc" /* F4s: FSR 3.1 frame generation beside FSR4 (dry) and the FG block's GPU timestamps */
+#if G6_FSR4_FG && G6_FSR4_LSFG
+#include "fsr4_f4t.inc" /* F4t: LSFG 3.1 beside FSR4 (G6_FSR4_LSFG=1, the owner's console only) */
+#endif
 #include "fsr4_rstat.inc" /* the OnionHEN overlay's DRAWS and GPU TIME, measured in the game (stat-unit design) */
 #include "fsr4_f4v.inc" /* F4v: the remote screenshot - the display buffer just flipped, saved by mvview's writer */
 #include "gfxset.inc" /* F4z: the game's graphics settings (the payload's probe) and an A/B record per change */
@@ -2805,10 +2867,67 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
     const int32_t h = (int32_t)f.handle;
     if (!g_stopped)
     {
-        /* every vblank on the handle while we run (the hook holds the game at its base rate) */
         g_handle = (int64_t)h;
-        g_rate_rc = sceVideoOutSetFlipRate(h, g_hold2 ? 1 : 0); /* 2 vblanks a flip while 30 -> 60 is held */
-        g_rate_calls++;
+        /* I6: native pacing - the rate that holds the game's frame, set when it is not known to be on the handle
+         * (np_need_set); a refusal takes the hook out of native (g_np_kick), NP_STRIKES of them for the session.
+         * Otherwise as F7c: every vblank on the handle (the hook holds the game at its base rate) */
+        static np_set s_np = {};
+        static int s_np_shown = -2; /* the rate the log last told (-1: not native) */
+        static uint64_t s_np_refused_in = ~0ull; /* the hook's entry a refusal came in: no retry before the next */
+        const uint64_t tw = tsc();
+        const int nr = f.gpu_flip ? (int)f.np_rate : -1;
+        if (nr >= 0)
+        {
+            const uint64_t entry = __atomic_load_n(&g_np_entries, __ATOMIC_RELAXED);
+            if (entry != s_np_refused_in &&
+                (first || np_need_set(&s_np, (int64_t)h, nr, tw, (uint64_t)NP_SET_GAP_MS * (g_tsc_hz / 1000u))))
+            {
+                const int32_t rc = sceVideoOutSetFlipRate(h, nr);
+                g_np_sets++;
+                g_rate_calls++;
+                g_np_set_rc = rc;
+                if (rc == 0)
+                    s_np = np_set{(int64_t)h, nr, tw, true};
+                else
+                {
+                    /* one strike an entry: the hook stays native for the frames already queued to the worker */
+                    s_np.valid = false;
+                    s_np_refused_in = entry;
+                    if (++g_np_rc_fails >= NP_STRIKES)
+                        g_np_dead = true;
+                    __atomic_add_fetch(&g_np_kick, 1u, __ATOMIC_RELEASE);
+                }
+                if (g_np_logs < 200 && (nr != s_np_shown || rc != 0))
+                {
+                    g_np_logs++;
+                    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                         "native pacing: ON at flip %llu - flip rate %d (every %d vblank%s: %.2f fps at %.2f Hz) on handle "
+                         "%d, rc 0x%08x%s\n",
+                         (unsigned long long)seq, nr, nr + 1, nr ? "s" : "",
+                         g_vblank_ticks ? (double)g_tsc_hz / (double)g_vblank_ticks / (double)(nr + 1) : 0.0,
+                         g_vblank_ticks ? (double)g_tsc_hz / (double)g_vblank_ticks : 0.0, (int)h, (unsigned)rc,
+                         rc == 0 ? "" : g_np_dead ? " - REFUSED, native pacing off for the session" : " - REFUSED, out");
+                }
+                s_np_shown = rc == 0 ? nr : -1;
+            }
+            s_np.t = tw;
+        }
+        else
+        {
+            g_rate_rc = sceVideoOutSetFlipRate(h, g_hold2 ? 1 : 0); /* 2 vblanks a flip while 30 -> 60 is held */
+            g_rate_calls++;
+            s_np.valid = false; /* the handle has this rate now */
+            if (s_np_shown >= 0 && g_np_logs < 200)
+            {
+                g_np_logs++;
+                const int w = g_np_why_exit;
+                flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                     "native pacing: off at flip %llu (%s) - our limiter, flip rate %d, rc 0x%08x\n",
+                     (unsigned long long)seq, k_np_why[w >= 0 && w < NPW_COUNT ? w : 0], g_hold2 ? 1 : 0,
+                     (unsigned)g_rate_rc);
+            }
+            s_np_shown = -1;
+        }
     }
     if (f.gpu_flip)
     {
@@ -2883,6 +3002,7 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
 #if G6_FSR4_F4 && G6_FSR4_FG
         /* F4s: the block's generator (the Generator row; the measure's window while it runs) and its timestamps */
         const int f4s_gen = f4s_block_gen(gens);
+        f4o_note_block(seq, f4s_gen); /* F4o: the generator the row left is freed once the GPU has run this block */
         /* F5: two only in a block FSR3 records live on the x3 store; MOTION's (the real frame written through, the
          * measure's windows) carries one - it has no second generation's sets on the diet store. F5d S6: three only
          * with FSR3's third generation (g_f5_x4_ready) - f4s_fsr3_block writes three outputs exactly then */
@@ -2908,6 +3028,10 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
         const bool has_gens = (g_fsr3_on && g_fsr3_ready)
                                   ? (fsr3_record(cmd, seq, gens, target) && (g_fg_copy || lh_ok))
 #if G6_FSR4_F4 && G6_FSR4_FG
+#if G6_FSR4_LSFG
+                              : f4s_gen == F4S_GEN_LSFG || f4s_gen == F4S_GEN_LSFG_LIVE
+                                  ? f4t_lsfg_block(cmd, seq, f4s_gen) /* F4t: LSFG, shown or dry (the measure) */
+#endif
                               : f4s_gen != F4S_GEN_MOTION
                                   ? f4s_fsr3_block(cmd, seq, bgens, f4s_gen) /* F4s: FSR3, shown or dry (the measure) */
 #endif
@@ -3169,6 +3293,37 @@ static void f4j_sample(uint64_t dt)
     g_f4j_t = t;
 }
 
+/* I6: why this frame may not go native (native_pace.h's np_why), off_direct_ok's conditions one by one and then
+ * native pacing's own; NPW_NATIVE when it may (the rate, the frame before and the entry delay are the hook's) */
+static int np_why_not(void)
+{
+    if (!g_off_direct)
+        return NPW_COPY;
+    if (g_gens != 0)
+        return NPW_GENS;
+    if (g_hold2)
+        return NPW_HOLD2;
+    if (g_menu_open)
+        return NPW_MENU;
+    if (menu_stats_on())
+        return NPW_STATS;
+    if (menu_note_on())
+        return NPW_BANNER;
+    if (__atomic_load_n(&g_capture_left, __ATOMIC_ACQUIRE) > 0 || __atomic_load_n(&g_ui_real_left, __ATOMIC_ACQUIRE) > 0)
+        return NPW_CAPTURE;
+#if G6_FSR4_F4
+    if (f4v_wants_copy())
+        return NPW_SHOT;
+#endif
+    if (__atomic_load_n(&g_al_on, __ATOMIC_ACQUIRE))
+        return NPW_ANTILAG;
+    if (g_np_off)
+        return NPW_SWITCH;
+    if (g_np_dead)
+        return NPW_OFF;
+    return NPW_NATIVE;
+}
+
 /* the hook: may this frame go out on the game's own flip? No generated frames, and nothing of ours in the picture -
  * the menu and the stats overlay are drawn into our copy, and a capture reads it */
 static bool off_direct_ok(void)
@@ -3224,7 +3379,85 @@ static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
             }
             prev_entry = now;
         }
-        if (g_last_flip_tsc != 0)
+        /* I6: native pacing (native_pace.h), decided here, before the limiter a native frame skips. np_r = the flip
+         * rate the worker gives the handle for this frame, -1: not native (paced by us, as F7c) */
+        int np_r = -1;
+        {
+            static np_gate s_gate = {};
+            static np_watch s_watch = {};
+            static uint32_t s_pend_run = 0, s_kick_seen = 0, s_fast = 0;
+            static uint64_t s_prev = 0, s_arms = 0;
+            static bool s_native = false;
+            if (s_arms != g_arms) /* re-armed after a pause (which gave the game its rate back): start over */
+            {
+                s_arms = g_arms;
+                s_gate = np_gate{};
+                s_native = false;
+            }
+            int why = np_why_not();
+            const int r = np_rate(game_vblanks(g_vblank_ticks), g_vblank_ticks);
+            if (why == NPW_NATIVE && r < 0)
+                why = NPW_RATE;
+            if (why == NPW_NATIVE && !g_off_prev_gpu)
+                why = NPW_PREV;
+            int stop = NPW_NATIVE; /* a reason found while native: out at once */
+            const uint32_t kick = __atomic_load_n(&g_np_kick, __ATOMIC_ACQUIRE);
+            if (kick != s_kick_seen)
+            {
+                s_kick_seen = kick;
+                stop = NPW_RC;
+            }
+            bool native = np_gate_step(&s_gate, why == NPW_NATIVE && stop == NPW_NATIVE, now,
+                                       (uint64_t)NP_ENTER_MS * (g_tsc_hz / 1000u));
+            if (native && s_native && g_game_fps != 0 && s_prev != 0 &&
+                np_watch_fast(&s_watch, now - s_prev, live_period(0, g_vblank_ticks)))
+                stop = NPW_FAST; /* the game runs faster than its frame: the rate is not on the handle */
+            if (native && stop == NPW_NATIVE)
+            {
+                const int64_t p = vo_pending((int32_t)b); /* once, no spin */
+                if (p > g_np_pending_max)
+                    g_np_pending_max = p;
+                if (np_pend_step(&s_pend_run, p))
+                    stop = NPW_PENDING;
+            }
+            if (stop != NPW_NATIVE)
+            {
+                native = false;
+                (void)np_gate_step(&s_gate, false, now, 0); /* the entry delay again */
+                if (stop == NPW_FAST)
+                {
+                    g_np_fast_exits++;
+                    if (++s_fast >= NP_STRIKES)
+                        g_np_dead = true;
+                }
+                else if (stop == NPW_PENDING)
+                    g_np_pend_exits++;
+            }
+            if (native && !s_native)
+            {
+                __atomic_store_n(&g_np_entries, g_np_entries + 1u, __ATOMIC_RELAXED); /* the worker reads it */
+                np_watch_reset(&s_watch);
+                s_pend_run = 0;
+            }
+            else if (!native && s_native)
+            {
+                const int w = stop != NPW_NATIVE ? stop : why;
+                g_np_exits++;
+                g_np_exit_by[w >= 0 && w < NPW_COUNT ? w : 0]++;
+                g_np_why_exit = w;
+                g_np_exit_left = NP_EXIT_BP_FRAMES;
+            }
+            s_native = native;
+            s_prev = now;
+            np_r = native ? r : -1;
+            if (native)
+                g_np_frames++;
+            g_np_why = native ? NPW_NATIVE : stop != NPW_NATIVE ? stop : why != NPW_NATIVE ? why : NPW_WAIT;
+            g_np_rate_now = np_r;
+        }
+        if (np_r >= 0)
+            g_last_flip_tsc = now; /* native: VideoOut paces the flips; Anti-Lag's pad thread still reads this */
+        else if (g_last_flip_tsc != 0)
         {
             const uint64_t due = g_last_flip_tsc + g_period_ticks;
             if (now < due)
@@ -3255,7 +3488,11 @@ static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
 
         /* back-pressure from the display: while VideoOut still holds more than one frame's flips.
          * At 60 Hz 2x (g_gens == 1), if pending stays >= 2 for 2+ consecutive flips (e.g. after menu close),
-         * drain back to <= 1 so take_buffer() stops hitting guard_waits (+16.7 ms latency) on every frame. */
+         * drain back to <= 1 so take_buffer() stops hitting guard_waits (+16.7 ms latency) on every frame.
+         * I6: not on a native frame (VideoOut holds the game by its rate); the frames right after a native stretch
+         * may wait here for the game's flips still queued at its rate - counted (np_exit_bp_ms) */
+        const uint64_t np_bp0 = g_bp_wait_ns;
+        if (np_r < 0)
         {
             static int s_over_run = 0;
             int64_t limit = (int64_t)g_gens + 1;
@@ -3287,6 +3524,11 @@ static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
                 if (p <= 1)
                     s_over_run = 0;
             }
+        }
+        if (np_r < 0 && g_np_exit_left != 0)
+        {
+            g_np_exit_left--;
+            g_np_exit_bp_ns += g_bp_wait_ns - np_bp0;
         }
         /* the gate: this frame's DCB goes to the GPU when we return, so hold it until the previous frame's
          * chain is queued - at most 12 ms; 8 timeouts in a row turn it off for 2 s */
@@ -3396,11 +3638,12 @@ static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
                 slot->arg = e;
                 slot->label = (uint32_t)n;
                 slot->gpu_flip = gpu_flip;
+                slot->np_rate = (int8_t)(gpu_flip ? np_r : -1); /* native only with the game's own flip in */
 #if G6_MVVIEW
                 mvview_on_flip(n); /* frame n's inputs (its apply ran earlier in this frame), for the calibration */
 #endif
 #if G6_FSR4_F4
-                rstat_flip_done(n, rs_e, rs_x); /* before the worker can see frame n */
+                rstat_flip_done(n, rs_e, rs_x, gpu_flip && np_r >= 0); /* before the worker can see frame n */
 #endif
                 __atomic_store_n(&g_flip_seq, n, __ATOMIC_RELEASE);
 #if G6_MVFG

@@ -10,6 +10,9 @@
 
 /* 13.00: the driver's entry point to take a pre-mapped device-memory pool (patch_driver_pool.py). */
 extern "C" void ps5vk_ps5_set_pool(void *base, uint64_t bytes);
+/* 2026-12-14: what module_start handed the driver as its pool (0 = none: a base PS5, every device allocation from the
+ * kernel). FSR4's memory checks (fsr4/fsr4_f4.inc f4fg_free) count that pool's room instead of the kernel's on a Pro. */
+[[maybe_unused]] static uint64_t g_drv_pool_bytes = 0;
 
 #include "dispatch_spv.h"
 
@@ -277,6 +280,9 @@ static volatile bool g_f4n_gave = false; /* F4n: MOTION stopped for Output 4K th
 enum { F4Q_G_IDLE = 0, F4Q_G_STEP1 = 1, F4Q_G_WAITK = 2, F4Q_G_OPEN = 3 };
 static volatile bool g_f4q_4k_go = false;      /* Output 4K may ask the game's reset (closed until the gate passes) */
 static volatile int g_f4q_step_r = -1;         /* the staged route's render (UL_1080) in place of "as launched"; -1 none */
+/* MOTION / FSR3 refuse a render above the size their passes were built for (mvfg.inc fg_render_size: FG_RW x FG_RH,
+ * 1920x1080 beside FSR4): real frames only. Set by every size check; the menu's Frame gen row says so (menu.inc) */
+static volatile bool g_fg_size_blocked = false;
 static volatile int g_f4q_gate = F4Q_G_IDLE;   /* the gate's state (the menu's Output help) */
 static volatile bool g_f4q_step_fail = false;  /* the render step did not come: Output went back to 1440P (help) */
 static volatile uint32_t g_f4q_kfree_mib = 0;  /* the kernel's free MiB at the gate's last look (help, log) */
@@ -288,6 +294,7 @@ static volatile uint32_t g_f4q_shape_now = 0, g_f4q_shape_nd = 2;
 static volatile uint64_t g_f4q_shape_tsc = 0;
 static volatile uint32_t g_f4q_fg_hold = 0;
 static volatile bool g_f4q_focus_insert = false, g_f4q_focus_fg = false; /* the test switches (6.5) */
+static volatile bool g_f4q_focus_mid = false; /* 6.6: the block right behind the second pass in Focus (opt-in) */
 /* F4q 5 (THIET-KE-F4Q 5, F4P 2.1-2.3): the diet store - MOTION's previous frame in one image P (the current one through a
  * raw view on the game's display buffer: mvfg.inc), one output image, one pyramid. Decided at module start (fsr4_f4.inc
  * f4_defer) before FSR4's reservation and f4fg_build; g_f4q_gsrc / g_f4q_prev_ok are the frame worker's, set right
@@ -314,6 +321,9 @@ static volatile bool g_f5_x4_ready = false;
 /* F5d S7: /data/ps5-fg-f4-x4 was there at module start and tried (f4q_diet_decide) - with g_f5_x4 false the x4 layout
  * did not fit (the FSR4 log's "F5: x4 asked" line says why): the menu's Frame gen row at ON X4 says so (menu.inc) */
 static bool g_f5_x4_asked = false;
+/* F4o (fsr4/f5_pick.h f5_tier_one): the Generator row was LSFG at launch and its layout fit - FSR4 with its 1440p pairs
+ * only beside the x2 diet store (g_f4q_diet true with it), Output held at 1440P as on the x3 layout */
+static bool g_f4o_lsfg = false;
 /* F4j: UNLOCK FG 120HZ (Mode 60 -> 120 with MOTION beside FSR4, the base below 60): the generated frame's phase follows
  * the real frame rate - t = 1 - vblank / (EMA of the game's flip intervals), 0.5 .. 0.75 - because it is shown one
  * vblank before the next real frame, not halfway. Set by poll_live_switches (adapt), measured by flip_hook
@@ -442,6 +452,9 @@ static inline uint64_t tsc(void)
 #endif
 #ifndef G6_FSR4_FG
 #define G6_FSR4_FG 0 /* F4i (with G6_FSR4_F4): MOTION frame generation x2 beside FSR4 (patch_lsfg_store.py, f4fg_build) */
+#endif
+#ifndef G6_FSR4_LSFG
+#define G6_FSR4_LSFG 0 /* F4t (with G6_FSR4_FG): LSFG 3.1 beside FSR4 - the owner's console only (fsr4/fsr4_f4t.inc) */
 #endif
 #ifndef G6_FSR4_F1
 #define G6_FSR4_F1 0 /* FSR4 fork, F1: the FP16 + student-chain test instead of frame generation (fsr4/fsr4_f1.inc) */
@@ -1691,6 +1704,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
             g_heap_from_pool = HEAP_FROM_POOL;
         }
         ps5vk_ps5_set_pool((void *)(uintptr_t)sh->pool_base, pool_bytes);
+        g_drv_pool_bytes = pool_bytes;
     }
 
     /* diagnostic: dump what the module reads from the shared struct; also reset the
@@ -1970,8 +1984,8 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
      * post_rcas_init return at their first line (MOTION's 13 pipelines and ~225 MB, FSR 3.1, RCAS's ~96 MiB). On the
      * console the student chain's images found no direct memory left beside them (F4, 2026-12-04). */
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
-         "F4b: frame generation's resources are NOT made in this build (no Lossless.dll read, no LSFG backend, no MOTION, "
-         "no FSR 3.1, no RCAS): real frames only, the memory is the game's and FSR4's\n");
+         "F4b: the LSFG backend and Lossless.dll's shaders are not made here (FSR4 builds); MOTION / FSR3 frame "
+         "generation is built at module start when Frame gen is ON (fsr4 F4i; LSFG beside FSR4: F4t, private builds)\n");
 #else
     /* 3. the player's Lossless.dll -> SPIR-V shader modules */
     const std::string path = lsfg::FindLosslessDll(LSFG_FOLDER);

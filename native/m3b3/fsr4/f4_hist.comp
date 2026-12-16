@@ -1,0 +1,51 @@
+#version 460
+#extension GL_EXT_samplerless_texture_functions : require
+// 2b (issue #6, FSR4 fork): the chain's history follows the exposure. f4_exp.comp has just stored this frame's
+// exposure (state texel 0) and the one the history was written with (texel 6: the exposure before this block's
+// update, the last block's). The history holds mu-law(colour x exposure) (m3/fsr4_prepost.py; FSR4's own encoding):
+//   m = max(0, 0.1174 ln(1 + 150 c))   and back   c = (exp(8.51788 m) - 1) / 150
+// so the history of colour x e_old becomes the history of colour x e_new by
+//   m' = max(0, 0.1174 ln(1 + r (exp(8.51788 m) - 1))),   r = e_new / e_old   (the 150 cancels).
+// The network then sees its history in the same scale as this frame's input: an exposure change no longer reads as
+// "the scene changed" (less accumulation, a shimmer), and the chain itself is unchanged - FSR4's own SDK passes the
+// same ratio as previous preExposure / preExposure to its kernels; F4b..i6b wrote both as 1.
+//
+// Runs between f4_exp and the chain's first kernel (pre, which samples the history), in place: every texel is read and
+// written by one invocation only. With r == 1 (a still exposure: most frames since i6b) every workgroup leaves at once.
+// A fixed grid of 64 x 36 workgroups walks the image in strides, so the early exit costs ~2300 workgroups, not the
+// output's ~130000 at 4K. The size comes from imageSize, never from gl_NumWorkGroups (it reads 0 on this driver: F1c).
+// A frame that resets the history does not read it: rescaling it then is harmless.
+// Bindings: 0 the history (rgba16f, read-write), 1 the exposure state (texel 0 and 6).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba16f) uniform image2D rw_history;
+layout(set = 0, binding = 1) uniform texture2D r_exposure;
+
+const uvec2 GRID = uvec2(64u, 36u); // the dispatch's workgroups (fsr4_f4.inc: F4_HIST_GX / F4_HIST_GY)
+const float MU = 8.51788;            // 1 / 0.1174, as the chain's post and f4_rcas.comp spell it
+const float IMU = 0.117399998;
+
+bool finite_pos(float v) { return v > 0.0 && !isinf(v) && !isnan(v); }
+
+void main()
+{
+    const float e_new = texelFetch(r_exposure, ivec2(0, 0), 0).r;
+    const float e_old = texelFetch(r_exposure, ivec2(6, 0), 0).r;
+    if (!finite_pos(e_new) || !finite_pos(e_old) || e_new == e_old)
+        return;
+    const float r = e_new / e_old;
+    if (!finite_pos(r) || r == 1.0)
+        return;
+    const ivec2 sz = imageSize(rw_history);
+    const ivec2 step = ivec2(GRID * 8u);
+    for (int y = int(gl_GlobalInvocationID.y); y < sz.y; y += step.y)
+        for (int x = int(gl_GlobalInvocationID.x); x < sz.x; x += step.x)
+        {
+            const ivec2 p = ivec2(x, y);
+            const vec4 h = imageLoad(rw_history, p);
+            const vec3 lin = exp2(max(h.rgb, vec3(0.0)) * (MU * 1.4426950409)) - 1.0; // 150 x colour x e_old
+            const vec3 m = max(log(vec3(1.0) + lin * r) * IMU, vec3(0.0));
+            if (any(isnan(m)) || any(isinf(m)))
+                continue; // keep what is there
+            imageStore(rw_history, p, vec4(m, h.a));
+        }
+}

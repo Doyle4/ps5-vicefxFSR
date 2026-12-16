@@ -40,9 +40,9 @@ theo giấy phép GPL-3.0.
 |---|---|
 | ⚡ **Hai bộ tạo khung hình, đổi ngay khi đang chơi** | **MOTION** (dùng motion vector và depth của game) và **FSR3** (optical flow + nội suy khung hình của AMD FidelityFX FSR 3.1). |
 | ✦ **Hình sạch ở những chỗ quan trọng** | HUD và menu được lấy từ khung hình thật thông qua mask chính xác của lớp UI riêng của game. Character guard giữ cho nhân vật không bị ghosting (bóng ma), còn menu, lúc tạm dừng và lúc camera chuyển cảnh thì hiện khung hình thật. |
-| ☰ **Menu ngay trong game** | **L1 + R1 + touchpad.** Preset, chế độ, làm nét và màu sắc, upscale và bản vá game, tất cả chỉnh ngay khi đang chơi. |
+| ☰ **Menu ngay trong game** | **L1 + R1 + touchpad**, hoặc các nút bạn chọn ở Tuning > Menu button. Preset, chế độ, làm nét và màu sắc, upscale và bản vá game, tất cả chỉnh ngay khi đang chơi. |
 | ▦ **Upscale theo ý bạn** | Trên Pro: PSSR ở 35 % hoặc TAA của chính game. Xuất 1440p hoặc 4K, render 1440p / 1080p / 720p đổi ngay khi đang chơi, và độ chi tiết texture tự đi theo độ phân giải render. |
-| ⚙ **Bản vá game có sẵn** | Frame rate và xuất 120 Hz, tắt motion blur, vignette, viền tối màn hình, depth of field và lens flare (bật sẵn theo mặc định), bóng đổ nhẹ hơn trên PS5 thường (thêm thời gian GPU cho frame generation), bỏ qua logo intro, mùa theo story mode hoặc thời tiết động, field of view (góc nhìn) và bản sửa lỗi khi đóng game, cộng thêm các bản vá XML PS Patch System của riêng bạn. Không cần cài PS Patch System. |
+| ⚙ **Bản vá game có sẵn** | Frame rate và xuất 120 Hz, tắt motion blur, vignette, viền tối màn hình, depth of field và lens flare (bật sẵn theo mặc định), bóng đổ nhẹ hơn trên PS5 thường (thêm thời gian GPU cho frame generation), bỏ qua logo intro, mùa theo story mode hoặc thời tiết động, field of view (góc nhìn) và bản sửa lỗi khi đóng game, cộng thêm file của [VI-Patch](#vi-patch-trong-menu) và các bản vá XML PS Patch System của riêng bạn. Không cần cài PS Patch System. |
 | ★ **Một file, chạy mọi firmware** | Một ELF dùng chung cho PS5 và PS5 Pro. Một auto-launcher chạy thường trú sẽ kích hoạt ở mỗi lần mở game, và firmware nào chưa có dòng riêng thì chạy theo công thức chung. |
 | ▤ **Overlay thông số** | fps thật và fps tổng, nhiệt độ CPU và GPU, mức dùng CPU, xung GPU, quạt và công suất APU. |
 | ≋ **Điều khiển quạt ngay trong payload** | **Tuning → Fan** (tinh chỉnh → quạt): mức nhiệt mà quạt bắt đầu tăng tốc, `AUTO` (mức 77 °C mặc định của máy) hoặc 70 / 65 / 60 / 55 / 50 °C. Không cần công cụ nào khác. |
@@ -51,11 +51,53 @@ theo giấy phép GPL-3.0.
 
 Bản fork chỉ thêm một thứ, **upscale FSR4**, thay cho pass TAA của chính game (các dispatch TAA của game bị bỏ qua
 khi FSR4 chạy). Mọi thứ khác của ps5-mvfg vẫn giữ nguyên, và đã được chỉnh để chạy cùng nó. Số liệu đo trên **PS5 thường** (GTA VI
-01.002.003, HDR, render 1920x1080 → xuất 2560x1440 trừ khi có ghi chú khác), tháng 12 năm 2026.
+01.002.001, HDR, render 1920x1080 → xuất 2560x1440 trừ khi có ghi chú khác), tháng 12 năm 2026.
 
 <p align="center"><img src="docs/readme/fsr4/f7-x3-pickup.jpg" alt="Chụp trên PS5 thường với F7: một chiếc bán tải màu cam vàng có sọc bên hông đỗ trên đường, dưới hàng cọ và bầu trời xanh có mây. Thanh thông số của payload ở phía trên ghi FRAME 99.9, REAL 33.3, GEN 66.6, GPU 100 %, UPS FSR4-SOLIZ 1080p to 1440p, OUT HDR 10-BIT. Ảnh là một khung hình do FSR3 tạo ra, khung thứ hai trong hai khung theo sau một khung thật" width="100%"></p>
 <p align="center"><sub>F7 trên PS5 thường: FSR4-SOLIZ 1080p → 1440p với frame generation FSR3 x3, 33.3 fps thật + 66.6 tạo thêm
 = 99.9 trên màn hình. Một khung hình tạo thêm, chụp từ xa, kèm thanh thông số của payload như lúc hiển thị.</sub></p>
+
+### Có gì mới trong F8 (17 tháng 12 năm 2026)
+
+**Có gì mới ✨**
+
+* ✅ Vẫn đủ FSR4: FSR4-SOLIZ LITE, FSR4 FULL, 720p → 4K bằng model Ultra Performance của FSR4, Native AA, cùng frame generation MOTION / FSR3 x2 – x4. Mọi thứ dưới đây là thêm vào
+* 🧩 Gộp ViceTuner (HSgod): trang LOOK & WORLD với 16 look (Vice City Neon, Filmic Cinema, Neo-Noir B&W, ...), Saturation, Exposure, Warmth, Bloom, Film grain và Lens effects, đổi ngay khi chơi
+* 🧩 Gộp VI-Patch (ZiZc3): trang menu riêng chạy file VI-Patch của bạn theo từng hàng (First person, Freecam, Gyro aim, Play as Mandy / Vicky, No clothing, ...), có kiểm chỗ trống cho code để frame generation vẫn vừa
+* 🔎 File VI-Patch được nhận ra từ 5 hàng bất kỳ, kể cả file cũ
+* 🎮 Trainer bốn trang: PLAYER (God mode, Never wanted, Wanted level, Heal, Infinite stamina, Run speed, Invisible, Super jump), WEAPONS (Infinite ammo, Refill ammo, ba bộ vũ khí), VEHICLE và WORLD
+* 🚗 Gọi 16 loại xe: xe nào cũng đứng bằng bánh ngay trước mặt bạn (ô tô 9 m, xe máy 4 m, trực thăng 16 m, máy bay 35 m); Repair, Vehicle god mode, Flip upright
+* 🌦️ WORLD: Hour, Freeze time, Weather, Season, Slow motion, Traffic, Pedestrians, To map waypoint và bốn chỗ đã lưu
+* 🧭 Thêm hàng trainer: Go to place (16 điểm; tên lấy từ Menyoo, MIT), No ragdoll, Ignored by police / everyone, Top speed xe +25 / +50 / +100 %, Seatbelt và Wash
+* 🌧️ Mưa ra mưa, đúng mức từng hàng: DRIZZLE / RAIN / SHOWER / THUNDERSTORM đặt lượng mưa của chính game (0.40 / 0.60 / 0.20 / 1.00)
+* 🟣 PS5 Pro: frame generation chạy lại (module FSR4 nằm đầu pool lúc khởi động; issue #5, #12)
+* 🧷 Frame gen không chạy khi render 1440p (báo trên FW 10.01): hàng Frame gen giờ ghi ON: NEEDS 1080P thay vì im lặng, và phần help nói cần đổi gì
+* 🌴 Giao diện menu mới: màu Vice City, trời hoàng hôn, sao, mặt trời kẻ sọc và hàng dừa
+* 🔭 Field of view 70–140 %, đổi ngay
+* 🏔️ Quality lock và LOD lock: game thôi hạ chất lượng bóng khi đánh nhau và hạ tầm nhìn khi chạy nhanh
+* 🕹️ Nút mở menu: L1 + R1 + touchpad, giữ 1 giây, L3 + R3 hoặc giữ L3 + R3
+* 👣 Sửa bóng cho MOTION x2 (issue #4), bật sẵn: bóng xe và người đang di chuyển không còn nhảy qua lại trên khung tạo ra (`noshadowfade` trong Settings tắt nó)
+* 🎯 Tắt Frame gen? Game lại tự giữ nhịp khung hình, không qua bộ giới hạn của mình (issue #6)
+* ☀️ FSR4 ở HDR bớt nhấp nháy (issue #6): độ sáng đứng yên khi cảnh đứng yên và chỉ đổi khi cảnh thật sự đổi; khi đổi, history của FSR4 đổi theo; khung game bỏ qua không còn gây chớp; Sharpness để yên các điểm sáng HDR
+* 🔍 Focus (L3 + R3) giữ FSR4 và preset Color (issue #11): game không còn quay về hình TAA của nó khi focus
+* 📊 Overlay position (Tuning): TOP / BOTTOM / AUTO, đổi ngay. Thanh stats không còn nhảy xuống dưới vì file cài đặt của OnionHEN Mod khi OnionHEN Mod không chạy
+* 🌙 Bớt hạt ban đêm: Sharpness giờ dịu lại chỗ game render ít sáng (phố tối), còn đèn, cửa sổ và ban ngày vẫn sắc như trước
+* 📜 Bản vá XML của bạn: mục nào không dùng được thì ẩn đi, và log loader ghi lý do
+* 📦 Nguồn cho PS5 Payload Manager: `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`
+
+**Đã biết ⚠️**
+
+* Trainer, Look & world và trang VI-Patch là tính năng thử nghiệm: chỉ story mode trên 01.002.001, nên hãy chép save trước
+* VI-Patch: tự mang `PPSA38500.xml` của bạn (bản mod này không kèm gì của VI-Patch). Bật nhiều mục code của nó thì frame generation có thể không vừa: hàng Code room khi đó ghi NO ROOM
+* Season đổi trong vài phút, và không đổi khi nhiệm vụ đang giữ thời tiết
+* Đừng chạy ViceTuner cùng payload này: cả hai cùng hook flip, tay cầm và màn hình
+* Quality lock và LOD lock tốn thời gian GPU; với LOD lock game có thể khựng 1–2 giây khi lái xe
+* Ban đêm đèn toả to hơn với FSR4 so với TAA của game ở 1080p: FSR4 (model của AMD cũng như SOLIZ) giữ độ sáng của đèn nhỏ, TAA làm đèn tối đi càng nhiều khi render càng thấp, và bloom của game chạy sau upscaler
+* Dây điện và lá mảnh trên nền trời sáng vẫn lấp lánh ở render 1080p (TAA của game cũng vậy); render 1440p làm chúng dịu lại
+* Trong Focus (L3 + R3) frame generation tạm dừng (chỉ khung thật) và tự chạy lại chưa tới một giây sau. Waink It dùng chung bản sửa Focus nhưng chưa kiểm trên máy
+* X3 / X4 giữ Output ở 1440p (4K + x3 thiếu khoảng 50 MB bộ nhớ trên PS5 thường); Output 4K vẫn là x2
+* Bản sửa PS5 Pro chưa kiểm trên máy Pro (ở đây không có máy Pro)
+* Sửa bóng MOTION x2 mới kiểm trên máy host, chưa chạy dài trên máy
 
 ### Có gì mới trong F7c (13 tháng 12 năm 2026)
 
@@ -228,7 +270,7 @@ FSR3); MOTION chỉ giữ một.
   kể cả trước khi mở lại game), dòng này hiện X2 và bị làm mờ: MOTION chỉ có x2. Các khung hình tạo thêm không miễn phí với GPU (đo trên máy
   thường ở 1440p: khoảng 4.3 ms cho một khung của x2, 6.9 ms cho hai khung của x3, 10.1 ms cho ba khung của x4, tính trên mỗi khung hình thật; xem bảng
   bên dưới), nên X3 cố định có thể là lựa chọn nhanh hơn ở những chỗ DYNAMIC cứ tụt xuống x4.
-**Đo trên PS5 thường với F7** (12 tháng 12 năm 2026; GTA VI 01.002.003, HDR, FSR4-SOLIZ LITE 1080p → 1440p,
+**Đo trên PS5 thường với F7** (12 tháng 12 năm 2026; GTA VI 01.002.001, HDR, FSR4-SOLIZ LITE 1080p → 1440p,
 UNLOCK FG 120HZ, Generator FSR3, Multiplier cố định; cùng một chỗ trong thế giới game, camera chờ (idle) của game trôi nhẹ, mỗi lần
 270 s). Thời gian GPU là timestamp của chính payload: thời gian thực trôi qua trên một GPU mà game cũng đang dùng, nên sẽ tăng ở các
 cảnh nặng hơn (x3 đo được 5.6 ms ở một chỗ yên ắng hơn).
@@ -298,15 +340,16 @@ nhân vật. **FSR3** làm cùng việc đó bằng optical flow của AMD.
 
 <p align="center"><img src="docs/readme/menu-pages.png" alt="Bốn trang của menu trong game ở bản build FSR4 của fork này, được vẽ bằng chính code menu chạy trên máy (native/tools/readme_pictures.py): Main với Mode UNLOCK FG 120HZ, Frame gen ON, Multiplier X2, Generator FSR3; Tuning; Upscaling với FSR4-SOLIZ từ 1080p lên 1440p; Game patches" width="88%"></p>
 
-Giữ **L1 + R1 rồi bấm touchpad** để mở menu. Lên / Xuống để chọn, Trái / Phải / nút Cross để thay đổi, nút Circle để quay lại.
-Mọi thay đổi đều được lưu ngay và giữ cho lần mở game sau.
+Giữ **L1 + R1 rồi bấm touchpad** để mở menu, hoặc dùng các nút đã chọn ở **Tuning > Menu button** (xem bên dưới).
+Lên / Xuống để chọn, Trái / Phải / nút Cross để thay đổi, nút Circle để quay lại. Mọi thay đổi đều được lưu ngay và giữ
+cho lần mở game sau.
 
 | Trang | Các dòng |
 |---|---|
 | **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / preset của bạn), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` khi frame generation đang chạy -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
-| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Fan, Save as preset (các dòng riêng của mỗi generator chỉ hiện khi generator đó đang được chọn) |
+| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (các dòng riêng của mỗi generator chỉ hiện khi generator đó đang được chọn), Look & world (mở trang LOOK & WORLD) |
 | **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Game graphics, Game TAA under FSR4, Capture comparison, Capture frame gen set |
-| **Game patches** (bản vá game) | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
+| **Game patches** (bản vá game) | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches (trang của [VI-Patch](#vi-patch-trong-menu) trước, rồi đến bản vá của bạn) |
 
 Một banner nhỏ ở góc trên bên phải sẽ báo khi frame generation bắt đầu chạy và khi một thay đổi độ phân giải được áp dụng.
 
@@ -316,18 +359,120 @@ auto-launcher (hoặc, nếu không có nó, thì payload trong lúc game chạy
 [OnionHEN Mod](#nên-dùng-kèm-onionhen-mod) vẫn làm, và ghi mức 77 °C mặc định của máy một lần khi chuyển về lại
 `AUTO`. Nếu không có file công tắc đó thì không ghi gì cả. Mỗi lúc chỉ dùng một bộ điều khiển quạt (đừng dùng cái này cùng lúc với của OnionHEN Mod).
 
+**Menu button** (Tuning, nút mở menu): các nút dùng để mở và đóng menu, để đỡ bấm nhầm. `L1+R1+TOUCH` (giữ L1 + R1 rồi
+bấm touchpad, mặc định), `HOLD 1 S` (giữ L1 + R1 + touchpad trong 1 giây), `L3+R3` (bấm cùng lúc hai cần analog) hoặc
+`L3+R3 HOLD` (giữ cả hai cần analog trong 1 giây). Áp dụng ngay: lần mở menu kế tiếp dùng lựa chọn mới. Khi tất cả các
+nút đã chọn đang được giữ, game không nhận gì từ tay cầm - với các giá trị HOLD là trong suốt 1 giây đó, và thả ra sớm
+thì không mở gì - nên khi chọn L3 + R3 thì game không còn nhận L3 + R3 bấm cùng lúc nữa. Từng nút riêng lẻ vẫn tới được
+game. Nút Circle vẫn đóng menu từ trang chính. Công tắc: `/data/ps5-fg-menukey-hold`, `/data/ps5-fg-menukey-l3r3`,
+`/data/ps5-fg-menukey-l3r3-hold`; không có cái nào, hoặc có nhiều hơn một, là giá trị mặc định.
+
 **Thanh thông số** (Game patches > Overlay > `STATS`): thanh theo dõi game của [OnionHEN Mod](#nên-dùng-kèm-onionhen-mod), giữ nguyên
 màu và bố cục của nó: fps FRAME / REAL / GEN, nhiệt độ và mức dùng CPU, nhiệt độ, xung và tỉ lệ bận của GPU, mức quạt, độ phân giải
-render, số draw và primitive mỗi khung hình, upscaler, công suất APU và định dạng đầu ra, nằm giữa phía trên. Thanh này chuyển xuống giữa phía dưới khi
-thanh riêng của OnionHEN Mod đang bật ở trên (đọc từ `config.ini` của nó); `/data/ps5-fg-statbar-top` hoặc `-bottom` ghim cố định vị trí,
-còn `/data/ps5-fg-statbar-old` đưa overlay nhỏ ở góc trên bên trái trở lại. Chỉ số hơi nóng chuyển màu hổ phách, chỉ số
-quá nóng chuyển màu đỏ.
+render, số draw và primitive mỗi khung hình, upscaler, công suất APU và định dạng đầu ra, nằm giữa phía trên. Tuning > Overlay
+position đổi vị trí ngay: `TOP` (mặc định), `BOTTOM`, hoặc `AUTO` - xuống giữa phía dưới khi `config.ini` của OnionHEN Mod
+đặt thanh riêng của nó ở trên. `/data/ps5-fg-statbar-old` đưa overlay nhỏ ở góc trên bên trái trở lại. Chỉ số hơi nóng
+chuyển màu hổ phách, chỉ số quá nóng chuyển màu đỏ.
 
 Tỉ lệ bận của GPU (`GPU 61°C 2230MHz 63%`, các bản build FSR4, F5f, chưa kiểm tra trên máy thật) được tính từ hai timestamp GPU
 mà module vốn đã đặt vào mỗi khung hình và các mốc thời gian CPU quanh chúng: mỗi khung hình tính
 `min(span, label seen - submit) + FG block` trên toàn bộ chu kỳ của nó, gộp trong một giây, nên thời gian GPU phải chờ
 game (frame limiter, Anti-Lag, cảnh bị giới hạn bởi CPU) không bị tính vào. Với phần việc đồ họa của game này, con số chỉ có thể bị đọc cao lên, không bao giờ thấp đi;
 các queue khác không được tính. Chưa có giá trị cho đến khi có đủ một giây khung hình mang timestamp.
+
+### Trainer (thử nghiệm)
+
+<p align="center"><img src="docs/readme/trainer-pages.png" alt="Năm trang của trainer, vẽ bằng chính code menu của máy (native/tools/readme_pictures.py) từ một trạng thái mẫu: TRAINER với các hàng PLAYER, WEAPONS, VEHICLE và WORLD, rồi bốn trang đó" width="88%"></p>
+
+Chỉ trong chế độ cốt truyện, cho game bản 01.002.001. Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
+lại). Bốn hàng đầu mở các trang **PLAYER**, **WEAPONS**, **VEHICLE** và **WORLD** (Cross để mở, Circle để quay về);
+bên dưới là **To map waypoint** và bốn **vị trí đã lưu** (Slot, Go to slot, Save here).
+
+- **PLAYER**: God mode, Never wanted, Wanted level (0-5), Heal, Infinite stamina, Run speed (tối đa +15%, mức cao nhất
+  game nhận), Invisible, Super jump (thử nghiệm).
+- **WEAPONS**: Infinite ammo (băng đạn luôn đầy nên không phải nạp lại), Refill ammo và Weapon set (DEFAULT, MELEE hoặc
+  FIST & KNIFE: các bộ vũ khí có tên sẵn của game).
+- **VEHICLE**: Spawn (16 xe), Repair, Vehicle god mode, Flip upright.
+- **WORLD**: Hour, Freeze time, Weather, Clear weather, Season, Slow motion, Traffic, Pedestrians.
+
+Hour và Freeze time ghi thẳng vào đồng hồ của game và chạy được mà không cần gì thêm. Mọi thứ khác cần script tick, chỉ
+được gắn vào khi có công tắc `/data/ps5-fg-trainer` (Cross ở hàng State tạo nó; có hiệu lực từ lần chạy sau). Không có
+công tắc đó thì code của game không bị đụng tới. Hàng State ghi READY, CLOCK ONLY, NOT STORY hoặc OFF và lý do. Không
+có gì chạy ngoài chế độ cốt truyện, và mọi công tắc trên các trang này đều OFF mỗi lần chạy: không có gì được nhớ trừ
+lựa chọn thời tiết, mùa, vị trí và xe (các vị trí nằm trong `/data/ps5-fg-tr-slots.txt`, xe trong
+`/data/ps5-fg-tr-vehicle`).
+
+Cần biết: God mode không chặn được những cái chết có kịch bản. Never wanted và Vehicle god mode có thể làm kẹt một
+nhiệm vụ cần cảnh sát hoặc cần xe bị phá: hãy tắt chúng cho nhiệm vụ đó. Refill ammo đổi số đạn, và save giữ số đó.
+Spawn dùng chính cheat gọi xe của game, nên game có thể đánh dấu save là đã dùng cheat; khi đi bộ, xe mới thay xe trước,
+còn khi đang lái thì xe trước được giữ lại. Weapon set **thay** toàn bộ vũ khí đang mang bằng bộ đó, và save giữ kết
+quả này.
+Super jump đẩy lên trên trong những khoảnh khắc đầu của cú nhảy và không làm gì với sát thương khi rơi: hãy dùng kèm
+God mode. Đây là bản thử, và sẽ bị bỏ nếu trên máy thật nó không nhảy cao hơn rõ rệt. Không có giáp, không có tiền và
+không có "cho tất cả vũ khí": bản game này không có cách an toàn để đặt chúng. Log:
+`/data/ps5-framegen-logs/ps5-trainer.txt`. Hãy sao lưu save trước khi thử bất cứ thứ gì.
+**Season** (GAME / FOG / RAIN / SUNNY / STORM; Left / Right để chọn, Cross để áp dụng) yêu cầu game chuyển sang chu kỳ
+thời tiết của mùa đó, lấy từ [ViceTuner](https://github.com/HSgod/ViceTuner) (HSgod): thay đổi trong vài phút, không
+chạy khi một nhiệm vụ hay script đang giữ thời tiết, và game có thể đặt lại mùa của nó; GAME dừng các lần thử của
+chúng ta. Lựa chọn được giữ trong `/data/ps5-fg-tr-season`.
+Các hàng mưa cho mưa đúng độ của từng hàng. Trên 01.002.001 mưa không đến từ giá trị mưa riêng của kiểu thời tiết:
+mỗi khung hình, bước time cycle của game chọn modifier mưa (một chỉ số chung cho cả game, trên máy là 5) và cho nó một
+lượng mưa lấy từ time cycle; mức mưa bằng lượng đó nhân một trọng số. Các kiểu DRIZZLE / RAIN / THUNDERSTORM cũ không
+cho lượng nào, nên game bỏ modifier (-1) và không có mưa; am_hurricane thì có. Game có sẵn hai word cho việc này, chỉ
+dùng khi thế giới bị đóng băng: lượng mưa ghi đè và chỉ số modifier ép (cả hai là -1 khi không dùng). Vì vậy
+**DRIZZLE**, **RAIN**, **SHOWER** và **THUNDERSTORM** đặt đúng kiểu của mình và ghi hai word đó: chỉ số game tìm được cho
+modifier mưa, và lượng mưa = giá trị mưa riêng của kiểu (DRIZZLE 0.40, RAIN 0.60, SHOWER 0.20, THUNDERSTORM 1.00).
+Giá trị riêng của **THUNDER** là 0.00 nên nó dùng kiểu của THUNDERSTORM. **HURRICANE** giữ chỗ game đưa nó tới
+(am_hurricane, tự có mưa). Hai word chỉ được ghi đè lên giá trị chưa dùng của game và khi thế giới không bị đóng băng;
+chúng được trả lại khi Clear weather, khi chọn hàng Weather tiếp theo, khi nhiệm vụ hay script lấy thời tiết, và khi
+trainer tắt. Nếu không ghi được, hàng đó chuyển sang am_hurricane_au / am_hurricane (mưa to). Nếu 10 s sau kiểu của
+hàng vẫn khô, hàng được bấm lại trên kiểu hurricane đó với cùng lượng mưa. Log có các dòng `rain:` và `rain words`,
+và 10 s, 60 s sau mỗi hàng là mức mưa, modifier và các giá trị time cycle.
+
+Credits: GTA VI NativeDB from ScriptHook VI ([github.com/modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi)),
+CC BY 4.0. Changed: reduced to the natives this mod calls. Native call forms and game-mode check after ScriptHook VI
+(modpapi, GPL-3.0-or-later). Script tick point on PS5 after Chiev VI / ScriptHook VI PS5 (GPL-3.0-or-later).
+Tên kiểu thời tiết và cách gọi được so với các menu khác (chỉ lấy thông tin, không lấy code): MandyMenu
+([github.com/tsuremen2/MandyMenu](https://github.com/tsuremen2/MandyMenu), GPL-3.0), ViceHook
+([github.com/0x000NULL/vicehook](https://github.com/0x000NULL/vicehook), MIT), basic-menu-src
+([github.com/OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)), GrandTheftMenu
+([github.com/APOTHEKKER/GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu)) và vice-mod-menu-ps5
+([github.com/Kuroosh/vice-mod-menu-ps5](https://github.com/Kuroosh/vice-mod-menu-ps5)).
+
+Ghi công cho các trang PLAYER, WEAPONS, VEHICLE và WORLD: tên, id và chữ ký native lấy từ cùng NativeDB đó (CC BY 4.0,
+rút gọn còn các native mod này gọi). Chiev VI ([github.com/Lechefdev/chiev-vi](https://github.com/Lechefdev/chiev-vi))
+và trainer của ScriptHook VI, GPL-3.0-or-later: cách gọi, nhịp giữ (hold), danh sách loại đạn, khóa model 64-bit và
+ghi chú về tác dụng của từng native trong game; fork này là GPL-3.0, nên điều khoản của chúng được đáp ứng bằng cách giữ
+các thông báo. Tên model xe: ragetools/vi-data (commit 83e3ab2), theo danh sách xe của ScriptHook VI. Dùng hàm cheat gọi
+xe của game để spawn: trainer Z-ROX (GPL-3.0-or-later), qua ghi chú của Chiev VI; cách gọi nó từ thread đọc tay cầm trên
+PS5 01.002.001: vice-mod-menu-ps5 ([github.com/Kuroosh/vice-mod-menu-ps5](https://github.com/Kuroosh/vice-mod-menu-ps5)),
+chỉ lấy thông tin, không lấy code. Các địa chỉ PS5 trong mod này được đo trên bản game của chính chúng tôi.
+Danh sách tính năng được so với Menyoo DX12 ([github.com/joeplenty/menyoo-dx12](https://github.com/joeplenty/menyoo-dx12)):
+chỉ file MIT `docs/FEATURES.md`, không đọc hay dùng gì từ phần lõi của nó. Cũng được đọc để so sánh (MIT / Apache):
+[github.com/nanoeray/ScriptHookVI](https://github.com/nanoeray/ScriptHookVI) và
+[github.com/larpingvibecoder/gta-vi-scripthook](https://github.com/larpingvibecoder/gta-vi-scripthook).
+ViceTuner (HSgod, GPL-3.0) đã được ghi công ở trên cho Season; các trang này không lấy thêm gì từ nó.
+
+### Look & world (thử nghiệm)
+
+Dòng cuối của Tuning, **Look & world**, mở trang LOOK & WORLD, port từ [ViceTuner](https://github.com/HSgod/ViceTuner)
+v2.3.0 của HSgod (GPL-3.0). Game bản 01.002.001.
+
+- **Look** (16 look của ViceTuner, giữ nguyên tên và giá trị: VICE CITY NEON, FILMIC CINEMA, NEO-NOIR B&W, ...),
+  **Saturation**, **Exposure**, **Warmth**, **Bloom**, **Film grain** và **Lens effects** thay đổi các cài đặt màu của
+  chính game (timecycle) mỗi khung hình, có hiệu lực ngay. Chọn một look sẽ đặt các dòng bên dưới theo look đó; sau
+  đó mỗi dòng chỉnh riêng được. Color & contrast (Main) cộng dồn với look.
+- Các dòng này cần look tick, chỉ được gắn vào lúc mở game khi có `/data/ps5-fg-look`. Trang này tạo công tắc đó khi
+  có dòng nào khác giá trị gốc của game và xóa nó khi tất cả về giá trị gốc; các dòng được giữ trong
+  `/data/ps5-fg-look.txt`. Không có công tắc thì code của game không bị đụng tới. Hàng State ghi READY, NEXT LAUNCH,
+  OFF (code của game ở chỗ gắn tick khác dự kiến: không ghi gì) hoặc STOCK.
+- **Quality lock** và **LOD lock** là bản vá game (mặc định tắt, áp dụng ở lần mở game sau): game thôi cắt chất lượng
+  bóng đổ khi đang hành động, và thôi cắt tầm nhìn xa khi đi nhanh. Cả hai tốn thêm thời gian GPU; với LOD lock game
+  có thể chậm lại 1-2 s khi lái xe.
+- Log: các dòng `look:` trong `ps5-fg-loader.txt` và `ps5-worker.txt`.
+
+Chạy ViceTuner cùng payload này không phải là cặp được hỗ trợ (cả hai cùng hook flip, tay cầm và việc đăng ký màn
+hình): hãy tắt frame generation, 120 Hz, FOV và thời tiết của nó, hoặc chỉ dùng một trong hai.
 
 <p align="center"><img src="docs/readme/stats-bar.png" alt="Thanh thông số, được vẽ bằng chính code của payload lên một khung hình game với các chỉ số mẫu: FRAME 49.5, REAL 34.6, GEN 14.9, CPU 66 °C 26 %, GPU 48 °C 2230 MHz, FAN 55 %, RENDER 1920x1080, DRAW 2572, PRIM 1.14M; hàng thứ hai UPS FSR4-SOLIZ 1080p to 1440p, APU 222 W, OUT SDR 8-BIT" width="100%"></p>
 
@@ -343,14 +488,14 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 **Cài đặt:**
 
 1. Tải **[bản phát hành](https://github.com/Swordpdf/ps5-mvfg/releases/latest)** mới nhất. Ghi chú phát hành sẽ nói cần gửi file
-   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-fg-f7c.elf` (F7c) từ
+   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-fg-f8.elf` (F8) từ
    **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
 2. Tắt game, rồi gửi file `.elf` tới cổng 9021. Nó sẽ chạy nền và bắt mọi lần mở game cho tới khi
    máy khởi động lại.
 3. Mở game và load save của bạn. Frame generation bắt đầu chạy khi bạn đã vào thế giới game, và banner sẽ báo
    **FRAME GEN ON**.
-4. Mở menu bằng **L1 + R1 + touchpad**. Bản cài mới sẽ bắt đầu với preset **AUTO**, preset này chọn 40 → 120 trên
-   máy Pro dùng màn 120 Hz và 30 → 60 trong các trường hợp còn lại.
+4. Mở menu bằng **L1 + R1 + touchpad** (đổi được ở Tuning > Menu button). Bản cài mới sẽ bắt đầu với preset
+   **AUTO**, preset này chọn 40 → 120 trên máy Pro dùng màn 120 Hz và 30 → 60 trong các trường hợp còn lại.
 
 **Cập nhật:** gửi file mới thay cho file cũ. Cài đặt, preset và bản vá XML của bạn đều được giữ lại.
 
@@ -387,7 +532,8 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
 - **Mọi cài đặt trong một file:** `/data/ps5-fg/settings.txt` liệt kê mọi công tắc, chia theo nhóm, kèm vài chữ mô tả cho từng cái.
   Bạn có thể sửa file này qua FTP nếu thích hơn là dùng menu.
 - **Bản vá XML của riêng bạn:** các file XML PS Patch System trong `/data/ps5-fg-patches/` (và file riêng của PS Patch
-  System) sẽ hiện ở trang **Your XML patches** của menu. Mỗi mục hoặc được áp dụng trọn vẹn, hoặc không áp dụng gì, và không bao giờ ghi đè lên
+  System) sẽ hiện ở trang **VI-Patch & XML patches** của menu, bên dưới dòng VI-Patch (file của VI-Patch có trang
+  riêng: [VI-Patch trong menu](#vi-patch-trong-menu)). Mỗi mục hoặc được áp dụng trọn vẹn, hoặc không áp dụng gì, và không bao giờ ghi đè lên
   code của chính mod.
 - **Khi PS Patch System đang chạy:** nó ghi các mục được bật trong cài đặt riêng của nó sau khi code frame
   generation đã được đưa vào phần code padding của game. Payload đọc các cài đặt đó
@@ -418,16 +564,87 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
 | Frame rate, xuất 120 Hz | Bước khung hình (frame step) của game cho 40, 60 hoặc không khóa, và xuất 120 Hz (dòng Mode) | illusionyy (lệnh gọi 120 Hz) |
 | Tắt motion blur | Không còn blur làm nhòe những gì frame generation nội suy: tác động lên cả cài đặt lẫn cường độ của blur. Bật sẵn theo mặc định (Motion blur `ON` để bật lại blur) | leomars32012-cyber, Lilpez, ZiZc3 |
 | Không vignette, không viền tối | Không còn góc tối khi chạy nhanh hay khi ngắm bắn, không bị tối ở mép màn hình: frame generation sẽ kéo méo phần tối đó theo thế giới game. Bật sẵn theo mặc định, không có dòng trong menu (`/data/ps5-fg-patch-novignette-off`, `-nodarkedges-off`) | ZiZc3, OverkillLabs3 |
-| Không depth of field, không lens flare | Hậu cảnh sắc nét, không còn lens flare từ mặt trời và đèn, và lấy lại thời gian GPU trên PS5 thường. Bật sẵn theo mặc định, không có dòng trong menu (`/data/ps5-fg-patch-nodof-off`, `-nolensflare-off`; No Bloom của VI-Patch dùng cùng chỗ với lens flare: chỉ dùng một trong hai) | ZiZc3 |
+| Không depth of field, không lens flare | Hậu cảnh sắc nét, không còn lens flare từ mặt trời và đèn, và lấy lại thời gian GPU trên PS5 thường. Bật sẵn theo mặc định, không có dòng trong menu (`/data/ps5-fg-patch-nodof-off`, `-nolensflare-off`; No Bloom của VI-Patch dùng chung dòng đầu của lens flare, cùng byte: cả hai đều được áp dụng) | ZiZc3 |
 | Skip intro logos | Vào thẳng màn hình tiêu đề | ZiZc3 |
 | Dynamic weather | Có lại mưa, mây và bão: thời tiết được chọn từ cả 181 chu kỳ của game (thử nghiệm) | HSgod, arctco |
 | Story Mode Weather Fix | Mùa đi theo chương truyện (đông, xuân, hạ, thu) thay vì mùa đông suốt cả game; mỗi lúc chỉ dùng một bản vá thời tiết | ZiZc3, TaPiOn-, idarius |
-| Field of view | Góc nhìn thứ ba rộng hơn 10-40 %; góc nhìn thứ nhất giữ nguyên như bản gốc | ZiZc3, Kemerd |
+| Field of view | Góc nhìn thứ ba hẹp hơn (70-90 %) hoặc rộng hơn 10-40 %; đổi ngay khi code đã vào (70-140 %); góc nhìn thứ nhất giữ nguyên như bản gốc | ZiZc3, Kemerd, HSgod (các giá trị hẹp) |
 | Close game fix | Không còn bị treo (CE-108255-1) khi đóng game sau khi save; bật sẵn theo mặc định | Eizovoid |
 | Lighter shadows | Bóng đổ và sương mù (volumetrics) đơn giản hơn: dành thời gian GPU cho frame generation. Tự bật trên PS5 thường, tắt trên Pro; không có dòng trong menu (`/data/ps5-fg-patch-lightgfx-off` để bỏ, `/data/ps5-fg-patch-lightgfx` để bật trên Pro); áp dụng ở lần mở game sau. Khi bản vá này bật, các dòng sun shadow và volumetrics trong Graphics menu sẽ không có tác dụng | Lilpez (LPZ Framegen), Roospi22 |
 | Graphics menu | Trang Graphics bị ẩn của chính game thành tab đầu tiên, `Graphics Settings`, trong menu Settings của game: các cài đặt video, đồ họa nâng cao và đồ họa, kèm tên gọi. Mặc định tắt, thử nghiệm; áp dụng ở lần mở game sau | OverkillLabs3 (tên các cài đặt), ZiZc3 |
+| Quality lock, LOD lock | Game thôi cắt chất lượng bóng đổ khi hành động / tầm nhìn xa khi đi nhanh (trang LOOK & WORLD). Mặc định tắt; áp dụng ở lần mở game sau | OverkillLabs3, HSgod |
 | Bộ nhớ GPU -1 GiB | Dành chỗ cho frame generation trên PS5 thường, hoặc cho việc chạy cạnh PSSR trên Pro (tự động) | Lilpez (cách làm), artjsalina5 |
 | PSSR ở 35 % | Cài đặt riêng của PSSR được tinh chỉnh cho frame generation trên Pro | bsk193 |
+
+## VI-Patch trong menu
+
+[VI-Patch](https://github.com/ZiZc3/VI-Patch) là một file XML PS Patch System gồm các bản vá GTA VI của ZiZc3 và những
+người đóng góp. Menu chạy chính file của VI-Patch, trên một trang riêng; mod này không kèm theo bất cứ phần nào của
+VI-Patch.
+
+- **Lấy file:** `PPSA38500.xml` của VI-Patch từ [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (bản
+  release hoặc thư mục `src/`). Đặt nó ở `/data/ps5-fg-patches/VI-Patch.xml` (qua FTP), mở game, rồi vào Game patches >
+  **VI-Patch & XML patches** > **VI-Patch**.
+- **Lựa chọn áp dụng ở lần mở game sau**, và vẫn giữ nguyên khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn
+  vừa đổi được chạy thử một lần trước: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (`Held`) và áp
+  dụng phần còn lại.
+- Trang gồm: **Camera & controls**, **Characters**, **Gore** và **Picture** (bảng dưới), **Built in (11)**, **New in
+  this file** (chỉ hiện khi file có mục mà menu chưa biết: các dòng `OFF` / `ON` đơn giản), **Untested entries**
+  (`HIDE` / `SHOW`) và **Code room** (`FITS` / `NO ROOM`).
+
+| Nhóm | Dòng | Giá trị | Tác dụng, nút bấm trong game |
+|---|---|---|---|
+| Camera & controls | First person | `OFF` / `ON` | R3 + D-pad Phải chuyển giữa góc nhìn thứ nhất và thứ ba |
+| | Freecam | `OFF` / `ON` | R3 + D-pad Trái; sau đó cần analog để di chuyển và nhìn, R1 / L1 lên / xuống, R2 / L2 nhanh / chậm hơn, D-pad Lên / Xuống chỉnh tốc độ |
+| | Gyro aim | `OFF` / `ON` | Giữ L2 và xoay tay cầm để ngắm |
+| | No camera shake | `OFF` / `ON` | Không rung máy quay khi bắn, nổ và chạy nhanh |
+| Characters | Play as | `LUCIA` / `MANDY` / `VICKY` | Mandy hoặc Vicky thay chỗ Lucia (đổi model) |
+| | No clothing | `OFF` / `ON` | Giữ D-pad Xuống rồi bấm R3 |
+| | Uncensored | `OFF` / `ON` | Bản AU / NZ: game không bị cắt. Chỉ trong story mode |
+| | No criminal profile | `OFF` / `ON` | Phạm tội không còn làm giảm hồ sơ tội phạm của bạn |
+| Gore | Gore dead bodies | `OFF` / `ON` | Xác chết vẫn có thể bị đứt chi |
+| | Dismemberment | `OFF` / `25%` / `50%` / `100%` | Xác suất một phát bắn làm đứt chi |
+| | Blast dismemberment | `OFF` / `ON` | Vụ nổ làm văng chi |
+| Picture | Ultrawide | `OFF` / `21:9` / `32:9` | Cho màn hình ultrawide đặt ở chế độ kéo giãn 16:9 |
+| | No Bloom | `OFF` / `ON` | Không còn quầng sáng quanh đèn, mặt trời và bầu trời |
+
+Các nút này không có tác dụng khi menu frame generation (L1 + R1 + touchpad) đang mở: lúc đó game chỉ đọc được một tay
+cầm không có nút nào được bấm. Không nút nào trong số đó trùng với phím tắt của menu.
+
+**Không có trong menu:**
+
+- Các mục frame rate và độ phân giải của VI-Patch (Unlock FPS, 60 FPS, 40 FPS, 1080p, 720p) bị bỏ ra khỏi menu: dòng
+  Mode và trang Upscaling đã đặt những thứ đó.
+- 11 mục đã có sẵn trong mod này; **Built in (11)** liệt kê chúng kèm dòng cần dùng: No Motion Blur (Game patches >
+  Motion blur), Skip intro logos (Game patches > Skip intro logos), Weather fix (Game patches > Story Mode Weather Fix),
+  Weather fix Classic (Game patches > Dynamic weather), hai preset PS5 Pro (mod tự đặt trên Pro: Upscaling > Pro mode),
+  cùng No Vignette, No Dark Edges, No depth of field, No lens flare và Close game fix (bật sẵn theo mặc định).
+
+**Giới hạn:**
+
+- **Code room:** First person, Freecam, Gyro aim, No clothing, Play as, Dismemberment, No criminal profile, Ultrawide
+  và No Bloom thêm code vào vùng đệm code của game, nơi code của frame generation cũng nằm. Mỗi mục đứng một mình đều
+  vừa; các cặp sau chưa vừa: No clothing với Play as, Freecam, Gyro aim, Dismemberment hoặc No criminal profile; Play as
+  với Freecam hoặc Gyro aim; Ultrawide với Freecam; Freecam với Gyro aim. Story Mode Weather Fix, Field of view và bộ đếm
+  FPS cũng chiếm chỗ ở đó: khi bật Story Mode Weather Fix, No clothing và Play as không vừa ngay cả khi đứng một mình.
+  Menu từ chối lựa chọn không vừa và nêu tên mục cần tắt; lúc mở game, mục không còn chỗ sẽ bị bỏ qua, nên frame
+  generation luôn khởi động được.
+- **Freecam và Gyro aim** dùng những ô nhớ mà các cài đặt Game graphics / Series S cũng dùng: khi một trong hai đang
+  bật, các cài đặt đó bị bỏ qua ở lần mở game ấy (dòng tương ứng có ghi rõ).
+- **Mục chưa thử nghiệm:** các mục thêm code chưa được thử cùng frame generation. Chúng hiện `UNTESTED` và không được
+  áp dụng cho đến khi **Untested entries** của trang là `SHOW` (`/data/ps5-fg-vp-untested`).
+
+**Đừng:**
+
+- Bật cùng các mục đó trong PS Patch System nữa: chỉ chọn các mục của VI-Patch trong menu này.
+- Nạp payload riêng của VI-Patch (`vipatch.elf`) cùng với frame generation. Theo bản đồ cave của chính VI-Patch, các
+  tính năng chỉ có trong payload của nó dùng 0x8f69380.. và 0x8f69400.. trong vùng đệm code, cùng 0xe7c5500,
+  0xe7c6000.. và 0xe7c7020.. trong trang dữ liệu, đúng chỗ frame generation giữ các đầu vào công bố, `reg_shared` và
+  `alloc_shared`. Những tính năng chỉ có trong payload đó (radio tùy chỉnh, cài đặt ẩn, 120 Hz, bộ lọc màu) không có
+  trong file XML và không dùng được ở đây.
+
+VI-Patch của ZiZc3 và những người đóng góp: Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-, idarius, Kemerd
+(VIctory), SoftCastleCode (Freecam), Raul. Bản vá của họ, file của họ; mod này chỉ chạy nó.
 
 ## Tự build
 
@@ -507,17 +724,34 @@ Dự án này được xây dựng từ công sức của những người đón
   fix 3.3 của VI-Patch cùng các phát hiện về chương truyện của TaPiOn- và idarius), "No Vignette", "No Motion Blur" (cường độ blur), "No
   depth of field" và "No lens flare", phần byte của chúng đúng như VI-Patch công bố (port từ Swordpdf/ps5-mvfg TEST 5X,
   4b66bf7 / 50e9470).
+- VI-Patch của ZiZc3 và những người đóng góp: Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-, idarius, Kemerd
+  (VIctory), SoftCastleCode (Freecam), Raul. Bản vá của họ, file của họ; mod này chỉ chạy nó
+  ([VI-Patch trong menu](#vi-patch-trong-menu)).
 - **[@Roospi22](https://github.com/Roospi22)**: bản vá game "Lighter shadows and volumetrics" (ps5-mvfg #170, lấy từ
   GFX_FIX của LPZ Framegen).
 - **OverkillLabs3** (issue 20 trong unlocker của HSgod): tên, offset và giá trị mặc định của 108 cài đặt đồ họa của game
   và các cài đặt video của nó, là nguồn đặt tên cho các dòng "Graphics menu" và log cài đặt. Bản thân Graphics
   menu là của ps5-mvfg (Swordpdf/ps5-mvfg, TEST 5V), được port sang đây; "Unlock hidden settings" của VI-Patch đã chỉ ra
   hàm nào cung cấp chữ cho game và các tab Settings được thêm vào ở đâu (không kèm code). Ngoài ra còn có nghiên cứu và
-  bản vá đứng sau "No dark edges", đúng như VI-Patch công bố.
+  bản vá đứng sau "No dark edges", đúng như VI-Patch công bố, và phần nghiên cứu đứng sau "Quality lock" và "LOD lock"
+  (issue 20 của bản unlocker của HSgod).
 - **[@Kemerd](https://github.com/Kemerd)** ([Broadside-RT](https://github.com/Kemerd/Broadside-RT), GPL-3.0): bộ lọc
   projection và quy tắc mở rộng góc nhìn mà code "Field of view" dựa trên.
-- **[@HSgod](https://github.com/HSgod)** (GPL-3.0): các vị trí vá "Dynamic weather" (bản sửa thời tiết và bản sửa 181 chu kỳ
-  của nó; không kèm code).
+- **[@HSgod](https://github.com/HSgod)** ([ViceTuner](https://github.com/HSgod/ViceTuner), GPL-3.0): các vị trí patch
+  "Dynamic weather" (weather fix và bản sửa 181 chu kỳ); trang Look & world - vị trí hook timecycle, bảng ghi đè, 16
+  look cùng tên, giá trị và quy tắc thanh trượt (port từ `vt_timecycle.c`), bảng patch Quality lock và LOD lock
+  (`vt_antidowngrade.c`), các chu kỳ mùa của dòng Season trong Trainer (`heap_patch.c`), các giá trị Field of view hẹp,
+  và cách đọc model máy cho log của loader.
+- **[@tsuremen2](https://github.com/tsuremen2)** ([MandyMenu](https://github.com/tsuremen2/MandyMenu), GPL-3.0) và
+  **[@0x000NULL](https://github.com/0x000NULL)** ([ViceHook](https://github.com/0x000NULL/vicehook), MIT, Copyright (c)
+  2026 Ethan Aldrich): các tên thời tiết am_* mà hàng thời tiết của họ dùng (am_rain, am_heavyrain, am_thunder_storm,
+  am_tropical_storm, am_hurricane, ...), được các hàng mưa của Trainer thử; SET_RAIN của ViceHook, nhờ đó thấy rằng trên
+  PS5 native này ghi vào một word mà game không bao giờ đọc (không kèm code).
+- **[@OnlyMoisties](https://github.com/OnlyMoisties)** ([basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)),
+  **[@APOTHEKKER](https://github.com/APOTHEKKER)** ([GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu)) và
+  **[@Kuroosh](https://github.com/Kuroosh)** ([vice-mod-menu-ps5](https://github.com/Kuroosh/vice-mod-menu-ps5)): cách họ
+  đặt thời tiết trên PS5 (theo chỉ số kiểu trên cả 168 kiểu, danh sách thời tiết, cheat đổi thời tiết của chính game và
+  word mức mưa), và địa chỉ PS5 của handler SET_RAIN; chỉ lấy thông tin, không kèm code.
 - **[@Eizovoid](https://github.com/Eizovoid)**: bản vá "Close game fix".
 - **[@leomars32012-cyber](https://github.com/leomars32012-cyber)**: các vị trí vá game cho motion blur (không kèm
   code).
@@ -537,4 +771,7 @@ Các network FSR4 được train và test trên máy tính và máy PS5 riêng c
 
 **GPL-3.0-or-later** (xem [LICENSE](LICENSE)). Payload có link tới driver Vulkan PS5 GPL-3.0 trong `driver/`
 (Copyright (C) 2026 Mihawk-99), nên toàn bộ tác phẩm là GPL-3.0. Font chữ của menu: DejaVu Sans
-([giấy phép](third_party/dejavu-fonts/LICENSE)).
+([giấy phép](third_party/dejavu-fonts/LICENSE)). Trainer: GTA VI NativeDB from ScriptHook VI
+(github.com/modpapi/scripthook-vi), CC BY 4.0. Changed: reduced to the natives this mod calls. Native call forms and
+game-mode check after ScriptHook VI (modpapi, GPL-3.0-or-later). Script tick point on PS5 after Chiev VI / ScriptHook VI
+PS5 (GPL-3.0-or-later).

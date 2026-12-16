@@ -563,9 +563,10 @@ static inline void f4_taa_walk(const uint32_t *w, uint64_t n64, f4_taa_rec *r)
  * two DIRECT dispatches, the render's grid of 8x8 then the output's (240x135 + 320x180 at 1080p -> 1440p, 320x180 +
  * 480x270 at 1440p -> 4K). Worked out from the pair now running, never learnt from a first frame: a chain can come up
  * in the middle of the game's Focus, whose third pass (half the render, /8) makes it three */
-static inline bool f4q_shape_ok(const f4_taa_rec *r, uint32_t lw, uint32_t lh, uint32_t ow, uint32_t oh)
+/* the first two dispatches are the plain frame's: DIRECT, the render's grid of 8x8 then the output's */
+static inline bool f4q_first_two_ok(const f4_taa_rec *r, uint32_t lw, uint32_t lh, uint32_t ow, uint32_t oh)
 {
-    if (r->verdict != F4W_OK || r->ndisp != 2u)
+    if (r->verdict != F4W_OK || r->ndisp < 2u)
         return false;
     const uint32_t g[2][3] = {{(lw + 7u) / 8u, (lh + 7u) / 8u, 1u}, {(ow + 7u) / 8u, (oh + 7u) / 8u, 1u}};
     for (uint32_t d = 0; d < 2u; d++)
@@ -577,6 +578,179 @@ static inline bool f4q_shape_ok(const f4_taa_rec *r, uint32_t lw, uint32_t lh, u
                 return false;
     }
     return true;
+}
+static inline bool f4q_shape_ok(const f4_taa_rec *r, uint32_t lw, uint32_t lh, uint32_t ow, uint32_t oh)
+{
+    return r->ndisp == 2u && f4q_first_two_ok(r, lw, lh, ow, oh);
+}
+
+/* F4q 6.6 (focus-mid, 2026-12-14): the game's Focus (L3+R3) records the plain two passes and then more - a barrier and a
+ * third pass at half the render (the console's words: 143 = 99 + a 44-word tail). Our block after all of it read and
+ * wrote memory the game had already lent to the extra pass's images (06/12: 64 KiB tiles of garbage), so (a) held it.
+ * Here it goes where it goes in a plain frame - right behind the second dispatch, before the game's tail - and the
+ * tail runs after it: its own barrier (a release at the end of the pipe, a wait, a cache acquire) waits for our
+ * dispatches as for the TAA's, and its pass reads our picture where it read the TAA's. The word right after the
+ * second dispatch, when the range is the plain two passes followed by at most F4Q_MID_TAIL_MAX words that hold one or
+ * more dispatches (every packet on the list: F4W_OK - no call into other words, no packet that counts words); else 0 */
+#define F4Q_MID_TAIL_MAX 256u
+static inline uint32_t f4q_mid_split(const f4_taa_rec *r, uint32_t lw, uint32_t lh, uint32_t ow, uint32_t oh)
+{
+    if (r->ndisp < 3u || r->ndisp > F4_TAA_MAX_DISP || !f4q_first_two_ok(r, lw, lh, ow, oh))
+        return 0u;
+    if (((r->disp_h[1] >> 16) & 0x3fffu) + 2u != 5u) /* DISPATCH_DIRECT: the header and four words */
+        return 0u;
+    const uint32_t split = r->disp_at[1] + 5u;
+    if (split >= r->words || r->words - split > F4Q_MID_TAIL_MAX || r->disp_at[2] < split)
+        return 0u;
+    return split;
+}
+/* puts the block's n words at `split`, the e words of `ex` (6.7: the user data put back) right behind them, and the
+ * game's tail [split, words) behind those. w holds the walked range and the n + e words the caller reserved right after
+ * it (sceAgcCbNop): words + n + e in all */
+static inline void f4q_mid_place(uint32_t *w, uint32_t words, uint32_t split, const uint32_t *blk, uint32_t n,
+                                 const uint32_t *ex, uint32_t e)
+{
+    memmove(w + split + n + e, w + split, (size_t)(words - split) * sizeof(uint32_t));
+    memcpy(w + split, blk, (size_t)n * sizeof(uint32_t));
+    if (e != 0u)
+        memcpy(w + split + n, ex, (size_t)e * sizeof(uint32_t));
+}
+
+/* F4q 6.7 (2026-12-15, all15: the game closed at the first Focus frame with focus-mid on). The game's compute passes
+ * come in groups: the group's first dispatch sets COMPUTE_USER_DATA_0..3 (SH 0x240: 0/1 its global table, 2/3 its own),
+ * every later one sets only its own pair (SET_SH_REG 0x242) and keeps 0/1 (the 12-03 job buffer: 0x240 x4 then 0x242 x2
+ * twice, 0x240 x6 then 0x244 x2 seven times). The TAA's three passes are such later ones - none of them sets 0x240.
+ * Our block's kernels set USER_DATA_0/1 for themselves (ps5vk: 0, 0, then its table), so the Focus' third pass, right
+ * behind it, read its global table at address 0 and the GPU faulted. Behind a plain frame's block the game's next
+ * compute group sets 0x240 first, so nothing showed there. Here: what the game's words leave in the user data at the
+ * point the block goes, and words that put back, behind the block, every register of it the block wrote. */
+#define F4Q_UD0 0x240u /* COMPUTE_USER_DATA_0 */
+#define F4Q_UD_N 16u
+#define F4Q_UD_NEED 0x3u /* USER_DATA_0/1: the group's global table, which the third pass takes as it found it */
+#define F4Q_RST_MAX (3u * F4Q_UD_N)
+#define F4Q_UD_BACK (1u << 20) /* how far back a SET_SH_REG of 0x240 is looked for (words) */
+#define F4Q_UD_TRIES 64u
+struct f4q_ud
+{
+    uint32_t v[F4Q_UD_N];
+    uint32_t known; /* bit i: v[i] is what the walked words left in USER_DATA_i */
+    uint32_t wrote; /* bit i: the walked words set USER_DATA_i */
+};
+static inline void f4q_ud_set(f4q_ud *u, uint32_t reg, uint32_t cnt, const uint32_t *val)
+{
+    for (uint32_t k = 0; k < cnt; k++)
+    {
+        const uint32_t r = reg + k;
+        if (r < F4Q_UD0 || r >= F4Q_UD0 + F4Q_UD_N)
+            continue;
+        const uint32_t bit = 1u << (r - F4Q_UD0);
+        u->wrote |= bit;
+        if (val)
+        {
+            u->v[r - F4Q_UD0] = val[k];
+            u->known |= bit;
+        }
+        else
+            u->known &= ~bit; /* set from somewhere this code does not read */
+    }
+}
+/* walks [w, w + n) packet by packet (it must end at exactly n) and follows the user data: SET_SH_REG (0x76) and
+ * SET_SH_REG_INDEX (0x9b) set the values they carry; SET_SH_REG_OFFSET (0x77) and the loads in their offset-and-size
+ * form (LOAD_SH_REG 0x5f, LOAD_SH_REG_INDEX 0x63 with bit 31 of word 3 clear) make what they cover unknown; a call into
+ * other words (INDIRECT_BUFFER 0x3f, 0x32, 0x33) makes all of it unknown. LOAD_SH_REG_INDEX in the offset-and-data
+ * form is the game's per-pass table of the shader's own registers (PGM, RSRC, NUM_THREAD: 10 of them, the TAA's three
+ * passes and every later dispatch of a group, which go on to set their user data with SET_SH_REG) - taken as not
+ * touching the user data. false when the words do not walk */
+static inline bool f4q_ud_walk(const uint32_t *w, uint64_t n, f4q_ud *u)
+{
+    uint64_t i = 0;
+    while (i < n)
+    {
+        const uint32_t h = w[i];
+        const uint32_t type = h >> 30;
+        if (type == 1u)
+            return false;
+        const uint64_t size = (type == 2u || h == F4_NOP1) ? 1u : ((h >> 16) & 0x3fffu) + 2u;
+        if (size > n - i)
+            return false;
+        if (type == 3u && h != F4_NOP1)
+        {
+            const uint32_t op = (h >> 8) & 0xffu;
+            if ((op == 0x76u || op == 0x9bu) && size >= 3u)
+                f4q_ud_set(u, w[i + 1u] & 0xffffu, (uint32_t)size - 2u, w + i + 2u);
+            else if (op == 0x77u && size >= 3u)
+                f4q_ud_set(u, w[i + 1u] & 0xffffu, 1u, nullptr);
+            else if ((op == 0x5fu || op == 0x63u) && size >= 5u && (op == 0x5fu || (w[i + 3u] >> 31) == 0u))
+                f4q_ud_set(u, w[i + 3u] & 0xffffu, w[i + 4u] & 0x3fffu, nullptr);
+            else if (op == 0x3fu || op == 0x32u || op == 0x33u)
+                u->known = 0u;
+        }
+        i += size;
+    }
+    return true;
+}
+/* the user data the game's words leave at `at` (a packet boundary: where the block goes). The last SET_SH_REG that
+ * covers USER_DATA_0 or 1 is looked for backwards from `at` (not before `lo`, the buffer's bottom, nor more than
+ * F4Q_UD_BACK words back); each candidate is walked forward to `at`, which must land exactly - a word that only looks
+ * like such a packet does not walk there. The nearest candidate after which every `need` bit is known wins (a later
+ * SET of only one of the pair is walked over from an earlier, whole one). false when none */
+static inline bool f4q_ud_at(const uint32_t *lo, const uint32_t *at, uint32_t need, f4q_ud *out)
+{
+    if (lo == nullptr || at == nullptr || at <= lo)
+        return false;
+    const uint64_t span = (uint64_t)(at - lo);
+    const uint64_t back = span < F4Q_UD_BACK ? span : F4Q_UD_BACK;
+    uint32_t tries = 0;
+    for (uint64_t d = 2u; d <= back && tries < F4Q_UD_TRIES; d++)
+    {
+        const uint32_t *const q = at - d;
+        const uint32_t h = q[0];
+        if ((h >> 30) != 3u || ((h >> 8) & 0xffu) != 0x76u || h == F4_NOP1)
+            continue;
+        const uint32_t cnt = ((h >> 16) & 0x3fffu); /* SET_SH_REG: the register word and cnt values */
+        const uint32_t reg = q[1] & 0xffffu;
+        if (cnt == 0u || cnt > 64u || (uint64_t)cnt + 2u > d || (q[1] >> 16) != 0u)
+            continue;
+        if (!(reg <= F4Q_UD0 + 1u && reg + cnt > F4Q_UD0))
+            continue;
+        tries++;
+        f4q_ud u = {};
+        if (!f4q_ud_walk(q, d, &u))
+            continue;
+        if ((u.known & need) == need)
+        {
+            *out = u;
+            return true;
+        }
+    }
+    return false;
+}
+/* the words that put back the user data the block wrote: one SET_SH_REG per run of registers the block wrote and the
+ * game's words had set (`game`), into out (F4Q_RST_MAX). -1 when the block wrote one of `need` that the game's words
+ * did not set (the caller holds the block: the game's TAA picture, as (a) shows it) */
+static inline int f4q_ud_restore(const f4q_ud *game, uint32_t ours, uint32_t need, uint32_t *out)
+{
+    if ((ours & need & ~game->known) != 0u)
+        return -1;
+    const uint32_t put = ours & game->known;
+    int n = 0;
+    for (uint32_t i = 0; i < F4Q_UD_N;)
+    {
+        if (!(put & (1u << i)))
+        {
+            i++;
+            continue;
+        }
+        uint32_t j = i;
+        while (j < F4Q_UD_N && (put & (1u << j)))
+            j++;
+        out[n++] = 0xc0007600u | ((j - i) << 16); /* SET_SH_REG with (j - i) values */
+        out[n++] = F4Q_UD0 + i;
+        for (uint32_t k = i; k < j; k++)
+            out[n++] = game->v[k];
+        i = j;
+    }
+    return n;
 }
 
 /* ---- the census' text (a log only; nothing is decided from it) */

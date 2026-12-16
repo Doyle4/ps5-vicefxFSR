@@ -23,7 +23,26 @@
 // 0 far from the pivot (black stays black, a highlight moves by at most con * 0.75 stops), then a vibrance that
 // keeps the luminance, weighs muted colours more and fades out 3..6 stops above the pivot.
 // UBO byte 100 (the chain's kernels declare it as pad and never read it): bits 0..9 contrast x 1000, bits 10..20
-// vibrance x 1000, bit 31 the test split (left half graded only). 0 = no grade: this kernel is then F4l's, bit for bit.
+// vibrance x 1000, bit 31 the test split (left half graded only). 0 = no grade.
+//
+// 2c (issue #6): the HDR highlight guard. RCAS works on the model's mu-law values and RemoveMuLaw is an exponential:
+// a change dc there is a RELATIVE change of ~8.5 dc in linear light at any level, and RCAS can make the centre move up to
+// four times what its input moved from one frame to the next. Below paper white that is the sharpening's normal
+// shimmer; on a highlight of a few hundred or a thousand nits on an HDR screen the same relative change is many nits -
+// the reporter's "thin geometry / foliage against a bright sky" and specular edges. The sharpening fades out where the
+// brightest of the centre and its ring is above ~1.3 (model units: the colour x the chain's exposure, ~3 stops over the
+// scene's mean), and is gone above ~5: mu-law 0.62 .. 0.78. UBO byte 100 bit 30 (/data/ps5-fg-fsr4-rcas-hdr-off) turns
+// the guard off: F4l's RCAS, bit for bit, and with byte 100 = 0 also F4l's kernel.
+//
+// 2e (night grain, 2026-12-14): the low-light guard. Where the scene is dark the game's render carries more noise for
+// its signal, FSR4 keeps it (TAA at a 1080p render blurs it), and RCAS lifts it: on the owner's night set
+// (20261214-113423) the grain of flat dark ground was TAA 1.00x, FSR4-SOLIZ OFF 1.20x, LOW 1.34x, MED 1.50x, HIGH
+// 1.81x (AMD's FSR 4.1.2 OFF 1.31x). The sharpening fades out by the light the game rendered: a = log2 of the
+// neighbourhood's luminance in model units minus log2 of the chain's exposure (texel 0). The exposure puts the scene's
+// geometric mean at 0.075 in model units (f4_exp.comp K), so a is log2 of the game's own luminance and does not move
+// when the exposure adapts: full sharpening above a = -4, none below -7. Daylight's mean sits at a ~ -1 (exposure
+// 2^-3), a night street's at ~ -6.4 (exposure 2^2.67): sharpened about 0.1 there, its lit windows and lamps (2+ stops
+// up) fully. UBO byte 100 bit 29 (/data/ps5-fg-fsr4-rcas-dark-off) turns it off.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform texture2D r_rcas_input;          // the chain's history: this frame's model colour
 layout(set = 0, binding = 1) uniform texture2D r_input_exposure;      // the exposure state, texel 0 (f4_exp.comp)
@@ -83,6 +102,22 @@ bool f4l_rcas(ivec2 p, out vec3 o)
     // FSR_RCAS_LIMIT = 0.25 - 1/16; the strength: FsrRcasCon(2 - 2 s)
     float lobe = max(-0.1875, min(max(lobe3.r, max(lobe3.g, lobe3.b)), 0.0)) * exp2(2.0 * rcas_sharpness - 2.0);
     lobe *= nz; // FSR_RCAS_DENOISE
+    if ((grade & 0x40000000u) == 0u) // 2c: the HDR highlight guard (see the header)
+    {
+        const vec3 pk3 = max(mx4, e);
+        lobe *= 1.0 - smoothstep(0.62, 0.78, max(pk3.r, max(pk3.g, pk3.b)));
+    }
+    if ((grade & 0x20000000u) == 0u) // 2e: the low-light guard (see the header)
+    {
+        const float ev = texelFetch(r_input_exposure, ivec2(0), 0).r;
+        if (ev > 0.0 && !isinf(ev))
+        {
+            const vec3 m = (b + d + e + f + h) * 0.2; // the neighbourhood, so the guard does not follow the grain
+            const vec3 x = max(exp2(m * (8.51788 * 1.4426950409)) - 1.0, vec3(0.0)) * (1.0 / 150.0);
+            const float a = log2(max(dot(x, vec3(0.2126, 0.7152, 0.0722)), 1e-12)) - log2(ev);
+            lobe *= smoothstep(-7.0, -4.0, a);
+        }
+    }
     const float rcpL = rcp_medium(4.0 * lobe + 1.0);
     const vec3 c = (lobe * b + lobe * d + lobe * h + lobe * f + e) * rcpL;
     if (any(isnan(c)) || any(isinf(c)))

@@ -1,9 +1,11 @@
 /* menu.inc - the in-game menu (loop_label_inline.inc). Idea after LPZ Framegen's menu (Lilpez, GPL-3.0); written for
  * this project. Its look and compositing are menu_draw.h (previewed on a PC with menu_preview.py).
  *
- * Open / close: hold L1 + R1 and click the touchpad. In the menu: Up / Down select, Left / Right / Cross change,
- * Circle goes back a page (closes the menu on the main page). While it is open (and while the shortcut's buttons stay
- * held) the game gets a neutral pad.
+ * Open / close: the Menu button row (Tuning; menu_key.h) - hold L1 + R1 and click the touchpad (the default), the
+ * three held 1 s, L3 + R3 clicked together, or L3 + R3 held 1 s. In the menu: Up / Down select, Left / Right / Cross
+ * change, Circle goes back a page (closes the menu on the main page). While it is open (and while the shortcut's
+ * buttons are all down, a HOLD value's whole hold included, and after a toggle until they are all up) the game gets a
+ * neutral pad.
  *
  * Input: the game's scePadReadState GOT slot (eboot+0xa3ea780, libScePad NID YndgXqQVV7c) points to menu_pad_hook,
  * which calls the original and runs the menu on the buttons - on the game's input thread, memory only. The menu only
@@ -36,10 +38,15 @@
 #define MB_LEFT 0x80u
 #define MB_L1 0x400u
 #define MB_R1 0x800u
+#define MB_TRIANGLE 0x1000u
 #define MB_CIRCLE 0x2000u
 #define MB_CROSS 0x4000u
 #define MB_TOUCHPAD 0x100000u
-#define MENU_COMBO (MB_L1 | MB_R1 | MB_TOUCHPAD)
+#define MB_L3 0x2u /* the stick clicks (ScePadButtonDataOffset: L3 0x2, R3 0x4) */
+#define MB_R3 0x4u
+/* the shortcut's buttons: menu_key.h's, by the Menu button row */
+static_assert(MK_L1 == MB_L1 && MK_R1 == MB_R1 && MK_TOUCHPAD == MB_TOUCHPAD && MK_L3 == MB_L3 && MK_R3 == MB_R3,
+              "menu_key.h's buttons are the pad's");
 #define MENU_FRAME_BYTES (3840ull * 2176ull * 4ull) /* the layout menu_draw.h places its region in */
 
 static volatile int g_ival[IT_COUNT] = {}; /* every row's value (menu_draw.h IT_*) */
@@ -82,7 +89,13 @@ static int g_mnpads = 0;
 static volatile int g_mpad_lock = 0; /* the pad hook's; the worker takes it too while it rebuilds the pages */
 static uint32_t g_mpad_prev = 0;     /* the handles' buttons together, at the previous read */
 static uint64_t g_mpad_repeat_t = 0;
-static bool g_mpad_hold = false; /* the shortcut toggled: the game gets nothing until its buttons are released */
+/* the shortcut (menu_key.h mk_step): toggled - the game gets nothing until its buttons are all up; a HOLD value's
+ * hold. g_mk_mask: the game gets a neutral pad at this read (menu_input -> menu_pad_hook, under the pad lock) */
+static mk_state g_mk = {};
+static bool g_mk_mask = false;
+/* the worker: the Menu button's pick last logged ("menu: open with ..."), and a mix of its switches found by hand */
+static int g_mk_logged = -1;
+static bool g_mk_mixed = false;
 
 static void mpad_lock(void)
 {
@@ -159,7 +172,8 @@ static bool menu_screen_120(void)
 /* ---- page 3, the players' own XML patches. The payload lists every entry it found at launch in
  * /data/ps5-fg-xml-list.txt (native/one/user_patches.inc: id, state, file, name, note, detail, tab-separated); an entry
  * is switched on by /data/ps5-fg-xml-<id> and applied at the next launch. The worker reads the list once
- * (menu_read_switches); the pad hook only moves pointers (mx_build_rows, mx_pad). ---- */
+ * (menu_read_switches); the pad hook only moves pointers (mx_build_rows, mx_pad). Its first row, VI-Patch ›, opens the
+ * VI-Patch page (pages 18 / 19, below); VI-Patch's own entries are listed there, not here. ---- */
 #define MX_LIST "/data/ps5-framegen-logs/ps5-fg-xml-list.txt"
 #define MX_MAX 64
 #define MX_FIT 7 /* entries on one screen; more than that: MX_PER a screen and "More patches" */
@@ -178,6 +192,11 @@ static volatile int g_mx_off = 0; /* the first entry on the screen */
 static const char *const MX_ONOFF[4] = {"OFF", "ON", "", ""};
 static const char *const MX_NA[4] = {"UNAVAILABLE", "", "", ""};
 static const char *const MX_NONE[4] = {"", "", "", ""};
+/* the VI-Patch page (menu_draw.h md_vp_*: its rows and rules; THIET-KE-VIPATCH-MENU.md): the payload's list of
+ * VI-Patch's entries, read once at launch like page 3's (vp_load); the pad hook changes the picks under its lock, the
+ * worker writes the switches (menu_write_switches) */
+#define VP_LIST "/data/ps5-framegen-logs/ps5-fg-vp-list.txt"
+static md_vp g_vp;
 
 static int mx_shown(void)
 {
@@ -190,14 +209,17 @@ static void mx_row(int r, const char *icon, const char *label, int nvals, const 
 {
     md_item &it = g_md_xitems[r];
     it.icon = icon, it.label = label, it.nvals = nvals, it.help = help, it.info = info;
+    it.greyed = false; /* the VI-Patch page greys rows in the same array (g_md_xitems) */
     for (int j = 0; j < MD_MAX_VALS; j++)
         it.vals[j] = j < 4 ? vals[j] : "";
 }
 static void mx_build_rows(void)
 {
     int r = 0;
+    /* the VI-Patch page's way in, always there (THIET-KE-VIPATCH-MENU.md 1.1) */
+    mx_row(r++, "✦", "VI-Patch", 0, MX_NONE, md_vp_entry_help(g_vp), false);
     if (!g_mx_n)
-        mx_row(r++, "◈", "No XML patches found", 0, MX_NONE,
+        mx_row(r++, "◈", g_vp.found ? "No other XML patches" : "No XML patches found", 0, MX_NONE,
                "Put .xml files in /data/ps5-fg-patches/ (or use the PS\nPatch System's file), then launch the game again.",
                true);
     const int shown = mx_shown();
@@ -212,11 +234,11 @@ static void mx_build_rows(void)
         mx_row(r++, "↻", "More patches", 0, MX_NONE, "The next patches in the list.\nCircle goes back.", false);
     g_md_xcount = r;
 }
-/* the value page 3's row i shows */
+/* the value page 3's row i shows (row 0: VI-Patch ›) */
 static int mx_row_val(int i)
 {
-    const int k = g_mx_off + i;
-    return g_mx_n && i < mx_shown() && g_mx[k].usable ? g_mx_on[k] : 0;
+    const int k = g_mx_off + i - 1;
+    return g_mx_n && i >= 1 && i - 1 < mx_shown() && g_mx[k].usable ? g_mx_on[k] : 0;
 }
 static int mx_count_on(void)
 {
@@ -280,6 +302,13 @@ static void mx_load(void)
         }
         if (nf < 4 || strlen(f[0]) != 8)
             continue;
+        if (strcmp(f[1], "na") == 0)
+            continue; /* owner 12-13: an entry that cannot be used is not listed (ps5-fg-loader.txt still names it) */
+        bool vp = false; /* an entry of VI-Patch's file: on the VI-Patch page (New in this file), one switch, one row */
+        for (int i = 0; i < g_vp.n && !vp; i++)
+            vp = strcmp(g_vp.e[i].id, f[0]) == 0;
+        if (vp)
+            continue;
         mx_entry &e = g_mx[g_mx_n];
         memcpy(e.id, f[0], 9);
         e.usable = strcmp(f[1], "na") != 0;
@@ -308,17 +337,17 @@ static void mx_load(void)
     flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: %d XML patch entr%s from %s\n", g_mx_n, g_mx_n == 1 ? "y" : "ies",
          got >= 0 ? MX_LIST : "nowhere (no list: the payload writes it at launch)");
 }
-/* the pad on page 3 (the game's input thread: memory only) */
-static void mx_pad(int s, uint32_t pressed)
+/* the pad on page 3's row r (the game's input thread: memory only); row 0, VI-Patch ›, is menu_input's */
+static void mx_pad(int r, uint32_t pressed)
 {
-    const int shown = mx_shown();
-    if (s < shown)
+    const int shown = mx_shown(), s = r - 1;
+    if (s >= 0 && s < shown)
     {
         const int k = g_mx_off + s;
         if (g_mx[k].usable && (pressed & (MB_LEFT | MB_RIGHT | MB_CROSS)))
         {
             g_mx_on[k] = !g_mx_on[k];
-            g_md_xitems[s].help = g_mx[k].help[g_mx_on[k] ? 1 : 0];
+            g_md_xitems[r].help = g_mx[k].help[g_mx_on[k] ? 1 : 0];
             g_menu_values++, g_menu_change++;
         }
         return;
@@ -327,9 +356,31 @@ static void mx_pad(int s, uint32_t pressed)
     {
         g_mx_off = g_mx_off + MX_PER < g_mx_n ? g_mx_off + MX_PER : 0;
         mx_build_rows();
-        g_menu_sel = mx_shown(); /* still on "More patches" */
+        g_menu_sel = 1 + mx_shown(); /* still on "More patches" */
         g_menu_change++;
     }
+}
+/* the VI-Patch page's list -> g_vp, and its picks from the switches (the worker, once, before mx_load) */
+static void vp_load(void)
+{
+    static char buf[48 * 1024];
+    const ssize_t got = menu_read_file(VP_LIST, buf, sizeof(buf));
+    g_vp.model = g_menu_model;
+    md_vp_parse(g_vp, buf);
+    md_vp_read_picks(g_vp, [](const char *name, void *) { return flag_on(name); }, nullptr);
+    int shown = 0, hidden = 0, builtin = 0, fresh = 0;
+    for (int i = 0; i < g_vp.n; i++)
+    {
+        shown += !g_vp.e[i].hidden, hidden += g_vp.e[i].hidden;
+        builtin += md_vp_builtin_shown(g_vp, g_vp.e[i]), fresh += md_vp_is_new(g_vp.e[i]);
+    }
+    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+         "menu: VI-Patch: %s%s - %d entries listed (%d shown, %d frame-rate / resolution left out, %d built in, %d new), "
+         "%d picked, untested entries %s, room %s, code memory %s%s%s\n",
+         got < 0 ? "no list (the payload writes it at launch)" : g_vp.found ? "file " : "no VI-Patch file found",
+         got >= 0 && g_vp.found ? g_vp.file : "", g_vp.n, shown, hidden, builtin, fresh, md_vp_picked(g_vp),
+         g_vp.untested ? "SHOW" : "HIDE", g_vp.pieces_ok ? "known" : "not known (no #pieces / #taken)",
+         VP_CM_NAME[g_vp.codemem], g_vp.codemem_why[0] ? ": " : "", g_vp.codemem_why);
 }
 
 /* ---- presets ---- */
@@ -524,6 +575,19 @@ static int f4s_menu_state(void); /* fsr4/fsr4_f4s.inc: FSR3's state for the Gene
 static int f4s_menu_state(void)
 {
     return F4S_MS_OFF;
+}
+#endif
+#if G6_FSR4_FG && G6_FSR4_LSFG
+static bool f4t_offered(void); /* fsr4/fsr4_f4t.inc: /data/ps5-fg-f4t-on - the Generator row steps through LSFG */
+static int f4t_menu_gen(void); /* and LSFG's state for its help (F4S_MS_* / MD_F4T_MS_*), -1 not offered */
+#else
+static bool f4t_offered(void)
+{
+    return false;
+}
+static int f4t_menu_gen(void)
+{
+    return -1;
 }
 #endif
 #endif
@@ -908,13 +972,17 @@ static void mgg_write_pending(void)
 
 #if G6_FSR4_F4
 /* F6g: what the Frame gen row shows while ON - the status line's gens (fsr4_f4.inc) + 1; 0 with none generated now.
- * It changes on its own (DYNAMIC, the Mode's hold): the worker's menu poll redraws the rows when it does */
+ * It changes on its own (DYNAMIC, the Mode's hold): the worker's menu poll redraws the rows when it does.
+ * 5: MOTION / FSR3 refuse this render (above FG_RW x FG_RH, mvfg.inc fg_render_size): ON: NEEDS 1080P. LSFG is not
+ * held by the render size, so never with the Generator row at LSFG */
 static int menu_f4fg_mult(void)
 {
     if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE))
         return 0;
     const uint32_t c = f5_gens_cap(), cap = c > 1u ? c : 1u, g = __atomic_load_n(&g_gens, __ATOMIC_RELAXED);
     const uint32_t gn = g > cap ? cap : g;
+    if (gn >= 1u && g_fg_size_blocked && g_ival[IT_GEN] != GEN_LSFG)
+        return 5;
     return gn >= 1u ? (int)gn + 1 : 0;
 }
 #endif
@@ -937,8 +1005,8 @@ static void menu_refresh(void)
     /* the Upscaling rows show the picks while they can change; greyed, what runs (the Output) or the launch render */
     const int out_now = menu_out_now();
     /* F5 / F5d: the x3 / x4 layout runs - FSR4 left its 4K pairs out at module start, Output is held at 1440P (it is
-     * never live then anyway: f4n_after_fg's F4N_Y_NO) */
-    const bool x34 = __atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) && g_f5_x3;
+     * never live then anyway: f4n_after_fg's F4N_Y_NO). F4o: so does the LSFG layout (g_f4o_lsfg) */
+    const bool x34 = __atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) && (g_f5_x3 || g_f4o_lsfg);
     const bool taa = MENU_UPS_LIVE(g_ival[IT_UPSCALER]), out_off = !taa || !menu_out_live() || x34;
     g_ival[IT_OUTPUT] = !out_off ? g_out_pick : out_now == OUT_4K ? OUT_4K : OUT_1440;
     const int top = menu_render_top();
@@ -987,7 +1055,14 @@ static void menu_refresh(void)
     s.f4r_help = g_f4k_last[2][0] ? g_f4k_last[2] : nullptr; /* F4r */
     s.rcas_f4 = g_ival[IT_UPSCALER] == UPS_FSR4 || g_ival[IT_UPSCALER] == UPS_FSR4FULL; /* F4l */
     s.f4s_gen = f4s_menu_state(); /* F4s step 4 */
+    s.f4t_gen = f4t_menu_gen();   /* F4t */
 #endif
+    /* the VI-Patch page: the built-in rows' code on now (its room), a Game patches row whose change switched a pick
+     * off (its help says so), R7 on the Game graphics page */
+    g_vp.bmask = md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY]);
+    s.vp_note_item = g_vp.note_item;
+    s.vp_note_help = g_vp.note_item >= 0 ? g_vp.note[g_vp.note_set & 1] : nullptr;
+    g_gg.vp_s_label = md_vp_series_s(g_vp);
     md_build_pages(s);
     md_build_gg_pages(g_gg); /* F4z2 part B: pages 5-9 */
     g_menu_change++;
@@ -1279,6 +1354,39 @@ static bool menu_hz_wanted(void)
     return m == MODE_OTHER ? flag_on("patch-120hz") : m == MODE_40_120 || m == MODE_60_120;
 }
 /* the rows' values from the switches as they are (at launch, and each time the menu opens: menu_poll) */
+/* V1 (THIET-KE-VICETUNER-PORT.md 3.1): the Field of view row, live. The pick last written to the live word (or read at
+ * the start); fov_live (the worker, after the switches) writes a changed pick to the view code's live word when the
+ * code went in at launch (md_fov_live), else the pick waits for the next launch as before */
+static int g_fov_live_pick = -1;
+static bool tr_writable(uint64_t p, uint64_t n); /* trainer.inc */
+static void fov_live(void)
+{
+    const int pick = g_ival[IT_FOV];
+    if (pick == g_fov_live_pick || pick < 0 || pick >= MD_FOV_NVALS)
+        return;
+    g_fov_live_pick = pick;
+    const uint64_t at_launch = GAME_BASE + MD_FOV_VA_LAUNCH, at_live = GAME_BASE + MD_FOV_VA_LIVE;
+    const uint32_t launch = mgg_readable(at_launch, 4) ? *(const volatile uint32_t *)(uintptr_t)at_launch : 0u;
+    uint32_t word = 0;
+    char pct[16];
+    if (pick)
+        snprintf(pct, sizeof(pct), "%d %%", MD_FOV_PCT[pick]);
+    else
+        snprintf(pct, sizeof(pct), "OFF");
+    if (!md_fov_live(pick, launch, &word))
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fov: view code not in (launch word %u): %s at the next launch\n",
+             launch, pct);
+    else if (!tr_writable(at_live, 4))
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "fov: view code in (launch %u %%), but the live word %#x is not writable: %s at the next launch\n", launch,
+             MD_FOV_VA_LIVE, pct);
+    else
+    {
+        *(volatile uint32_t *)(uintptr_t)at_live = word; /* one aligned 32-bit store; the code reads it each frame */
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fov: view code in (launch %u %%), live word %#x <- %u%s\n", launch,
+             MD_FOV_VA_LIVE, word, pick ? "" : " (OFF: as shipped; no view code at the next launch)");
+    }
+}
 static void menu_read_values(void)
 {
     g_ival[IT_MODE] = menu_mode_from_switches();
@@ -1298,6 +1406,9 @@ static void menu_read_values(void)
     g_ival[IT_FLOW] = flag_on("flow100") ? 3 : flag_on("flow75") ? 2 : flag_on("flow50") ? 1 : 0;
     g_ival[IT_LSFGHDR] = flag_on("lsfg-hdr") ? 1 : 0;
     g_ival[IT_ANTILAG] = flag_on("antilag") ? 1 : 0;
+    /* the Menu button (menu_key.h): one switch a value; none, or a mix set by hand, is L1+R1+TOUCH */
+    g_ival[IT_MENUKEY] = mk_from_switches([](const char *name, void *) { return flag_on(name) ? 1 : 0; }, nullptr,
+                                          &g_mk_mixed);
     /* F5f: the custom fan (fan_switch.h: the lowest threshold there wins; none = AUTO) */
     g_ival[IT_FAN] = fan_from_switches([](const char *name, void *) { return flag_on(name) ? 1 : 0; }, nullptr);
 #if G6_FSR4_F4
@@ -1315,11 +1426,16 @@ static void menu_read_values(void)
     g_gg.on = flag_on("patch-gamegfx"); /* F4z2 part B: page 5's switch rows (native/one/seriess.inc, next launch) */
     /* F4z3: GAME / SERIES X / SERIES S / SERIES S LOW (seriess.inc: -low > seriess > seriesx) */
     g_gg.preset = flag_on("patch-seriess-low") ? 3 : flag_on("patch-seriess") ? 2 : flag_on("patch-seriesx") ? 1 : 0;
-    g_ival[IT_FOV] = flag_on("patch-fov-140")   ? 4
-                     : flag_on("patch-fov-130") ? 3
-                     : flag_on("patch-fov-120") ? 2
-                     : flag_on("patch-fov-110") ? 1
-                                                : 0;
+    g_ival[IT_FOV] = 0; /* V1: the menu writes one at a time; more than one set by hand shows the widest, as before */
+    for (int k = MD_FOV_NVALS - 1; k > 0 && !g_ival[IT_FOV]; k--)
+    {
+        char n[24];
+        snprintf(n, sizeof(n), "patch-fov-%d", MD_FOV_PCT[k]);
+        if (flag_on(n))
+            g_ival[IT_FOV] = k;
+    }
+    if (g_fov_live_pick < 0)
+        g_fov_live_pick = g_ival[IT_FOV]; /* the pick the game launched with: fov_live writes only a change */
     g_ival[IT_TAAMODE] = flag_on("patch-ps5-preset-taa") ? 1 : 0;
     g_ival[IT_RES] = flag_on("profile-perf") ? 3 : flag_on("profile-fast") ? 2 : flag_on("profile-balanced") ? 1 : 0;
 #if G6_FSR4_F4
@@ -1342,19 +1458,37 @@ static void menu_read_values(void)
         g_ival[IT_UPSCALER] = UPS_FSR4;
     /* F4d: both negated unless a switch says otherwise; F4c's fsr4-jitflip is not read any more */
     g_ival[IT_F4JIT] = flag_on("fsr4-jit-game") ? 1 : flag_on("fsr4-jit-x") ? 2 : flag_on("fsr4-jit-y") ? 3 : 0;
-    g_ival[IT_F4EXP] = flag_on("fsr4-exp-step") ? 1 : 0; /* F4e: smooth unless the switch is there */
+    /* F4e: smooth unless a switch is there; i6: the first of step / f7c / hold, as f4_poll reads them */
+    g_ival[IT_F4EXP] = flag_on("fsr4-exp-step") ? 1 : flag_on("fsr4-exp-f7c") ? 2 : flag_on("fsr4-exp-hold") ? 3 : 0;
     g_ival[IT_F4TAA] = flag_on("fsr4-skip-taa") ? 1 : 0; /* F4f: the game's TAA runs unless the switch is there */
 #endif
     g_out_pick = flag_on("output-4k") ? OUT_4K : OUT_1440;
     g_render_size = flag_on("render-720") ? 2 : flag_on("render-1080") ? 1 : 0; /* MD_RENDER_VALS */
     g_ival[IT_LODBIAS] = flag_on("lodbias-auto") ? 1 : 0; /* lod_bias.inc reads it live */
+    /* owner 12-16: the stats bar's place - menu_bar_kind reads the same switches */
+    g_ival[IT_OVLPOS] = flag_on("statbar-old")      ? OVLPOS_CORNER
+                        : flag_on("statbar-bottom") ? OVLPOS_BOTTOM
+                        : flag_on("statbar-auto")   ? OVLPOS_AUTO
+                                                    : OVLPOS_TOP;
 }
 /* at launch: the XML patch list, the rows' values, the player's own presets */
 static void menu_read_switches(void)
 {
+    vp_load(); /* before mx_load: VI-Patch's entries are left off page 3 */
     mx_load();
     menu_read_values();
+    g_vp.bmask = md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY]);
     mp_load_user();
+}
+/* the worker: one line when the Menu button's pick is read at launch, or changes */
+static void mk_log(const char *why)
+{
+    const int k = mk_valid(g_ival[IT_MENUKEY]);
+    if (k == g_mk_logged)
+        return;
+    g_mk_logged = k;
+    flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: open with %s - %s%s\n", MK_LOG_NAMES[k], why,
+         g_mk_mixed ? " (more than one /data/ps5-fg-menukey-* switch: the default)" : "");
 }
 /* the worker: the switches from the rows' values (a row showing OTHER / MIXED leaves its switches alone) */
 static void menu_write_switches(void)
@@ -1405,6 +1539,12 @@ static void menu_write_switches(void)
     flag_set("flow100", g_ival[IT_FLOW] == 3);
     flag_set("lsfg-hdr", g_ival[IT_LSFGHDR] == 1);
     flag_set("antilag", g_ival[IT_ANTILAG] == 1); /* live: antilag_poll reads /data/ps5-fg-antilag */
+    {
+        const int mk = mk_valid(g_ival[IT_MENUKEY]); /* the Menu button: one switch at a time (a mix is cleared) */
+        for (int k = 1; k < MK_COUNT; k++)
+            flag_set(MK_SWITCHES[k], mk == k);
+        g_mk_mixed = false;
+    }
     for (int i = 1; i < FAN_NVALS; i++) /* F5f: one at a time; the payload / launcher reads them every 2 s */
     {
         char fsw[16];
@@ -1439,11 +1579,37 @@ static void menu_write_switches(void)
     flag_set("patch-seriesx", g_gg.preset == 1); /* one file at a time */
     flag_set("patch-seriess", g_gg.preset == 2);
     flag_set("patch-seriess-low", g_gg.preset == 3);
-    flag_set("patch-fov-110", g_ival[IT_FOV] == 1); /* one at a time (native/one/patches.inc gp_is_fov) */
-    flag_set("patch-fov-120", g_ival[IT_FOV] == 2);
-    flag_set("patch-fov-130", g_ival[IT_FOV] == 3);
-    flag_set("patch-fov-140", g_ival[IT_FOV] == 4);
+    for (int k = 1; k < MD_FOV_NVALS; k++) /* one at a time (native/one/patches.inc gp_is_fov) */
+    {
+        char n[24];
+        snprintf(n, sizeof(n), "patch-fov-%d", MD_FOV_PCT[k]);
+        flag_set(n, g_ival[IT_FOV] == k);
+    }
     flag_set("patch-ps5-preset-taa", g_ival[IT_TAAMODE] == 1); /* TAA mode on a Pro (native/one/patches.inc) */
+    {
+        /* the VI-Patch page: vp-<slot> per pick (a new entry's xml-<id>), an old xml-<id> pick moved to its slot, and
+         * vp-untested (menu_draw.h md_vp_switches; never vp-trying or vp-ids.txt: the payload's). Taken under the pad
+         * hook's lock (it changes the picks), written after it (flag_set may reach /data) */
+        struct vp_w
+        {
+            char name[VP_SLOT_MAX + 8];
+            bool on;
+        };
+        static vp_w w[MD_VP_MAX * 2 + 1];
+        static int nw;
+        nw = 0;
+        mpad_lock();
+        md_vp_switches(
+            g_vp,
+            [](const char *name, bool on, void *) {
+                if (nw < (int)(sizeof(w) / sizeof(w[0])))
+                    snprintf(w[nw].name, sizeof(w[nw].name), "%s", name), w[nw].on = on, nw++;
+            },
+            nullptr);
+        mpad_unlock();
+        for (int i = 0; i < nw; i++)
+            flag_set(w[i].name, w[i].on);
+    }
     /* the launch render resolution (QUALITY: the game's own 1440p): written into the game at the next launch */
 #if G6_FSR4_F4
     /* F4 builds keep the Launch resolution row (v0.9 dropped it in main: the game launches at its own size and RENDER
@@ -1483,11 +1649,20 @@ static void menu_write_switches(void)
         flag_set("fsr4-jit-x", g_ival[IT_F4JIT] == 2);
         flag_set("fsr4-jit-y", g_ival[IT_F4JIT] == 3);
         flag_set("fsr4-exp-step", g_ival[IT_F4EXP] == 1); /* F4e test: read twice a second (f4_poll) */
+        flag_set("fsr4-exp-f7c", g_ival[IT_F4EXP] == 2);  /* i6 */
+        flag_set("fsr4-exp-hold", g_ival[IT_F4EXP] == 3); /* i6 */
         flag_set("fsr4-skip-taa", g_ival[IT_F4TAA] == 1); /* F4f test: read twice a second (f4_poll) */
 #endif
     }
     menu_render_write(); /* live: upscale_live.inc asks for the game's reset */
     flag_set("lodbias-auto", g_ival[IT_LODBIAS] == 1); /* live: lod_bias.inc */
+    if (g_ival[IT_OVLPOS] != OVLPOS_CORNER) /* live (menu_bar_kind, 5 s); the corner set by hand is left alone */
+    {
+        flag_set("statbar-old", false);
+        flag_set("statbar-top", false); /* the old pin; TOP needs no switch now */
+        flag_set("statbar-bottom", g_ival[IT_OVLPOS] == OVLPOS_BOTTOM);
+        flag_set("statbar-auto", g_ival[IT_OVLPOS] == OVLPOS_AUTO);
+    }
     /* the players' own XML patches (page 3): applied at the next launch (native/one/user_patches.inc) */
     for (int k = 0; k < g_mx_n; k++)
         if (g_mx[k].usable)
@@ -1547,6 +1722,11 @@ static void menu_hz_bringup(int32_t handle)
     }
 }
 
+#include "trainer.inc" /* the Trainer: the clock words, the script tick, the natives (THIET-KE-TRAINER.md) */
+#include "menu_tr.inc" /* ... and its page's pad and values */
+#include "lookfx.inc"  /* the look tick (ViceTuner port V3): the thunk, lk_apply, the published table */
+#include "menu_lk.inc" /* the LOOK & WORLD page (ViceTuner port): its pad, values and worker half */
+
 /* ---- the game's scePadReadState, through us ---- */
 typedef int32_t (*pad_read_fn)(int32_t, void *);
 /* each button's state as the menu sees it: down from the first read it is down at; up again once it has read up at two
@@ -1601,17 +1781,21 @@ static void menu_input(uint32_t b, uint64_t now)
             recent |= bit;
     }
     g_mpad_prev = b;
+    const int key = g_ival[IT_MENUKEY]; /* the Menu button's pick, at every read: a change applies at once */
     const uint64_t last = g_menu_last_show;
     const bool live = last && (now < last || TSC_NS(last, now) < 300000000ull);
     if (!live && !menu_gap_kept(last, now)) /* our loop is not on screen (stopped, or not a layout the menu fits) */
     {
         if (g_menu_open)
             g_menu_open = false, g_menu_change++;
-        g_mpad_hold = false;
+        g_mk_mask = mk_idle(g_mk, key, b);
         return;
     }
-    /* the shortcut: the press that completes L1 + R1 + touchpad toggles the menu */
-    if ((b & MENU_COMBO) == MENU_COMBO && (pressed & MENU_COMBO))
+    /* the shortcut (menu_key.h): the press that completes its buttons toggles the menu, or for a HOLD value 1 s with
+     * them all down; the game gets nothing from the read they are all down (the whole hold) until they are all up */
+    const mk_out k = mk_step(g_mk, key, b, recent, pressed, now, NS_TO_TSC(MK_HOLD_NS));
+    g_mk_mask = k.mask;
+    if (k.toggle)
     {
         g_menu_open = !g_menu_open;
         if (g_menu_open)
@@ -1620,12 +1804,9 @@ static void menu_input(uint32_t b, uint64_t now)
             g_menu_opens++;
         }
         g_menu_change++;
-        g_mpad_hold = true;
         return;
     }
-    if (g_mpad_hold && !(recent & MENU_COMBO))
-        g_mpad_hold = false;
-    if (!g_menu_open || g_mpad_hold)
+    if (!g_menu_open || g_mk.hold)
         return;
     uint32_t nav = pressed;
     if (recent & (MB_UP | MB_DOWN)) /* held up / down repeats: after 250 ms, then every 70 ms (was 350 / 120) */
@@ -1642,7 +1823,12 @@ static void menu_input(uint32_t b, uint64_t now)
     int count = 0;
     const md_item *items = md_page_items(page, &count);
     if (count < 1)
+    {
+        int to_p = 0, to_r = 0; /* an empty Trainer page still has Circle (menu_tr.h tr_nav) */
+        if (MD_TR_IS_SUB(page) && tr_nav(g_tr_back, page, 0, false, (pressed & MB_CIRCLE) != 0, false, &to_p, &to_r) > 0)
+            g_menu_page = to_p, g_menu_sel = to_r, g_menu_change++;
         return;
+    }
     if (g_menu_sel >= count) /* the rows of a page can change (the generator, HDR, page 3's list) */
         g_menu_sel = count - 1;
     if (nav & MB_UP)
@@ -1654,12 +1840,37 @@ static void menu_input(uint32_t b, uint64_t now)
         g_menu_page = p, g_menu_sel = row > 0 ? row : 0;
         g_menu_change++;
     };
+    /* the Trainer's moves (menu_tr.h tr_nav, THIET-KE-TRAINER2.md 3.1): Triangle from any page but its own four, Circle
+     * on TRAINER back where Triangle was pressed, Circle on its four pages back to TRAINER, Cross on TRAINER's rows
+     * 0..3 into their pages; Triangle on the four pages does nothing */
+    {
+        int to_p = 0, to_r = 0;
+        const int n = tr_nav(g_tr_back, page, s, (pressed & MB_TRIANGLE) != 0, (pressed & MB_CIRCLE) != 0,
+                             (pressed & MB_CROSS) != 0, &to_p, &to_r);
+        if (n > 0)
+            go_to(to_p, to_r);
+        if (n)
+            return;
+    }
     if (pressed & MB_CIRCLE) /* back a page, or close */
     {
         int back_row = -1;
-        const int back = md_gg_back(page, &back_row); /* F4z2: 5 -> Upscaling, 6..9 -> 5 */
-        if (back >= 0)
+        const int vback = md_vp_back(g_vp, page, &back_row); /* the VI-Patch page: 13 -> 12 -> 3, at the row it came from */
+        const int back = vback >= 0 ? -1 : md_gg_back(page, &back_row); /* F4z2: 5 -> Upscaling, 6..9 -> 5 */
+        if (vback == 3)
+        {
+            mx_build_rows(); /* page 3's rows again (the VI-Patch page used the same ones) */
+            go_to(3, back_row);
+        }
+        else if (vback >= 0)
+            go_to(vback, back_row);
+        else if (back >= 0)
             go_to(back, back_row);
+        else if (page == MD_LK) /* -> Tuning's Look & world row */
+        {
+            const int p = lk_back(&back_row);
+            go_to(p, back_row);
+        }
         else if (page == 3)
             go_to(2, md_row_of(2, IT_XML));
         else if (page == 4)
@@ -1672,9 +1883,45 @@ static void menu_input(uint32_t b, uint64_t now)
             g_menu_open = false, g_menu_change++;
         return;
     }
-    if (page == 3) /* your XML patches */
+    if (page == MD_TR || MD_TR_IS_SUB(page)) /* the Trainer and its four pages (menu_tr.inc) */
     {
-        mx_pad(s, pressed);
+        tr_pad(page, s, pressed);
+        return;
+    }
+    if (page == 3) /* your XML patches; row 0 opens the VI-Patch page */
+    {
+        if (s == 0 && (pressed & (MB_CROSS | MB_RIGHT)))
+        {
+            g_vp.view = MD_VPV_HUB, g_vp.refused = -1;
+            md_vp_build(g_vp, MD_VP);
+            go_to(MD_VP, 0);
+        }
+        else if (s > 0)
+            mx_pad(s, pressed);
+        return;
+    }
+    if (page == MD_VP || page == MD_VPG) /* the VI-Patch page (menu_draw.h md_vp_press) */
+    {
+        const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
+        int fov = g_ival[IT_FOV], to_page = page, to_sel = s;
+        const int a = md_vp_press(g_vp, page, s, d, &fov, &to_page, &to_sel);
+        if (a == MD_VPP_VIEW)
+            go_to(to_page, to_sel);
+        else if (a == MD_VPP_DRAW)
+            g_menu_sel = to_sel, g_menu_change++;
+        else if (a == MD_VPP_PICK)
+        {
+            g_ival[IT_FOV] = fov; /* R2: an Ultrawide value set Field of view OFF */
+            g_menu_sel = to_sel;
+            g_menu_values++;
+            g_menu_pick_t = now;
+            menu_refresh();
+        }
+        return;
+    }
+    if (page == MD_LK) /* LOOK & WORLD (menu_lk.inc) */
+    {
+        lk_pad(s, pressed);
         return;
     }
     if (page >= MD_GG) /* F4z2: the Game graphics pages (in memory; the worker writes the switches, the menu thread the
@@ -1710,6 +1957,8 @@ static void menu_input(uint32_t b, uint64_t now)
             go_to(4, 0);
         else if (id == IT_GAMEGFX && go) /* F4z2 part B */
             go_to(MD_GG, 0);
+        else if (id == IT_LOOKWORLD && go) /* ViceTuner port V2 */
+            go_to(MD_LK, 0);
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -1735,8 +1984,13 @@ static void menu_input(uint32_t b, uint64_t now)
         return;
     const int n = items[s].nvals, cur = g_ival[id];
     int next = cur < 0 || cur >= n ? (d > 0 ? 0 : n - 1) : (cur + n + d) % n; /* from OTHER / CUSTOM: an end */
-    if (G6_FSR4_F4 && id == IT_GEN && next == GEN_LSFG) /* F4s step 4: no LSFG beside FSR4 - MOTION <-> FSR3 */
-        next = (next + n + d) % n;
+#if G6_FSR4_F4
+    if (id == IT_GEN) /* F4s step 4: no LSFG beside FSR4 - MOTION <-> FSR3; F4t: MOTION -> FSR3 -> LSFG when offered */
+    {
+        next = md_f4_gen_next(cur, d, n, f4t_offered());
+        g_ival[IT_F4FG] = md_f4fg_for_gen(g_ival[IT_F4FG], next, g_f4fg_last_on); /* all4: FSR3 / LSFG need it ON */
+    }
+#endif
 #if G6_FSR4_F4
     if (id == IT_F4FG) /* F6g (owner 12-12): OFF / ON only - ON comes back at the layout it had */
     {
@@ -1755,6 +2009,10 @@ static void menu_input(uint32_t b, uint64_t now)
         g_ival[IT_WSTORY] = 0;
     else if (id == IT_WSTORY && next == 1)
         g_ival[IT_WEATHER] = 0;
+    /* the VI-Patch page's cross-checks: Field of view takes Ultrawide's place (R2); built-in code that leaves frame
+     * generation no room switches the largest VI-Patch pick in the way OFF (the last pick wins) - the row's help says so */
+    if (id == IT_FOV || id == IT_WSTORY || id == IT_WEATHER || id == IT_OVERLAY)
+        md_vp_builtin_set(g_vp, id, md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY]));
     if (id == IT_RENDER && g_render_top_shown >= 0) /* the size picked, from the row as it was shown */
         g_render_size = g_render_top_shown + next < 3 ? g_render_top_shown + next : 2;
     else if (id == IT_OUTPUT)
@@ -1798,7 +2056,7 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
     const uint64_t now = tsc();
     const uint32_t b = menu_pad_merge(handle, own & 0x7fffffffu, now);
     menu_input(b, now);
-    const bool mask = g_menu_open || g_mpad_hold || (b & MENU_COMBO) == MENU_COMBO;
+    const bool mask = g_menu_open || g_mk_mask; /* g_mk_mask: the shortcut's buttons all down, held, or after a toggle */
     __atomic_store_n(&g_mpad_lock, 0, __ATOMIC_RELEASE);
     if (mask)
     {
@@ -1808,6 +2066,7 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
         d[52] = 0;                        /* ScePadData.touchData.touchNum: no touches */
         g_menu_masked++;
     }
+    tr_spawn_caller(); /* the Trainer's Spawn (THIET-KE-TRAINER2.md 2.7): the game's vehicle cheat, on this thread */
     return rc;
 }
 
@@ -2234,7 +2493,9 @@ static bool menu_onion_bar_top(void)
     return enabled && top;
 }
 /* where the stats picture goes: 0 the corner overlay (F4y's), 1 the bar at the top centre, 2 at the bottom centre;
- * looked at every 5 s at most, said in the log when it changes */
+ * looked at every 5 s at most, said in the log when it changes. Owner 12-16: the top unless a switch says otherwise
+ * (the Overlay position row) - OnionHEN Mod's config.ini is read only for AUTO, since it says the setting, not that its
+ * bar shows (12-16 the bar went to the bottom with OnionHEN Mod not running) */
 static int menu_bar_kind(void)
 {
     static int kind = -1, said = -1;
@@ -2246,22 +2507,23 @@ static int menu_bar_kind(void)
     int k, why;
     if (flag_on("statbar-old"))
         k = 0, why = 0;
-    else if (flag_on("statbar-top"))
-        k = 1, why = 1;
     else if (flag_on("statbar-bottom"))
         k = 2, why = 2;
-    else if (menu_onion_bar_top())
+    else if (flag_on("statbar-auto") && menu_onion_bar_top())
         k = 2, why = 3;
+    else if (flag_on("statbar-auto"))
+        k = 1, why = 5;
     else
-        k = 1, why = 4;
+        k = 1, why = flag_on("statbar-top") ? 1 : 4;
     if (why != said)
     {
-        static const char *const say[5] = {
+        static const char *const say[6] = {
             "OFF - the corner overlay (/data/ps5-fg-statbar-old)",
             "OnionHEN look, 2304x128, top centre (/data/ps5-fg-statbar-top)",
             "OnionHEN look, 2304x128, bottom centre (/data/ps5-fg-statbar-bottom)",
-            "OnionHEN look, 2304x128, bottom centre (OnionHEN Mod's bar is on at the top)",
-            "OnionHEN look, 2304x128, top centre"};
+            "OnionHEN look, 2304x128, bottom centre (AUTO: OnionHEN Mod's config.ini sets its bar on at the top)",
+            "OnionHEN look, 2304x128, top centre (the default)",
+            "OnionHEN look, 2304x128, top centre (AUTO: OnionHEN Mod's bar is not set to the top)"};
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "stats bar: %s\n", say[why]);
         said = why;
     }
@@ -2390,7 +2652,10 @@ static void *menu_thread(void *arg)
             for (int i = 0; i < count && i < MD_MAX_ITEMS; i++)
             {
                 const int id = v.page != 3 ? g_md_rowid[v.page][i] : -1;
-                v.vals[i] = v.page == 3        ? mx_row_val(i)
+                v.vals[i] = v.page == MD_TR || MD_TR_IS_SUB(v.page) ? tr_row_val(v.page, i)
+                            : v.page == MD_LK  ? lk_view_val(i)
+                            : v.page == 3      ? mx_row_val(i)
+                            : v.page == MD_VP || v.page == MD_VPG ? g_md_vprow[i].val /* md_vp_build */
                             : v.page >= MD_GG ? g_md_gg_val[v.page][i] /* F4z2: md_build_gg_pages */
                             : id >= 0 && id < IT_COUNT ? g_ival[id]
                                                        : 0;
@@ -2531,6 +2796,8 @@ alignas(0x4000) static uint8_t g_menu_stack[256u * 1024u];
 static bool g_menu_facts_hdr = false, g_menu_facts_120 = false;
 static void menu_install(void)
 {
+    tr_publish(); /* the Trainer (trainer.inc): its tick's addresses for the payload, the slots, the page's rows */
+    lk_load();    /* LOOK & WORLD (menu_lk.inc): its values from the switches, the page's rows */
     const int64_t dms = sceKernelGetDirectMemorySize();
     g_menu_dms_mib = dms >> 20;
     g_menu_model = dms < (INT64_C(8) << 30) ? 0 : dms < (INT64_C(13056) << 20) ? 1 : 2; /* as native/one/patches.inc */
@@ -2559,6 +2826,7 @@ static void menu_install(void)
 #endif
     mgg_start(); /* F4z2 part B: this launch's switches, before the menu writes any, and the own choices' file */
     menu_read_switches();
+    mk_log("at launch");
     mgg_read_live(g_gg.live);
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "menu: game graphics: %s (at this launch %s), preset %d, the piece %s (passes %u, %d of %d game values known, "
@@ -2620,16 +2888,18 @@ static void menu_install(void)
         }
     }
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
-         "menu: %s (scePadReadState %#llx, menu thread %d) - hold L1 + R1 and click the touchpad to open it\n",
+         "menu: %s (scePadReadState %#llx, menu thread %d) - %s to open it\n",
          g_menu_hook_rc == 0   ? "ready"
          : g_menu_hook_rc == 1 ? "NOT hooked: the pad slot is not a library address"
                                : "NOT hooked: the .got page could not be lifted",
-         (unsigned long long)g_menu_orig_pad, g_mthread_rc);
+         (unsigned long long)g_menu_orig_pad, g_mthread_rc, MK_HOWTO[mk_valid(g_ival[IT_MENUKEY])]);
 }
 
 /* the worker (poll_live_switches, twice a second): write changed values to the switches; log opening / closing */
 static void menu_poll(void)
 {
+    tr_poll(); /* the Trainer (trainer.inc): the clock words, the tick's commands and log, its page */
+    lk_poll(); /* LOOK & WORLD (menu_lk.inc): its switches */
     const bool open = g_menu_open;
     if (!g_menu_pad_logged && g_menu_install_t && TSC_NS(g_menu_install_t, tsc()) > 20000000000ull)
     {
@@ -2655,12 +2925,16 @@ static void menu_poll(void)
         if (open)
         {
             mpad_lock();
-            if (g_menu_values == g_menu_values_applied)
+            const bool reread = g_menu_values == g_menu_values_applied;
+            if (reread)
             {
                 menu_read_values();
                 menu_refresh();
             }
+            lk_on_open();
             mpad_unlock();
+            if (reread)
+                mk_log("from the /data switches (changed outside the menu)");
         }
     }
     /* 120 Hz output switched on from the menu: the call at once, the refresh measured again 2 s later (the generated
@@ -2702,6 +2976,7 @@ static void menu_poll(void)
     static uint32_t f4k_seen = 0; /* F4k: a row's "Last: ..." changed; F4s step 4: FSR3's state (the Generator row) */
     const uint32_t f4k = __atomic_load_n(&g_f4k_last_seq, __ATOMIC_ACQUIRE) * 8u + (uint32_t)f4s_menu_state()
                          ^ ((uint32_t)menu_f4fg_mult() << 20) /* F6g: the Frame gen row's live ON X2 / X3 / X4 */
+                         ^ ((uint32_t)(f4t_menu_gen() + 1) << 24) /* F4t: LSFG's state (the Generator row) */
         ;
 #else
     const uint32_t f4k = 0, f4k_seen = 0;
@@ -2730,16 +3005,20 @@ static void menu_poll(void)
         return;
     g_menu_values_applied = v;
     menu_write_switches();
+    mk_log("picked in the menu, at once");
+    fov_live(); /* V1: the Field of view, at once while the view code is in */
     const int pr = g_ival[IT_PRESET];
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "menu: switches written (preset %s | mode %d generator %d sharpness %d color %d | hud %d uimask %d scenes %d "
          "guard %d flow %d lsfghdr %d antilag %d | overlay %d noblur %d skipintro %d weather %d wstory %d fov %d resolution %d "
          "gfxtab %d | "
          "upscaler %d "
-         "output %d render %d | your XML patches on %d of %d | game graphics %d preset %d)\n",
+         "output %d render %d | your XML patches on %d of %d | VI-Patch picks %d, changes %d | game graphics %d preset "
+         "%d)\n",
          pr >= 0 && pr < g_mp_n ? g_mp[pr].name : "CUSTOM / STOCK", g_ival[IT_MODE], g_ival[IT_GEN], g_ival[IT_RCAS],
          g_ival[IT_COLOR], g_ival[IT_HUD], g_ival[IT_UIMASK], g_ival[IT_SCENE], g_ival[IT_GUARD], g_ival[IT_FLOW],
          g_ival[IT_LSFGHDR], g_ival[IT_ANTILAG], g_ival[IT_OVERLAY], g_ival[IT_BLUR], g_ival[IT_SKIPINTRO], g_ival[IT_WEATHER],
          g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_RES], g_ival[IT_GFXTAB],
-         g_ival[IT_UPSCALER], g_out_pick, g_render_size, mx_count_on(), g_mx_n, g_gg.on ? 1 : 0, g_gg.preset);
+         g_ival[IT_UPSCALER], g_out_pick, g_render_size, mx_count_on(), g_mx_n, md_vp_picked(g_vp), md_vp_changes(g_vp),
+         g_gg.on ? 1 : 0, g_gg.preset);
 }
