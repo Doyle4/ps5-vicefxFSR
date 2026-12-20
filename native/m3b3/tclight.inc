@@ -165,6 +165,16 @@ static void tc_load(void)
             (void)unlink("/data/ps5-fg-" TC_SW); /* and on /data now, should this launch stop again soon */
     }
     g_tc_want = so.want ? 1 : 0;
+    /* hotfix 1.0.1 (owner 12-20): while the film rows' files are older than WF_FILES_VER 4 (wf_film.h; menu_install runs
+     * this before wf_load, which writes the version once the rows are written), the row starts at NH9iG - unless the
+     * crash guard just took it away */
+    const bool hf101 = !so.why && wf_read_num(WF_FILE_VER, 0) < WF_FILES_VER;
+    if (hf101 && !g_tc_want)
+    {
+        g_tc_want = 1;
+        flag_set(TC_SW, true);
+        tc_log("tclight: hotfix 1.0.1 - the film files are older than version %d: the row starts at NH9iG\n", WF_FILES_VER);
+    }
     tc_log("tclight: step 2 (writes, crash guard). Table %s (sha %s): %u values in %u cycles, %u vars; the row at %s "
            "(/data/ps5-fg-" TC_SW " %s)\n",
            t.label, TC_TAB_SHA, t.n, t.ncyc, t.nvars, g_tc_want ? "NH9iG" : "GAME",

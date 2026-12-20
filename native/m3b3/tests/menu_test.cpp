@@ -3543,7 +3543,7 @@ static void test_wfl_looks(void)
           "OFF and back ON with no look: nothing");
     CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 6 && g.xca == 3 && g.xvig == 3, "All lenses: lens F's look");
     g.xca = 1, g.xvig = 1;
-    CHECK(wf_press(g, WF_R_LENS, 0, true) && !g.lon && g.xca == 1 && g.xvig == 1, "the lens OFF: nothing (%d %d)", g.xca, g.xvig);
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && !g.lon && g.xca == 0 && g.xvig == 0, "the lens OFF: its look rows OFF (1.0.1) (%d %d)", g.xca, g.xvig);
     CHECK(wf_press(g, WF_R_LENS, 0, true) && g.lon && g.lnum == 6 && g.xca == 3 && g.xvig == 3,
           "back ON: the lens that runs changed, its look again");
     CHECK(wf_press(g, WF_R_ANA, 1, false) && wf_press(g, WF_R_AMT, 1, false) && (g.xca = 1, g.xvig = 1, true) &&
@@ -3570,8 +3570,9 @@ static void test_wfl_looks(void)
     g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG;
     g.lnum = 6, g.lon = true, g.xca = 0, g.xvig = 0;
     CHECK(!wfl_looks_apply(g, 6) && g.xca == 0 && wfl_looks_apply(g, 0) && g.xca == 3 && g.xvig == 3 &&
-              !wfl_looks_apply(g, 1) && (g.lon = false, !wfl_looks_apply(g, 6)),
-          "wfl_looks_apply: only when the lens that runs changed to one with a look");
+              !wfl_looks_apply(g, 1) && (g.lon = false, wfl_looks_apply(g, 6)) && g.xca == 0 && g.xvig == 0 &&
+              !wfl_looks_apply(g, 6),
+          "wfl_looks_apply: when the lens that runs changed to one with a look; the lens OFF: the rows OFF (1.0.1)");
     /* no looks (an old file): a pick changes nothing else */
     g.nlk = 0, g.lon = true, g.lnum = 1, g.xca = 0, g.xvig = 0;
     CHECK(wf_press(g, WF_R_LENSALL, 1, false) && wf_press(g, WF_R_LENSALL, -1, false) && g.xca == 0 && g.xvig == 0,
@@ -5213,10 +5214,10 @@ static void test_windyfilm(void)
     {
         const wf_files a23{0, 12, 85, 2, 50, 80, 2, 1, 1, 2, 1, 4, 2}; /* the all23 owner's tries, no version file */
         const wf_files m = wf_files_start(a23), m2 = wf_files_start(m);
-        CHECK(m.ver == WF_FILES_VER && m.id == 12 && m.str == 85 && m.ei == 0 && m.con == WF_CON_PCT_DEF && m.hdr == WF_HDR_PCT_DEF &&
+        CHECK(m.ver == WF_FILES_VER && m.id == -12 && m.str == 85 && m.ei == 0 && m.con == WF_CON_PCT_DEF && m.hdr == WF_HDR_PCT_DEF &&
                   m.grain == 0 && m.gauge == WF_GAUGE_DEF && m.hal == 0 && m.bloom == 0 && m.streak == 0 &&
                   m.sstr == WL_SSTR_DEF && m.scol == 0,
-              "old files: film %d, strength %d kept, the rest neutral (EI %d, %d %%, %d %%)", m.id, m.str, m.ei, m.con,
+              "old files: film %d OFF (kept), strength %d kept, the rest neutral (EI %d, %d %%, %d %%)", m.id, m.str, m.ei, m.con,
               m.hdr);
         CHECK(!memcmp(&m, &m2, sizeof(m)), "the start-over loaded again: no change");
         const wf_files off{1, -7, 50, 1, 75, 90, 1, 2, 2, 1, 2, 0, 1}, mo = wf_files_start(off);
@@ -5224,31 +5225,30 @@ static void test_windyfilm(void)
               "version 1: a film picked OFF stays OFF (%d), the rest neutral", mo.id);
         const wf_files now{WF_FILES_VER, 3, 70, -2, 75, 90, 1, 0, 2, 3, 2, 1, 1}, mn = wf_files_start(now);
         CHECK(!memcmp(&now, &mn, sizeof(now)), "files at version %d: kept as they are", WF_FILES_VER);
-        /* LENSFX 7.3: version 2 -> 3, the Halation file in the PC's numbers - only its 3 (LAB) becomes 4, the rest kept */
-        bool v2 = true;
-        for (int h = 0; h <= 3; h++)
-        {
-            const wf_files o2{2, 3, 70, -2, 75, 90, 1, 0, h, 3, 2, 1, 1}, m2 = wf_files_start(o2), m3 = wf_files_start(m2);
-            wf_files want = o2;
-            want.ver = WF_FILES_VER, want.hal = h == 3 ? 4 : h;
-            v2 = v2 && !memcmp(&m2, &want, sizeof(want)) && !memcmp(&m2, &m3, sizeof(m3));
-        }
-        CHECK(WF_FILES_VER == 3 && v2, "version 2: Halation 3 (LAB) -> 4, 0..2 kept, the rest kept, version 3; loaded again: "
-                                       "no change");
+        /* hotfix 1.0.1: version 2 or 3 -> 4, the film OFF (its pick kept), grain / halation / bloom / streak OFF, the
+         * rest kept */
+        bool v4 = true;
+        for (int v = 2; v <= 3; v++)
+            for (int h = 0; h <= 4; h++)
+            {
+                const wf_files o{v, 3, 70, -2, 75, 90, 1, 0, h, 3, 2, 1, 1}, m4 = wf_files_start(o), m5 = wf_files_start(m4);
+                wf_files want = o;
+                want.ver = WF_FILES_VER, want.id = -3, want.grain = 0, want.hal = 0, want.bloom = 0, want.streak = 0;
+                v4 = v4 && !memcmp(&m4, &want, sizeof(want)) && !memcmp(&m4, &m5, sizeof(m5));
+            }
+        CHECK(WF_FILES_VER == 4 && v4, "versions 2 and 3: film OFF (kept), effects OFF, the rest kept, version 4; loaded "
+                                       "again: no change");
         {
             static const char *const HN[5] = {"OFF", "WIDE", "TIGHT", "WRAP", "LAB"};
             bool hn = WF_NHAL == 5;
             for (int h = 0; hn && h < 5; h++)
                 hn = !strcmp(WF_HAL_NAMES[h], HN[h]);
             CHECK(hn, "Halation: five names in the PC's order, the pick its value (LENSFX 7.3)");
-            /* a version 2 file of LAB (3) on the page after the step: LAB; a version 3 WRAP (3): WRAP */
-            const wf_files l2{2, 3, 70, 0, 50, 85, 0, 2, 3, 0, 0, 2, 0}, l3{3, 3, 70, 0, 50, 85, 0, 2, 3, 0, 0, 2, 0};
+            /* a version 4 file of WRAP (3) on the page: WRAP */
+            const wf_files l4{4, 3, 70, 0, 50, 85, 0, 2, 3, 0, 0, 2, 0};
             wf_page e = wf_page{0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
-            wf_set_hal(e, wf_files_start(l2).hal, 0);
-            const int h2 = e.hal;
-            wf_set_hal(e, wf_files_start(l3).hal, 0);
-            CHECK(!strcmp(WF_HAL_NAMES[h2], "LAB") && !strcmp(WF_HAL_NAMES[e.hal], "WRAP"),
-                  "files: version 2's 3 shows LAB (%d), version 3's 3 shows WRAP (%d)", h2, e.hal);
+            wf_set_hal(e, wf_files_start(l4).hal, 0);
+            CHECK(!strcmp(WF_HAL_NAMES[e.hal], "WRAP"), "files: version 4's 3 shows WRAP (%d)", e.hal);
         }
         wf_page d = wf_page{0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
         wf_set(d, m.id, m.str, m.ei, m.con, m.hdr), wf_set_grain(d, m.grain, m.gauge), wf_set_hal(d, m.hal, m.bloom),

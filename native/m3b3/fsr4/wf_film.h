@@ -31,7 +31,7 @@ static const float WF_CAP_N_F = 1.6872175f;
  * strength, and writes the version (Fable 12-16, 3g). 3 (THIET-KE-LENSFX-1217.md 7.3): the Halation file in the PC's
  * numbers, LAB 3 -> 4 (wf_menu.h wf_files_start) */
 #define WF_FILE_VER "/data/ps5-fg-film-ver"
-#define WF_FILES_VER 3
+#define WF_FILES_VER 4 /* 4 (hotfix 1.0.1, owner 12-20): every film and lens effect starts OFF once, Windy Natural ON */
 
 /* binary16 -> float (all of it: subnormals, infinities, NaN) */
 static inline float wf_half(uint16_t h)

@@ -1,5 +1,11 @@
 **ViceFX 1.0.0 changelog (since F7c)**
 
+**Hotfix (21 December 2026), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `9f2f118c…`:**
+
+* Every film and lens effect starts OFF once after the update (film, grain, halation, bloom, streak, mist, lens, depth of field, lens effects; your picks are kept, turn them back on in the menu), and WINDY NATURAL lighting starts ON. Lighter: 1080p → 4K runs about 33 fps on a base PS5
+* Turning the lens OFF now also turns its vignette, chromatic aberration and softness OFF (they cost about 3 ms at 4K with nothing else on)
+
+
 **Supports:** GTA VI **01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro, any firmware (ELF loader on port 9021, kstuff running). Checked on a base PS5, FW 10.40. Other game versions: not supported
 
 **New ✨**

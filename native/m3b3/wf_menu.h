@@ -622,13 +622,13 @@ static inline wf_files wf_files_start(const wf_files &f)
         return f;
     wf_files n = f;
     n.ver = WF_FILES_VER;
-    if (f.ver == 2)
-    {
-        n.hal = f.hal == 3 ? 4 : f.hal;
-        return n;
-    }
-    n.ei = 0, n.con = WF_CON_PCT_DEF, n.hdr = WF_HDR_PCT_DEF, n.grain = 0, n.gauge = WF_GAUGE_DEF;
-    n.hal = 0, n.bloom = 0, n.streak = 0, n.sstr = WL_SSTR_DEF, n.scol = 0;
+    if (f.ver < 2)
+        n.ei = 0, n.con = WF_CON_PCT_DEF, n.hdr = WF_HDR_PCT_DEF, n.gauge = WF_GAUGE_DEF, n.sstr = WL_SSTR_DEF, n.scol = 0;
+    /* version 4 (hotfix 1.0.1, owner 12-20: "tắt hết mấy hiệu ứng film lúc đầu ... windy natural lighting thôi cho
+     * nhẹ"): the film OFF with its pick kept (a negative id), grain / halation / bloom / streak OFF; menu.inc wf_load
+     * turns the lens, mist, DOF and the lens effects OFF too, tclight.inc's tc_load the lighting to Windy Natural */
+    n.id = f.id > 0 ? -f.id : f.id;
+    n.grain = 0, n.hal = 0, n.bloom = 0, n.streak = 0;
     return n;
 }
 
@@ -908,10 +908,16 @@ static inline int wfl_look_of(const wf_page &g, const char *name)
  * a look, Chromatic aberration (WF_CAP_GEO), Lens vignette (WF_CAP_VIG) and - softlens, when the look has a 5th column -
  * Lens softness (WF_CAP_SOFT) go to the look's, each the nearest of its
  * row's values; a look's 0 (nearest OFF) turns its row OFF, as the PC's store::pick of 0.0. No look and the lens going
- * OFF change nothing. Natural vignetting is not touched. True when a row changed */
+ * OFF: the three rows OFF (hotfix 1.0.1). Natural vignetting is not touched. True when a row changed */
 static inline bool wfl_looks_apply(wf_page &g, int live0)
 {
     const int live = wfl_live(g), at = live > 0 && live != live0 ? wfl_index(g, live) : -1;
+    if (live <= 0 && live0 > 0) /* hotfix 1.0.1 (owner 12-21): the lens going OFF takes its look's rows OFF too */
+    {
+        const int c0 = g.xca, v0 = g.xvig, s0 = g.xsoft;
+        g.xca = 0, g.xvig = 0, g.xsoft = 0;
+        return g.xca != c0 || g.xvig != v0 || g.xsoft != s0;
+    }
     const int k = at >= 0 ? wfl_look_of(g, g.l[at].name) : -1;
     if (k < 0)
         return false;

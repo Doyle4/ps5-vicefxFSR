@@ -236,7 +236,7 @@ static void wf_load(bool first)
     const bool inpc = (g_wf_caps & WF_CAP_INPUT) != 0u;
     const int inv = inpc && first ? wf_read_num(WFX_INPUT_FILE, 0) : 0;
     const bool mstc = (g_wf_caps & WF_CAP_MIST) != 0u;
-    const int msv = mstc && first ? wf_read_num(WFX_MIST_FILE, 0) : 0;
+    int msv = mstc && first ? wf_read_num(WFX_MIST_FILE, 0) : 0;
     const bool ghlc = (g_wf_caps & WF_CAP_GRAINHL) != 0u; /* grainhl: Even grain in highlights */
     const int ghv = ghlc && first ? wf_read_num(WFX_GHL_FILE, 0) : 0;
     if (dof && first)
@@ -292,6 +292,14 @@ static void wf_load(bool first)
         cgn = cg_parse_rows7(t, cgr, &cgm, &cgb);
     }
 #endif
+    /* hotfix 1.0.1 (WF_FILES_VER 4): files older than it start with the lens OFF (its number kept, negative), the mist,
+     * DOF and the lens effects OFF; the film rows are wf_files_start's. Written back by wf_poll, then the version */
+    if (old)
+    {
+        lid = lid > 0 ? -lid : lid, msv = 0, dv[0] = 0;
+        for (int &x : xf)
+            x = 0;
+    }
     const int id = f.id, pct = f.str, ei = f.ei, con = f.con, hdr = f.hdr, gl = f.grain, gg = f.gauge, hl = f.hal,
               bl = f.bloom, sk = f.streak, ss = f.sstr, sc = f.scol;
     mpad_lock();
@@ -361,10 +369,9 @@ static void wf_load(bool first)
              hal0, f.hal, WF_FILES_VER);
     else if (old)
         flog("/data/ps5-framegen-logs/ps5-worker.txt",
-             "menu: WindyFilm: the rows' files are older than version %d (" WF_FILE_VER "): film %d and strength %d %% "
-             "kept, the rest back to EI 0, contrast 100 %%, HDR contrast 100 %%, grain / halation / bloom / streak OFF "
-             "(Fable 12-16)\n",
-             WF_FILES_VER, id, pct);
+             "menu: WindyFilm: the rows' files are older than version %d (" WF_FILE_VER ", was %d): hotfix 1.0.1 - film "
+             "%d OFF (kept), grain / halation / bloom / streak / mist / lens / DOF / lens effects OFF\n",
+             WF_FILES_VER, ver0, id < 0 ? -id : id);
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "menu: WindyFilm: %d films in /data/ps5-fg-film/films.json (%s, %lld bytes); film %d %s, strength %d %%, "
          "contrast %d %%, HDR contrast %d %%, LUT EI %+d, grain %s %s, halation %s, bloom %s, streak %s %s %s%s\n",
