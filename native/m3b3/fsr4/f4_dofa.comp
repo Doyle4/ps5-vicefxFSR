@@ -1,0 +1,152 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+// f4_dofa.comp - Step B, the depth of field: three short passes by the block's mode (wd_dof.glsl has the layout)
+//   0 the focus (D0, one thread): FOCM metres, or THE CHARACTER's metres (SUBJ_M), or the near quarter of 16 points in
+//     the frame's middle (the 4th nearest, as the PC's dof_focus); eased by FRATE unless flag 8 starts it over. A bad
+//     depth keeps the last focus. State: (dioptres, valid, target, 0)
+//   1 the circles (D1, a thread a quarter pixel): the mean of its 4 x 4 output pixels into A (the bokeh boost on it), its
+//     circle COCS x (focus - dioptres) (+ the lens's edge blur) into M; the depth read where the lens bent the picture.
+//     dofedge: where its four 2 x 2 sub-blocks' circles differ (M bit 24) and the front class is sharp, the mean of
+//     the centre's class only
+//   2 the tiles (D2, a thread a tile): the largest circle of its 8 x 8 quarter pixels into T
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) buffer Hal { uint wf_h[]; };
+layout(set = 0, binding = 2, rgba16f) uniform readonly image2D src_img; // the game's TAA output (the first pass wrote it)
+layout(set = 0, binding = 3) uniform texture2D r_depth;                 // the game's depth, render size
+layout(set = 0, binding = 4) uniform texture2D r_input_exposure;        // the exposure state, texel 0 (f4_exp.comp)
+layout(set = 0, binding = 5, std430) buffer Focus { vec4 wd_fs; };      // the focus state
+layout(set = 0, binding = 6, std430) readonly buffer LensTable { uvec2 wl_t[]; }; // the lens's curves (two halves)
+#define WF_HBUF wf_h
+#include "wd_dof.glsl"
+#include "wf_k.glsl"
+#define WL_BUF wl_t
+#define WL_BASE int(kd.w)
+#define WL_CURVES_ONLY
+#include "wl_glass.glsl"
+
+// the dioptres at uv (0..1 of the picture): the depth texel there, read where the lens took the picture from
+float dio(vec2 uv)
+{
+    if ((kc.y & WD_F_LENS) != 0u)
+        uv = wl_warp(uv, kh.x);
+    const ivec2 rmx = ivec2(kb.xy) - 1;
+    const ivec2 p = clamp(ivec2(uv * vec2(kb.xy)), ivec2(0), rmx);
+    return wd_dio_of(texelFetch(r_depth, p, 0).r);
+}
+
+void focus()
+{
+    if (gl_GlobalInvocationID.x != 0u || gl_GlobalInvocationID.y != 0u)
+        return;
+    const float m = kf.x > 0.0 ? kf.x : (kg.z > 0.0 ? kg.z : 0.0);
+    float target;
+    if (m > 0.0)
+        target = 1.0 / m;
+    else
+    {
+        // the four nearest (largest dioptres), largest first: the 4th is the target; a NaN never enters
+        vec4 t = vec4(-1.0);
+        for (int i = 0; i < 16; i++)
+        {
+            const float v = dio(vec2(0.38 + 0.06 * (float(i & 3) + 0.5), 0.30 + 0.125 * (float(i >> 2) + 0.5)));
+            if (v > t.x)
+                t = vec4(v, t.xyz);
+            else if (v > t.y)
+                t = vec4(t.x, v, t.yz);
+            else if (v > t.z)
+                t = vec4(t.xy, v, t.z);
+            else if (v > t.w)
+                t.w = v;
+        }
+        target = t.w;
+    }
+    if (!(target >= 0.0) || isinf(target)) // a bad depth: the last focus stays
+        return;
+    const vec4 last = wd_fs;
+    const bool keep = last.y > 0.5 && (kc.y & WD_F_RESTART) == 0u && !isnan(last.x) && !isinf(last.x);
+    wd_fs = vec4(keep ? mix(last.x, target, kf.y) : target, 1.0, target, 0.0);
+}
+
+
+void circles()
+{
+    const uvec2 q = gl_GlobalInvocationID.xy;
+    if (q.x >= ka.z || q.y >= ka.w)
+        return;
+    const int ds = 4 / int(kh.w); // output pixels a DOF texel: 4 Quarter, 2 Half (dofhalf)
+    const ivec2 base = ivec2(q) * ds, mx = ivec2(ka.xy) - 1;
+    const vec2 uv = (vec2(q) + 0.5) / vec2(ka.zw);
+    // the lens's edge blur (row 128 r: its radius in picture widths)
+    const float edge_c = (kc.y & WD_F_LENS) != 0u ? kf.w * wl_curve(length(wl_field(uv, kh.x)), 128).r : 0.0;
+    float coc = ke.z * (wd_fs.x - dio(uv));
+    if ((kc.y & WD_F_LENS) != 0u)
+        coc += edge_c;
+    coc = clamp(coc, -ke.w, ke.w);
+    if (isnan(coc))
+        coc = 0.0;
+    // the four sub-blocks' circles: a texel whose own depths differ keeps its centre's class only (no subject colour
+    // in the blur), when the front class is sharp
+    // (FABLE-DOFEDGE-DESIGN.md 3.1) the circles at the middles of the 2 x 2 sub-blocks (0, 0), (1, 0), (0, 1), (1, 1)
+    // (at 2x: the four render texels), with the centre's lens term; sw: 1 the centre's class, 0 another
+    // dofhalf: at Half a texel is one render texel at 2x, so its sub-blocks would read one depth; the four render
+    // texels beside it (left, right, up, down) instead, so SPLIT marks a texel at a depth step (D5 leaves it out of the
+    // front colour: its 2 x 2 pixels mix both sides where the jittered depth and the colour's edge disagree)
+    const float hs = 0.5 * float(ds); // a sub-block's side
+    const bool hq = ds == 2;
+    const vec2 bf = vec2(base) + 0.5 * hs, ks = 1.0 / vec2(ka.xy);
+    const vec2 o0 = hq ? vec2(-1.5, 0.5) : vec2(0.0), o1 = hq ? vec2(2.5, 0.5) : vec2(hs, 0.0);
+    const vec2 o2 = hq ? vec2(0.5, -1.5) : vec2(0.0, hs), o3 = hq ? vec2(0.5, 2.5) : vec2(hs);
+    vec4 s = vec4(dio((bf + o0) * ks), dio((bf + o1) * ks), dio((bf + o2) * ks), dio((bf + o3) * ks));
+    s = clamp(ke.z * (wd_fs.x - s) + edge_c, -ke.w, ke.w);
+    s = mix(s, vec4(0.0), isnan(s));
+    const vec4 sw = 1.0 - smoothstep(vec4(0.5), vec4(1.5), abs(s - coc));
+    vec3 c = vec3(0.0), cw = vec3(0.0);
+    const int sh = ds >> 1; // (cost) shifts, not divisions by a variable: j / ds = j >> sh, ds / 2 = sh
+    for (int j = 0; j < ds * ds; j++)
+    {
+        const ivec2 o = ivec2(j & (ds - 1), j >> sh);
+        const vec3 px = wf_hguard(imageLoad(src_img, min(base + o, mx)).rgb);
+        c += px;
+        const float sx = float(o.x >= sh);
+        cw += mix(mix(sw.x, sw.y, sx), mix(sw.z, sw.w, sx), float(o.y >= sh)) * px;
+    }
+    const float lo5 = min(coc, min(min(s.x, s.y), min(s.z, s.w))), hi5 = max(coc, max(max(s.x, s.y), max(s.z, s.w)));
+    const bool split = hi5 - lo5 > 0.25;
+    const float n = float(ds * ds);
+    const float wsum = (0.25 * n) * (sw.x + sw.y + sw.z + sw.w);
+    const bool pure = split && !hq && wd_az(lo5) < 1.0 && wsum < n - 0.001 && wsum >= 1.0;
+    vec3 h = pure ? cw / wsum : c * (1.0 / n);
+    if (kg.x > 0.0) // the bokeh boost: 1 + boost x how far the exposed luminance is over the threshold
+    {
+        const float k = wf_k(kg.w, texelFetch(r_input_exposure, ivec2(0), 0).r, kh.z);
+        h *= 1.0 + kg.x * clamp((luma3(h) * k - kg.y) / max(kg.y, 0.01), 0.0, 1.0);
+    }
+    const uint i = wd_qi(ivec2(q));
+    wf_h[kc.w + i] = wf_hpack(wf_hguard(h));
+    wf_h[kd.y + i] = (packHalf2x16(vec2(coc, 0.0)) & 0xffffu) | (split ? WD_M_SPLIT : 0u);
+}
+
+void tiles()
+{
+    const uvec2 t = gl_GlobalInvocationID.xy;
+    if (t.x >= kb.z || t.y >= kb.w)
+        return;
+    const ivec2 mx = ivec2(ka.zw) - 1;
+    const int ts = 8 * int(kh.w); // a tile: 32 output pixels in both qualities
+    float m = 0.0;
+    for (int y = 0; y < ts; y++)
+        for (int x = 0; x < ts; x++)
+            m = max(m, abs(wd_mc(wf_h[kd.y + wd_qi(min(ivec2(t) * ts + ivec2(x, y), mx))])));
+    wf_h[kd.z + t.y * kb.z + t.x] = floatBitsToUint(m);
+}
+
+void main()
+{
+    if (kc.x == 0u)
+        focus();
+    else if (kc.x == 1u)
+        circles();
+    else
+        tiles();
+}

@@ -1,0 +1,39 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// f4_dofp.comp - Step B, the depth of field, D3: the quarter picture spread over the gather's spacing at each circle's
+// size (5 x 5 bilinear reads of A, each weighted by how like this pixel's circle its nearest texel's is), so that a lamp
+// of a pixel or two is met by every disk of samples instead of showing their pattern (the PC's dof_pre, kept whole: the
+// 1216 lesson). A circle under 2: A as it is. Into B.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) buffer Hal { uint wf_h[]; };
+#define WF_HBUF wf_h
+#include "wd_dof.glsl"
+
+void main()
+{
+    const uvec2 q = gl_GlobalInvocationID.xy;
+    if (q.x >= ka.z || q.y >= ka.w)
+        return;
+    const uint i = wd_qi(ivec2(q));
+    const float c = wd_mc(wf_h[kd.y + i]);
+    const float s = abs(c);
+    if (!(s >= 2.0))
+    {
+        wf_h[kd.x + i] = wf_h[kc.w + i];
+        return;
+    }
+    const float w = sqrt(6.28318531 * max(0.5, s * s / kf.z)) / 3.0 * kh.w; // DOF texels (dofhalf: G a quarter px)
+    const ivec2 mx = ivec2(ka.zw) - 1;
+    vec3 acc = vec3(0.0);
+    float ws = 0.0;
+    for (int y = -2; y <= 2; y++)
+        for (int x = -2; x <= 2; x++)
+        {
+            const vec2 at = vec2(q) + vec2(x, y) * w; // texel centres at integers (wf_hat)
+            const vec3 t = wf_hat(kc.w, ka.zw, at);
+            const float qw = exp(-abs(wd_mc(wf_h[kd.y + wd_qi(clamp(ivec2(floor(at + 0.5)), ivec2(0), mx))]) - c));
+            acc += t * qw;
+            ws += qw;
+        }
+    wf_h[kd.x + i] = wf_hpack(wf_hguard(acc / max(ws, 1e-6)));
+}

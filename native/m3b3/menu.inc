@@ -28,7 +28,27 @@
  * module's own direct-memory heap gets no chunks late in the game (2026-11-30: 79 tries, 0 chunks); direct memory at the
  * first opening is only the fallback. */
 #include "menu_draw.h"
+#if WF_HAVE_LENSPIC
+#include "wlp_menu.h" /* #37: the lens picture card (PRIVATE pack; setup.sh stages it, never in a public cut) */
+#endif
 #define G6_HAS_MENU 1 /* lsfg_test.cpp: give the menu its memory at bring-up */
+static_assert(WFC_VF_KILL == CG_VF_KILL && WFC_VF_PARAMS == CG_VF_PARAMS && WFC_VF_NOSTATE == CG_VF_NOSTATE &&
+                  WFC_VF_INI1 == CG_VF_INI1,
+              "wf_menu.h's car gloss flags are cargloss.inc's");
+#if CG_HAVE
+/* cargloss.inc's half of the car gloss rows (declared there, before this file): atomic loads, no lock, no file. base:
+ * Car preset's (1 the ini's numbers); boot: the saved mode's ask word at launch (0 none) */
+static void wf_cg_take(int rows[5], uint32_t *ask, int *base, uint32_t *boot)
+{
+    *boot = __atomic_load_n(&g_wf_live_cgboot, __ATOMIC_ACQUIRE);
+    *base = __atomic_load_n(&g_wf_live_cgbase, __ATOMIC_ACQUIRE);
+    *ask = __atomic_load_n(&g_wf_live_cgask, __ATOMIC_ACQUIRE);
+    for (int k = 0; k < 5; k++)
+        rows[k] = __atomic_load_n(&g_wf_live_cg[k], __ATOMIC_ACQUIRE);
+}
+#endif
+/* the car gloss rows file as last written (wf_poll): the five, the mode, Car preset's base; -2 never (one write) */
+static int g_cg_written[7] = {-2, -2, -2, -2, -2, -2, -2};
 
 #define MENU_PAD_GOT (GAME_BASE + 0xa3ea780ull) /* scePadReadState */
 #define MB_OPTIONS 0x8u
@@ -41,6 +61,7 @@
 #define MB_TRIANGLE 0x1000u
 #define MB_CIRCLE 0x2000u
 #define MB_CROSS 0x4000u
+#define MB_SQUARE 0x8000u /* WindyFilm: opens the WINDYFILM page from any page of the open menu (wf_menu.h) */
 #define MB_TOUCHPAD 0x100000u
 #define MB_L3 0x2u /* the stick clicks (ScePadButtonDataOffset: L3 0x2, R3 0x4) */
 #define MB_R3 0x4u
@@ -66,6 +87,7 @@ static int g_f4fg_last_on = 1;
 static uint32_t f5_gens_cap(void); /* fsr4/fsr4_f4s.inc (F5): the generated frames a real one may carry */
 #endif
 static bool g_menu_was_open = false;
+static bool g_md_gamegfx_row = false; /* /data/ps5-fg-menu-gamegfx at this launch (mgg_start): Upscaling's Game graphics row */
 static uint64_t g_menu_orig_pad = 0;
 static int g_menu_hook_rc = -1; /* 0 = hooked */
 static volatile uint64_t g_menu_pad_calls = 0, g_menu_masked = 0, g_menu_opens = 0;
@@ -107,6 +129,11 @@ static void mpad_unlock(void)
     __atomic_store_n(&g_mpad_lock, 0, __ATOMIC_RELEASE);
 }
 
+/* WindyFilm (wf_menu.h): the WINDYFILM page's state, under g_mpad_lock; the worker reads films.json and writes the
+ * picks (wf_load, wf_poll), the pad thread changes them in memory (wf_press) */
+static wf_page g_wf = {0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
+static volatile uint32_t g_wf_changes = 0, g_wf_written = 0, g_wf_reload = 0;
+static bool g_wf_ver_due = false; /* wf_load found files older than WF_FILES_VER: wf_poll writes the version after them */
 static bool flag_on(const char *name)
 {
     char p[64];
@@ -118,6 +145,409 @@ static void flag_set(const char *name, bool on)
     char p[64];
     snprintf(p, sizeof(p), "/data/ps5-fg-%s", name);
     sw_set(p, on); /* at once in the cache; the housekeeping thread writes it */
+}
+/* WindyFilm (wf_menu.h), the worker: films.json (the films' names and files) and, at launch, the picks kept in
+ * /data/ps5-fg-film-id | -str | -ei; then the page's rows and what the FSR4 block takes */
+static int wf_read_num(const char *path, int def)
+{
+    char t[16] = "";
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return def;
+    const ssize_t r = read(fd, t, sizeof(t) - 1);
+    close(fd);
+    if (r <= 0)
+        return def;
+    t[r] = 0;
+    char *e = nullptr;
+    const long v = strtol(t, &e, 10);
+    return e == t ? def : v < -1000 ? -1000 : v > 1000 ? 1000 : (int)v;
+}
+static char g_wf_json[32768];
+/* a whole small file into buf (at most cap bytes): its length, -1 not there */
+static ssize_t wf_read_all(const char *path, char *buf, size_t cap)
+{
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    ssize_t got = 0;
+    for (ssize_t r; got < (ssize_t)cap && (r = read(fd, buf + got, cap - (size_t)got)) > 0;)
+        got += r;
+    close(fd);
+    return got;
+}
+static char g_wfl_tsv[32768]; /* list.tsv, then short.tsv (wf_load, the worker) */
+static void wf_load(bool first)
+{
+    int n = 0;
+    ssize_t got = 0;
+    const int fd = open("/data/ps5-fg-film/films.json", O_RDONLY);
+    if (fd >= 0)
+    {
+        for (ssize_t r; got < (ssize_t)sizeof(g_wf_json) &&
+                        (r = read(fd, g_wf_json + got, sizeof(g_wf_json) - (size_t)got)) > 0;)
+            got += r;
+        close(fd);
+    }
+    static wf_entry e[WF_ID_MAX];
+    if (got > 0)
+    {
+        n = wf_list_parse(g_wf_json, (size_t)got, e, WF_ID_MAX);
+        wf_lead_first(e, n); /* Cine Natural first, shown as film 1 (wf_menu.h) */
+    }
+    /* Fable 12-16 (3g): files older than WF_FILES_VER start over at the neutral rows, the film and its strength
+     * kept (wf_menu.h wf_files_start); wf_poll writes them all back, then the version. Step 5a's gstock is not read */
+    wf_files f{WF_FILES_VER, 0, 0, 0, WF_CON_PCT_DEF, WF_HDR_PCT_DEF, 0, WF_GAUGE_DEF, 0, 0, 0, WL_SSTR_DEF, 0};
+    if (first)
+        f = wf_files{wf_read_num(WF_FILE_VER, 0),
+                     wf_read_num("/data/ps5-fg-film-id", 0),
+                     wf_read_num("/data/ps5-fg-film-str", 100),
+                     wf_read_num("/data/ps5-fg-film-ei", 0),
+                     wf_read_num("/data/ps5-fg-film-con", WF_CON_PCT_DEF),
+                     wf_read_num("/data/ps5-fg-film-hdr", WF_HDR_PCT_DEF),
+                     wf_read_num("/data/ps5-fg-film-grain", 0),       /* step 5a: OFF, 35 mm without the files */
+                     wf_read_num("/data/ps5-fg-film-gauge", WF_GAUGE_DEF),
+                     wf_read_num("/data/ps5-fg-film-hal", 0),         /* step 5b: OFF without the files */
+                     wf_read_num("/data/ps5-fg-film-bloom", 0),
+                     wf_read_num("/data/ps5-fg-film-streak", 0),      /* step 5c: OFF, 100 %, blue */
+                     wf_read_num("/data/ps5-fg-film-sstr", WL_SSTR_DEF),
+                     wf_read_num("/data/ps5-fg-film-scol", 0)};
+    const bool old = first && f.ver < WF_FILES_VER;
+    const int ver0 = f.ver, hal0 = f.hal;
+    f = wf_files_start(f);
+    /* lens Step A's rows (wf_menu.h, THIET-KE-WMENU2.md 6), only once its effect is in (WF_CAP_LENS): list.tsv and
+     * short.tsv every time (the page opened without them asks again), the picks' files at launch */
+    const bool lens = (g_wf_caps & WF_CAP_LENS) != 0u;
+    static wfl_ent le[WFL_MAX];
+    static wfl_short ls[WFL_SHORT_MAX];
+    static wfl_look lk[WFL_LOOKS_MAX]; /* lens looks: short.tsv's two optional columns */
+    int nl = 0, ns = 0, nlk = 0;
+    ssize_t lgot = -1, sgot = -1;
+    int nx = 0, nbig = 0; /* trioplan: the extra lenses kept (xlist.tsv); numbers >= WFL_X_BASE in list.tsv itself */
+    ssize_t xgot = -1;
+    int lid = 0, lana = WFL_ANA_X100[0], lamt = WFL_AMT_PCT[WFL_AMT_DEF];
+    int lvv = 0; /* lensview (#17): The lens's own view's file (wl_view.h WLV_FILE), at launch */
+    /* Step B's rows (wf_menu.h, THIET-KE-DOF-B-1217.md 8), only with WF_CAP_DOF: the picks' files at launch */
+    const bool dof = (g_wf_caps & WF_CAP_DOF) != 0u;
+    int dv[6] = {0, WFD_SCALE_X100[WFD_SCALE_DEF], WFD_STOP_X100[WFD_STOP_DEF], 0, 0, WFD_BOOSTAT_X100[WFD_BOOSTAT_DEF]};
+    /* FILM3's rows (wf_menu.h, THIET-KE-FILM3-1217.md), each only with its cap: the picks' files at launch */
+    const bool hstr = (g_wf_caps & WF_CAP_HALSTR) != 0u;
+    const int hsv = hstr && first ? wf_read_num(WFX_HSTR_FILE, 100) : 100;
+    const bool inpc = (g_wf_caps & WF_CAP_INPUT) != 0u;
+    const int inv = inpc && first ? wf_read_num(WFX_INPUT_FILE, 0) : 0;
+    const bool mstc = (g_wf_caps & WF_CAP_MIST) != 0u;
+    const int msv = mstc && first ? wf_read_num(WFX_MIST_FILE, 0) : 0;
+    const bool ghlc = (g_wf_caps & WF_CAP_GRAINHL) != 0u; /* grainhl: Even grain in highlights */
+    const int ghv = ghlc && first ? wf_read_num(WFX_GHL_FILE, 0) : 0;
+    if (dof && first)
+        dv[0] = wf_read_num(WFD_DOF_FILE, dv[0]), dv[1] = wf_read_num(WFD_SCALE_FILE, dv[1]),
+        dv[2] = wf_read_num(WFD_STOP_FILE, dv[2]), dv[3] = wf_read_num(WFD_FOCUS_FILE, dv[3]),
+        dv[4] = wf_read_num(WFD_BOOST_FILE, dv[4]), dv[5] = wf_read_num(WFD_BOOSTAT_FILE, dv[5]);
+    /* LENSFX's rows (wf_menu.h, THIET-KE-LENSFX-1217.md 8.1), only with their caps: the files at launch (absent: OFF) */
+    const bool xv = (g_wf_caps & WF_CAP_VIG) != 0u, xg = (g_wf_caps & WF_CAP_GEO) != 0u;
+    const bool xs = (g_wf_caps & WF_CAP_SOFT) != 0u; /* softlens: Lens softness, with its cap */
+    int xf[6] = {0, 0, 0, 0, 0, 0}; /* aberration, lens vignette, natural, radial, barrel, softness (x 100) */
+    if (first && xg)
+        xf[0] = wf_read_num(WX_FILE_CA, 0), xf[3] = wf_read_num(WX_FILE_RADIAL, 0), xf[4] = wf_read_num(WX_FILE_DISTORT, 0);
+    if (first && xv)
+        xf[1] = wf_read_num(WX_FILE_VIG, 0), xf[2] = wf_read_num(WX_FILE_NATVIG, 0);
+    if (first && xs)
+        xf[5] = wf_read_num(WX_FILE_SOFT, 0);
+    const bool evc = (g_wf_caps & WF_CAP_EV) != 0u; /* O17: the live exposure's file, with its cap (absent: 0.0) */
+    const int evf = evc && first ? wf_read_num(WX_FILE_EV, 0) : 0;
+    if (lens)
+    {
+        if ((lgot = wf_read_all(WFL_LIST_FILE, g_wfl_tsv, sizeof(g_wfl_tsv))) > 0)
+            nl = wfl_list_parse(g_wfl_tsv, (size_t)lgot, le, WFL_MAX);
+        const int nown = nl;
+        for (int k = 0; k < nown; k++)
+            nbig += le[k].num >= WFL_X_BASE;
+        /* trioplan (FABLE-TRIOPLAN-DESIGN.md 3.3): the extra lenses after the owner's, only with his list (the lens rows
+         * are there only then); his short.tsv is matched against his lenses alone, as before */
+        if (nown > 0 && (xgot = wf_read_all(WFL_XLIST_FILE, g_wfl_tsv, sizeof(g_wfl_tsv))) > 0)
+            nl = wfl_list_more(g_wfl_tsv, (size_t)xgot, le, nown, WFL_MAX, WFL_X_BASE), nx = nl - nown;
+        if (nown > 0 && (sgot = wf_read_all(WFL_SHORT_FILE, g_wfl_tsv, sizeof(g_wfl_tsv))) > 0)
+            ns = wfl_short_parse(g_wfl_tsv, (size_t)sgot, le, nown, ls, WFL_SHORT_MAX),
+            nlk = wfl_looks_parse(g_wfl_tsv, (size_t)sgot, lk, WFL_LOOKS_MAX);
+        /* xshort.tsv only onto a short list (without short.tsv the Lens row walks every lens, the extras too) */
+        ssize_t xsgot = -1;
+        if (nx > 0 && ns > 0 && (xsgot = wf_read_all(WFL_XSHORT_FILE, g_wfl_tsv, sizeof(g_wfl_tsv))) > 0)
+            ns = wfl_short_more(g_wfl_tsv, (size_t)xsgot, le, nl, ls, ns, WFL_SHORT_MAX, WFL_X_BASE),
+            nlk = wfl_looks_more(g_wfl_tsv, (size_t)xsgot, lk, nlk, WFL_LOOKS_MAX, le, nl, WFL_X_BASE);
+        if (first)
+            lid = wf_read_num(WFL_ID_FILE, 0), lana = wf_read_num(WFL_ANA_FILE, lana), lamt = wf_read_num(WFL_AMT_FILE, lamt),
+            lvv = wf_read_num(WLV_FILE, 0);
+    }
+    /* car gloss's rows file (wf_menu.h WFC_ROWS_FILE), with the cap, at launch: v2 the five, the mode, Car preset's base;
+     * an old file the five alone; absent or neither: As the mode, no mode, base ini (cg_pick.h cg_parse_rows7) */
+    const bool cars = (g_wf_caps & WF_CAP_CARS) != 0u;
+    int cgr[5] = {-1, -1, -1, -1, -1}, cgm = -1, cgb = 1, cgn = 0;
+    ssize_t cgot = -1;
+#if CG_HAVE
+    if (cars && first)
+    {
+        char t[96];
+        cgot = wf_read_all(WFC_ROWS_FILE, t, sizeof(t) - 1);
+        t[cgot > 0 ? cgot : 0] = 0;
+        cgn = cg_parse_rows7(t, cgr, &cgm, &cgb);
+    }
+#endif
+    const int id = f.id, pct = f.str, ei = f.ei, con = f.con, hdr = f.hdr, gl = f.grain, gg = f.gauge, hl = f.hal,
+              bl = f.bloom, sk = f.streak, ss = f.sstr, sc = f.scol;
+    mpad_lock();
+    const int keep_id = wf_file_id(g_wf), keep_pct = wf_str_pct(g_wf), keep_ei = g_wf.ei, keep_con = wf_con_pct(g_wf),
+              keep_hdr = wf_hdr_pct(g_wf), keep_gl = g_wf.grain, keep_gg = g_wf.gauge,
+              keep_hl = g_wf.hal, keep_bl = g_wf.bloom, keep_sk = g_wf.streak, keep_ss = g_wf.sstr, keep_sc = g_wf.scol;
+    memcpy(g_wf.e, e, sizeof(e));
+    g_wf.n = n;
+    if (lens)
+    {
+        const int keep_lid = wfl_file_id(g_wf), keep_ana = WFL_ANA_X100[g_wf.ana], keep_amt = WFL_AMT_PCT[g_wf.amt];
+        memcpy(g_wf.l, le, sizeof(le));
+        memcpy(g_wf.s, ls, sizeof(ls));
+        memcpy(g_wf.lk, lk, sizeof(lk));
+        g_wf.nl = nl, g_wf.ns = ns, g_wf.nlk = nlk;
+        if (first)
+            wfl_set(g_wf, lid, lana, lamt), g_wf.lview = lvv >= 0 && lvv < WLV_N ? lvv : 0; /* out of 0 .. 2: OFF */
+        else
+            wfl_set(g_wf, keep_lid, keep_ana, keep_amt);
+    }
+    if (dof && first) /* kept as they are when films.json is read again */
+        wfd_set(g_wf, dv[0], dv[1], dv[2], dv[3], dv[4], dv[5]), wfd_set_qual(g_wf, wf_read_num(WFD_QUAL_FILE, WFD_QUAL_DEF));
+    if (hstr && first)
+        wfx_set_hstr(g_wf, hsv);
+    if (inpc && first) /* 1 is Neutral; anything else sRGB */
+        g_wf.input = inv == 1 ? 1 : 0;
+    if (mstc && first) /* past 0 .. 8: OFF */
+        g_wf.mist = msv > 0 && msv < WFX_NMIST ? msv : 0;
+    if (ghlc && first) /* past 0 .. 4: Kept */
+        g_wf.grainhl = ghv > 0 && ghv < WFX_NGHL ? ghv : 0;
+    if (first && (xv || xg || xs)) /* LENSFX and softlens: the same */
+        wfx_set(g_wf, xf[0], xf[1], xf[2], xf[3], xf[4], xf[5]);
+    if (first && cars) /* car gloss's five, Car preset's base; the saved mode asked of the worker (FABLE-CARPRESET 4: the
+                        * ini's Mode= wins there), its word kept as the boot word before any publish */
+    {
+        wfc_set(g_wf, cgr);
+        g_wf.cgbase = cgb;
+        if (cgm >= 1 && cgm <= 3)
+        {
+            wfc_mode_ask(g_wf, cgm);
+            __atomic_store_n(&g_wf_live_cgboot, g_wf.cgask, __ATOMIC_RELEASE);
+        }
+        for (int k = 0; k < 7; k++) /* a v2 file is not written again at launch; anything else once (the migration) */
+            g_cg_written[k] = cgn == 7 ? (k < 5 ? wfc_x1000(g_wf, WF_R_CGAMT + k) : k == 5 ? cgm : cgb) : -2;
+    }
+    if (first && evc) /* O17: the nearest of the 13 */
+        wfx_set_ev(g_wf, evf);
+    if (first)
+        wf_set(g_wf, id, pct, ei, con, hdr), wf_set_grain(g_wf, gl, gg), wf_set_hal(g_wf, hl, bl),
+            wf_set_streak(g_wf, sk, ss, sc);
+    else
+        wf_set(g_wf, keep_id, keep_pct, keep_ei, keep_con, keep_hdr), wf_set_grain(g_wf, keep_gl, keep_gg),
+            wf_set_hal(g_wf, keep_hl, keep_bl), wf_set_streak(g_wf, keep_sk, keep_ss, keep_sc);
+    md_build_wf_page(g_wf);
+    wf_publish(g_wf);
+    g_menu_change++;
+    if (old)
+    {
+        g_wf_ver_due = true;
+        __atomic_add_fetch(&g_wf_changes, 1u, __ATOMIC_ACQ_REL); /* wf_poll: every row's file, then the version */
+    }
+    mpad_unlock();
+    if (old && ver0 == 2)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: WindyFilm: the rows' files are version 2 (" WF_FILE_VER "): the Halation file %d becomes %d (the PC's "
+             "numbers: LAB 4, WRAP 3), the rest kept; version %d written after them (LENSFX 7.3)\n",
+             hal0, f.hal, WF_FILES_VER);
+    else if (old)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: WindyFilm: the rows' files are older than version %d (" WF_FILE_VER "): film %d and strength %d %% "
+             "kept, the rest back to EI 0, contrast 100 %%, HDR contrast 100 %%, grain / halation / bloom / streak OFF "
+             "(Fable 12-16)\n",
+             WF_FILES_VER, id, pct);
+    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+         "menu: WindyFilm: %d films in /data/ps5-fg-film/films.json (%s, %lld bytes); film %d %s, strength %d %%, "
+         "contrast %d %%, HDR contrast %d %%, LUT EI %+d, grain %s %s, halation %s, bloom %s, streak %s %s %s%s\n",
+         n, fd >= 0 ? "read" : "not there", (long long)got, wf_pick_id(g_wf), g_wf.on ? "ON" : "OFF", wf_str_pct(g_wf),
+         wf_con_pct(g_wf), wf_hdr_pct(g_wf), g_wf.ei, WF_GRAIN_NAMES[g_wf.grain], WF_GAUGE_NAMES[g_wf.gauge], WF_HAL_NAMES[g_wf.hal], WF_BLOOM_NAMES[g_wf.bloom], WL_STREAK_NAMES[g_wf.streak],
+         WL_SSTR_NAMES[g_wf.sstr], WL_SCOL_NAMES[g_wf.scol],
+         first && id != 0 && wf_pick_id(g_wf) != (id < 0 ? -id : id) ? " (the film kept in ps5-fg-film-id is not in the list: OFF)" : "");
+    if (lens)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: lenses: %d in " WFL_LIST_FILE " (%s, %lld bytes), %d extra (xlist.tsv), %d short looks (%s); lens %d "
+             "%s, anamorphic %s, amount %s, the lens's own view %s\n",
+             nl - nx, lgot >= 0 ? "read" : "not there", (long long)(lgot > 0 ? lgot : 0), nx, ns,
+             sgot >= 0 ? "short.tsv read" : "no short.tsv: the Lens row walks every lens", g_wf.lnum,
+             wfl_live(g_wf) ? "ON" : "OFF", WFL_ANA_NAMES[g_wf.ana], WFL_AMT_NAMES[g_wf.amt],
+             WLV_NAMES[g_wf.lview >= 0 && g_wf.lview < WLV_N ? g_wf.lview : 0]);
+    static bool xbig_said = false; /* trioplan: once */
+    if (lens && nbig > 0 && !xbig_said)
+    {
+        xbig_said = true;
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: lenses: WARNING " WFL_LIST_FILE " holds %d number(s) from %d on - those numbers are the extra lenses' "
+             "(extra.wld): xlist.tsv's of the same number is dropped, and the worker reads it from extra.wld while that "
+             "file is there\n",
+             nbig, WFL_X_BASE);
+    }
+    if (first && (xv || xg))
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: extra effects: aberration %s, lens vignette %s, natural vignetting %s, radial blur %s, barrel %s\n",
+             WFX_CA_NAMES[g_wf.xca], WFX_VIG_NAMES[g_wf.xvig], WFX_NATVIG_NAMES[g_wf.xnatvig],
+             WFX_RADIAL_NAMES[g_wf.xradial], WFX_DISTORT_NAMES[g_wf.xdistort]);
+    if (first && cars)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: car gloss rows (" WFC_ROWS_FILE ", %s): amount %d, sharpness %d, Fresnel %d, metallic %d, reach %d "
+             "(thousandths, -1 as the mode), saved mode %d, Car preset base %s\n",
+             cgot < 0 ? "not there" : cgn == 7 ? "read" : cgn == 5 ? "read, old five" : "not read", wfc_x1000(g_wf, WF_R_CGAMT),
+             wfc_x1000(g_wf, WF_R_CGSMOOTH), wfc_x1000(g_wf, WF_R_CGFRES), wfc_x1000(g_wf, WF_R_CGMETAL),
+             wfc_x1000(g_wf, WF_R_CGREACH), cgm, cgb ? "ini" : "menu");
+    if (first && evc)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: exposure (EV) %s (file %d)\n",
+             wfw_ev(g_wf.xev), evf);
+    if (dof && first)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: depth of field: %s, blur %s, aperture %s, focus %s, bokeh boost %s, threshold %s, quality %s\n",
+             WFD_DOF_NAMES[g_wf.dfile >= 0 && g_wf.dfile < WFD_NDOF ? g_wf.dfile : 0], /* #21 D3: the index */
+             WFD_SCALE_NAMES[g_wf.dscale], WFD_STOP_NAMES[g_wf.dstop], WFD_FOCUS_NAMES[g_wf.dfocus],
+             WFD_BOOST_NAMES[g_wf.dboost], WFD_BOOSTAT_NAMES[g_wf.dboostat],
+             WFD_QUAL_NAMES[g_wf.dqual >= 0 && g_wf.dqual < WFD_NQUAL ? g_wf.dqual : WFD_QUAL_DEF]);
+    if (hstr && first)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: FILM3: halation strength %s (" WFX_HSTR_FILE " %d)\n",
+             WFX_HSTR_NAMES[g_wf.hstr], hsv);
+    if (inpc && first)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: FILM3: colour input %s (" WFX_INPUT_FILE " %d)\n",
+             WFX_INPUT_NAMES[g_wf.input], inv);
+    if (mstc && first)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: FILM3: mist filter %s (" WFX_MIST_FILE " %d)\n",
+             WFX_MIST_NAMES[g_wf.mist], msv);
+    if (ghlc && first && g_wf.grainhl)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: Even grain in highlights %s (" WFX_GHL_FILE " %d)\n",
+             WFX_GHL_NAMES[g_wf.grainhl], ghv);
+}
+static bool wf_write_num(const char *path, int v)
+{
+    char t[16];
+    const int len = snprintf(t, sizeof(t), "%d\n", v);
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    const bool ok = fd >= 0 && write(fd, t, (size_t)len) == (ssize_t)len;
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+/* the worker, twice a second: the picks to their files (the last one wins), films.json again on a request */
+static void wf_poll(void)
+{
+    const uint32_t rq = __atomic_load_n(&g_wf_reload, __ATOMIC_ACQUIRE);
+    static uint32_t rq_done = 0;
+    if (rq != rq_done)
+    {
+        rq_done = rq;
+        wf_load(false);
+    }
+    const uint32_t want = __atomic_load_n(&g_wf_changes, __ATOMIC_ACQUIRE);
+    if (want == g_wf_written)
+        return;
+    mpad_lock();
+    const int id = wf_file_id(g_wf), pct = wf_str_pct(g_wf), ei = g_wf.ei, con = wf_con_pct(g_wf), hdr = wf_hdr_pct(g_wf);
+    const int gl = g_wf.grain, gg = g_wf.gauge, hl = g_wf.hal, bl = g_wf.bloom;
+    const int sk = g_wf.streak, ss = g_wf.sstr, sc = g_wf.scol;
+    const bool lens = (g_wf_caps & WF_CAP_LENS) != 0u; /* the lens's files only once its effect is in */
+    const int lid = wfl_file_id(g_wf), lana = WFL_ANA_X100[g_wf.ana], lamt = WFL_AMT_PCT[g_wf.amt];
+    const int lv = g_wf.lview >= 0 && g_wf.lview < WLV_N ? g_wf.lview : 0; /* lensview (#17) */
+    const bool dof = (g_wf_caps & WF_CAP_DOF) != 0u; /* Step B's files only once its effect is in */
+    const bool hstr = (g_wf_caps & WF_CAP_HALSTR) != 0u; /* FILM3's, each with its cap */
+    const int hsv = wfx_hstr_pct(g_wf);
+    const bool inpc = (g_wf_caps & WF_CAP_INPUT) != 0u;
+    const int inv = g_wf.input == 1 ? 1 : 0;
+    const bool mstc = (g_wf_caps & WF_CAP_MIST) != 0u;
+    const int msv = g_wf.mist > 0 && g_wf.mist < WFX_NMIST ? g_wf.mist : 0;
+    const bool ghlc = (g_wf_caps & WF_CAP_GRAINHL) != 0u;
+    const int ghv = g_wf.grainhl > 0 && g_wf.grainhl < WFX_NGHL ? g_wf.grainhl : 0;
+    const int dv[6] = {g_wf.dfile,       wfd_scale_x100(g_wf), wfd_stop_x100(g_wf),
+                       wfd_focus_cm(g_wf), wfd_boost_x100(g_wf), wfd_boostat_x100(g_wf)};
+    const bool xv = (g_wf_caps & WF_CAP_VIG) != 0u, xg = (g_wf_caps & WF_CAP_GEO) != 0u; /* LENSFX's files: with their caps */
+    const bool xs = (g_wf_caps & WF_CAP_SOFT) != 0u; /* softlens */
+    const int xf[6] = {wfx_x100(g_wf, WF_R_XCA),     wfx_x100(g_wf, WF_R_XVIG),     wfx_x100(g_wf, WF_R_XNATVIG),
+                       wfx_x100(g_wf, WF_R_XRADIAL), wfx_x100(g_wf, WF_R_XDISTORT), wfx_x100(g_wf, WF_R_XSOFT)};
+    const bool cars = (g_wf_caps & WF_CAP_CARS) != 0u; /* car gloss's rows file: written when one of its seven changes */
+    int cgr[7];
+    for (int k = 0; k < 5; k++)
+        cgr[k] = wfc_x1000(g_wf, WF_R_CGAMT + k);
+    /* the mode the row shows (the worker's, or an ask still waiting); kill switch or no state: the saved one kept */
+    cgr[5] = (g_wf.cgflags & (int)(WFC_VF_KILL | WFC_VF_NOSTATE)) ? (g_cg_written[5] >= 0 ? g_cg_written[5] : -1) : g_wf.cgmode;
+    cgr[6] = g_wf.cgbase != 0;
+    const bool evc = (g_wf_caps & WF_CAP_EV) != 0u; /* O17's file: with its cap */
+    const int evx = wfx_ev_x100(g_wf);
+    mpad_unlock();
+    const bool ok = wf_write_num("/data/ps5-fg-film-id", id) && wf_write_num("/data/ps5-fg-film-str", pct) &&
+                    wf_write_num("/data/ps5-fg-film-ei", ei) && wf_write_num("/data/ps5-fg-film-con", con) &&
+                    wf_write_num("/data/ps5-fg-film-hdr", hdr) && wf_write_num("/data/ps5-fg-film-grain", gl) &&
+                    wf_write_num("/data/ps5-fg-film-gauge", gg) &&
+                    wf_write_num("/data/ps5-fg-film-hal", hl) && wf_write_num("/data/ps5-fg-film-bloom", bl) &&
+                    wf_write_num("/data/ps5-fg-film-streak", sk) && wf_write_num("/data/ps5-fg-film-sstr", ss) &&
+                    wf_write_num("/data/ps5-fg-film-scol", sc) &&
+                    (!lens || (wf_write_num(WFL_ID_FILE, lid) && wf_write_num(WFL_ANA_FILE, lana) &&
+                               wf_write_num(WFL_AMT_FILE, lamt) && wf_write_num(WLV_FILE, lv))) &&
+                    (!dof || (wf_write_num(WFD_DOF_FILE, dv[0]) && wf_write_num(WFD_SCALE_FILE, dv[1]) &&
+                              wf_write_num(WFD_STOP_FILE, dv[2]) && wf_write_num(WFD_FOCUS_FILE, dv[3]) &&
+                              wf_write_num(WFD_BOOST_FILE, dv[4]) && wf_write_num(WFD_BOOSTAT_FILE, dv[5]) &&
+                              wf_write_num(WFD_QUAL_FILE, g_wf.dqual))) &&
+                    (!hstr || wf_write_num(WFX_HSTR_FILE, hsv)) && (!inpc || wf_write_num(WFX_INPUT_FILE, inv)) &&
+                    (!mstc || wf_write_num(WFX_MIST_FILE, msv)) && (!ghlc || wf_write_num(WFX_GHL_FILE, ghv)) &&
+                    (!xg || (wf_write_num(WX_FILE_CA, xf[0]) && wf_write_num(WX_FILE_RADIAL, xf[3]) &&
+                             wf_write_num(WX_FILE_DISTORT, xf[4]))) &&
+                    (!xv || (wf_write_num(WX_FILE_VIG, xf[1]) && wf_write_num(WX_FILE_NATVIG, xf[2]))) &&
+                    (!xs || wf_write_num(WX_FILE_SOFT, xf[5])) && (!evc || wf_write_num(WX_FILE_EV, evx));
+    g_wf_written = want;
+    if (ok && g_wf_ver_due) /* wf_load's start-over (Fable 12-16): the version once the rows are written */
+        g_wf_ver_due = !wf_write_num(WF_FILE_VER, WF_FILES_VER);
+    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+         "menu: WindyFilm picked: film %d %s, strength %d %%, contrast %d %%, HDR contrast %d %%, LUT EI %+d, grain %s %s, "
+         "halation %s, bloom %s, streak %s %s %s%s\n",
+         id < 0 ? -id : id, id > 0 ? "ON" : "OFF", pct, con, hdr, ei, WF_GRAIN_NAMES[gl], WF_GAUGE_NAMES[gg],
+         WF_HAL_NAMES[hl], WF_BLOOM_NAMES[bl], WL_STREAK_NAMES[sk], WL_SSTR_NAMES[ss], WL_SCOL_NAMES[sc],
+         ok ? "" : " - the files could NOT be written (kept for this session only)");
+    if (lens)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: lens picked: lens %d %s, anamorphic x%d, amount %d %%, the lens's own view %d\n", lid < 0 ? -lid : lid,
+             lid > 0 ? "ON" : "OFF", lana, lamt, lv);
+    if (dof)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: depth of field picked: file %d, blur x%d, aperture %d, focus %d, bokeh boost %d, threshold %d\n", dv[0],
+             dv[1], dv[2], dv[3], dv[4], dv[5]);
+    if (hstr)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: FILM3 picked: halation strength x%d\n", hsv);
+    if (inpc)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: FILM3 picked: colour input %s\n", WFX_INPUT_NAMES[inv]);
+    if (mstc)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: FILM3 picked: mist filter %s\n", WFX_MIST_NAMES[msv]);
+    if (ghlc)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: Even grain in highlights picked: %s\n", WFX_GHL_NAMES[ghv]);
+    if (xv || xg || xs)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: extra effects picked (x 100): aberration %d, lens vignette %d, natural vignetting %d, radial blur %d, "
+             "barrel %d, softness %d\n",
+             xf[0], xf[1], xf[2], xf[3], xf[4], xf[5]);
+    if (cars && memcmp(cgr, g_cg_written, sizeof(cgr)) != 0)
+    {
+        char t[80];
+        const int len =
+            snprintf(t, sizeof(t), "%d %d %d %d %d %d %d\n", cgr[0], cgr[1], cgr[2], cgr[3], cgr[4], cgr[5], cgr[6]);
+        (void)mkdir(VFX_ROOT, 0777); /* the owner's ViceFX folder, if it is not there yet */
+        const int fd = open(WFC_ROWS_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+        const bool wok = fd >= 0 && write(fd, t, (size_t)len) == (ssize_t)len;
+        if (fd >= 0)
+            close(fd);
+        if (wok)
+            memcpy(g_cg_written, cgr, sizeof(cgr));
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "menu: car gloss picked (thousandths, -1 as the mode): %d %d %d %d %d, mode %d, base %s%s\n", cgr[0], cgr[1],
+             cgr[2], cgr[3], cgr[4], cgr[5], cgr[6] ? "ini" : "menu",
+             wok ? "" : " - " WFC_ROWS_FILE " could NOT be written (kept for this session only)");
+    }
+    if (evc)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: exposure (EV) picked: %+d hundredths of a stop\n", evx);
 }
 static bool menu_stats_on(void)
 {
@@ -415,7 +845,6 @@ static const mp_key MP_KEYS[] = {
     {"mode", IT_MODE, {"40-120", "60-120", "30-60", "unlocked", "off"}},
     {"generator", IT_GEN, {"motion", "lsfg", "fsr3", nullptr, nullptr}},
     {"sharpness", IT_RCAS, {"off", "low", "med", "high", nullptr}},
-    {"color", IT_COLOR, {"off", "subtle", "vivid", "cinema", nullptr}},
     {"blur", IT_BLUR, {"on", "off", nullptr, nullptr, nullptr}},
     {"hud", IT_HUD, {"detect", "always", "soft", nullptr, nullptr}},
     {"uimask", IT_UIMASK, {"on", "off", "show", nullptr, nullptr}},
@@ -437,7 +866,6 @@ static void mp_builtin(int k, mp_preset &p)
     p.v[IT_MODE] = pro && menu_screen_120() ? MODE_40_120 : MODE_30_60; /* 60 -> 120 dips in busy places */
     p.v[IT_GEN] = GEN_MOTION;
     p.v[IT_RCAS] = pro ? 1 : 0; /* LOW on a Pro; a base PS5 keeps its GPU time */
-    p.v[IT_COLOR] = 0;
     p.v[IT_BLUR] = BLUR_OFF;
     p.v[IT_HUD] = hdr ? HUD_ALWAYS : HUD_DETECT; /* in HDR the HUD is harder to see: always from the real frame */
     p.v[IT_UIMASK] = UIM_ON; /* the HUD rows are the fallback while the masks are not on */
@@ -446,8 +874,8 @@ static void mp_builtin(int k, mp_preset &p)
     p.v[IT_FLOW] = 0;
     /* 2026-12-03 (owner): by intent, now that MOTION (bsk's tuning, the UI masks) and FSR3 (#153) beat LSFG - LSFG
      * stays in the Generator row, not in a preset. None of them touches PSSR or the render resolution (launch patches). */
-    if (k == 1) /* QUALITY: the best picture - sharper, and the cinema grade on a Pro (free with the sharpening) */
-        p.v[IT_RCAS] = pro ? 2 : 1, p.v[IT_COLOR] = pro ? 3 : 0;
+    if (k == 1) /* QUALITY: the best picture - sharper (no colour grade since WMENU3 L1: WindyFilm's) */
+        p.v[IT_RCAS] = pro ? 2 : 1;
     else if (k == 2) /* PERFORMANCE: the most GPU headroom - FSR3 is the lightest generator, no sharpening pass */
         p.v[IT_GEN] = G6_FSR3 ? GEN_FSR3 : GEN_MOTION, p.v[IT_RCAS] = 0;
 }
@@ -460,7 +888,7 @@ static void mp_builtins(void)
 static void mp_stock(mp_preset &p)
 {
     memset(p.v, -1, sizeof(p.v));
-    p.v[IT_MODE] = MODE_30_60, p.v[IT_GEN] = GEN_MOTION, p.v[IT_RCAS] = 0, p.v[IT_COLOR] = 0, p.v[IT_BLUR] = BLUR_OFF;
+    p.v[IT_MODE] = MODE_30_60, p.v[IT_GEN] = GEN_MOTION, p.v[IT_RCAS] = 0, p.v[IT_BLUR] = BLUR_OFF;
     p.v[IT_HUD] = HUD_DETECT, p.v[IT_UIMASK] = UIM_ON, p.v[IT_SCENE] = SCENE_REAL, p.v[IT_GUARD] = GUARD_ON;
     p.v[IT_FLOW] = 0, p.v[IT_ANTILAG] = 0;
 }
@@ -504,8 +932,6 @@ static void mp_summary(char *s, size_t n, const mp_preset &p)
         add("", mp_vname(IT_GEN, v));
     if ((v = mp_val(p, IT_RCAS)) >= 0)
         add("sharp ", mp_vname(IT_RCAS, v));
-    if ((v = mp_val(p, IT_COLOR)) > 0)
-        add("color ", mp_vname(IT_COLOR, v));
     if ((v = mp_val(p, IT_FLOW)) > 0)
         add("flow ", mp_vname(IT_FLOW, v));
     if ((v = mp_val(p, IT_BLUR)) >= 0)
@@ -522,8 +948,7 @@ static const char *mp_make_help(int shown, bool stock)
                  g_menu_model == 2 ? "PS5 Pro" : g_menu_model == 1 ? "base PS5" : "console",
                  menu_screen_120() ? "its 120 Hz screen" : "a 60 Hz screen");
     else if (shown == 1)
-        snprintf(l1, sizeof(l1), g_menu_model == 2 ? "The best picture: MOTION, sharper, the cinema grade:"
-                                                   : "The best picture: MOTION, sharpened:");
+        snprintf(l1, sizeof(l1), g_menu_model == 2 ? "The best picture: MOTION, sharper:" : "The best picture: MOTION, sharpened:");
     else if (shown == 2)
         snprintf(l1, sizeof(l1), g_menu_model == 2 ? "The most GPU headroom: FSR3, no sharpening:"
                                                    : "Most headroom: FSR3 (more: Game patches > resolution):");
@@ -856,6 +1281,7 @@ static void mgg_file_read(void)
 static void mgg_start(void)
 {
     g_gg.on_start = flag_on("patch-gamegfx");
+    g_md_gamegfx_row = flag_on("menu-gamegfx"); /* DESIGN-GAMEBLOOM-1219 commit 3: Upscaling's Game graphics row back */
     g_gg.any_start = !flag_on("patch-seriess-off") && (g_gg.on_start || flag_on("patch-seriess") ||
                                                        flag_on("patch-seriess-low") || flag_on("patch-seriesx"));
     /* F4z3: the full list and its tier B rows (files only, D9a), the fuse's leave, the patches that make rows idle */
@@ -983,8 +1409,9 @@ static void mgg_write_pending(void)
 #if G6_FSR4_F4
 /* F6g: what the Frame gen row shows while ON - the status line's gens (fsr4_f4.inc) + 1; 0 with none generated now.
  * It changes on its own (DYNAMIC, the Mode's hold): the worker's menu poll redraws the rows when it does.
- * 5: MOTION / FSR3 refuse this render (above FG_RW x FG_RH, mvfg.inc fg_render_size): ON: NEEDS 1080P. LSFG is not
- * held by the render size, so never with the Generator row at LSFG */
+ * 5: MOTION / FSR3 refuse this render (above what pass 0 takes down to FG_RW x FG_RH - 2560x1440 beside FSR4 - or
+ * above the ring with /data/ps5-fg-nodown; mvfg.inc fg_render_size): ON: NEEDS 1080P. LSFG is not held by the render
+ * size, so never with the Generator row at LSFG */
 static int menu_f4fg_mult(void)
 {
     if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE))
@@ -1037,6 +1464,7 @@ static void menu_refresh(void)
     s.render_off = !taa;
     s.pro = g_menu_model == 2;
     s.pro_taa = g_taa_launched;
+    s.gamegfx_row = g_md_gamegfx_row;
     s.out_off = out_off;
     s.ups_stuck = menu_upscaler_stuck();
     s.ups_greyed = menu_upscaler_greyed();
@@ -1071,7 +1499,7 @@ static void menu_refresh(void)
 #endif
     /* the VI-Patch page: the built-in rows' code on now (its room), a Game patches row whose change switched a pick
      * off (its help says so), R7 on the Game graphics page */
-    g_vp.bmask = md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY]);
+    g_vp.bmask = md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY], g_wf.lview != 0);
     s.vp_note_item = g_vp.note_item;
     s.vp_note_help = g_vp.note_item >= 0 ? g_vp.note[g_vp.note_set & 1] : nullptr;
     g_gg.vp_s_label = md_vp_series_s(g_vp);
@@ -1163,8 +1591,10 @@ static bool mp_parse(const char *file, mp_preset &p)
         lv[o] = 0;
         int ki = -1, vi = -1;
         for (int k = 0; k < MP_NKEYS && ki < 0; k++)
-            if (strcmp(key, MP_KEYS[k].key) == 0 || (strcmp(key, "colour") == 0 && MP_KEYS[k].id == IT_COLOR))
+            if (strcmp(key, MP_KEYS[k].key) == 0)
                 ki = k;
+        if (ki < 0 && (strcmp(key, "color") == 0 || strcmp(key, "colour") == 0))
+            continue; /* Color & contrast is gone (WMENU3 L1): an older file's line, left out without a word */
         if (ki >= 0)
         {
             for (int j = 0; j < 5 && vi < 0; j++)
@@ -1366,39 +1796,98 @@ static bool menu_hz_wanted(void)
     return m == MODE_OTHER ? flag_on("patch-120hz") : m == MODE_40_120 || m == MODE_60_120;
 }
 /* the rows' values from the switches as they are (at launch, and each time the menu opens: menu_poll) */
-/* V1 (THIET-KE-VICETUNER-PORT.md 3.1): the Field of view row, live. The pick last written to the live word (or read at
- * the start); fov_live (the worker, after the switches) writes a changed pick to the view code's live word when the
- * code went in at launch (md_fov_live), else the pick waits for the next launch as before */
-static int g_fov_live_pick = -1;
+/* V1 (THIET-KE-VICETUNER-PORT.md 3.1) and lensview (#17, THIET-KE-LENSVIEW-1218.md 8.4): the view code's live word,
+ * one writer. The word last said (written, or waiting for the next launch); at the start the Field of view pick the
+ * game launched with (menu_read_values). fov_live (the worker, every poll) works out the word wanted - the lens's own
+ * view's percent where it applies (wl_view.h wlv_word: its row, the lens in use's own view as f4_lens_poll published
+ * it), else the Field of view row's - and writes a change while the view code went in at launch (md_fov_code_in), else
+ * says it waits for the next launch. Nothing new: no write, no log */
+static int g_lv_said = -1; /* -1: menu_read_values has not run */
+static int g_lv_said_fp = 0; /* the first-person word (live + 8) last said: 0, the game's first person as shipped */
 static bool tr_writable(uint64_t p, uint64_t n); /* trainer.inc */
 static void fov_live(void)
 {
     const int pick = g_ival[IT_FOV];
-    if (pick == g_fov_live_pick || pick < 0 || pick >= MD_FOV_NVALS)
+    if (g_lv_said < 0 || pick < 0 || pick >= MD_FOV_NVALS)
         return;
-    g_fov_live_pick = pick;
+    mpad_lock();
+    const int row = (g_wf_caps & WF_CAP_LENS) != 0u && g_wf.lview > 0 && g_wf.lview < WLV_N ? g_wf.lview : 0;
+    const int lens = wfl_live(g_wf);
+    mpad_unlock();
+    const int lpct = wlv_unpack_pct(__atomic_load_n(&g_wl_live_view, __ATOMIC_ACQUIRE), lens); /* 0: not baked yet */
+    const bool cine = row == 1 && __atomic_load_n(&g_wf_cine_now, __ATOMIC_ACQUIRE) != 0; /* fsr4/wd_cine.h's test */
+    static bool said_nosrc = false; /* CINEMATICS with no source for the camera's planes: said once a session */
+    if (row == 1 && !said_nosrc && __atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 0)
+    {
+        said_nosrc = true;
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "lens view: CINEMATICS needs the camera's planes; not read this session (no source for this game build): "
+             "the Field of view row's view throughout\n");
+    }
+    const uint32_t want = wlv_word(row, cine, MD_FOV_PCT[pick], lpct);
+    const uint32_t wfp = wlv_word_fp(row, cine, lpct); /* lensview C6: first person too where the lens applies (the PC) */
+    if ((int)want == g_lv_said && (int)wfp == g_lv_said_fp)
+        return;
+    /* live + 8 only once the lens's own view set it or puts it back: with the row OFF the word is never touched */
+    const bool fp_write = wfp != 0u || g_lv_said_fp != 0;
+    g_lv_said = (int)want, g_lv_said_fp = (int)wfp;
     const uint64_t at_launch = GAME_BASE + MD_FOV_VA_LAUNCH, at_live = GAME_BASE + MD_FOV_VA_LIVE;
     const uint32_t launch = mgg_readable(at_launch, 4) ? *(const volatile uint32_t *)(uintptr_t)at_launch : 0u;
-    uint32_t word = 0;
-    char pct[16];
-    if (pick)
-        snprintf(pct, sizeof(pct), "%d %%", MD_FOV_PCT[pick]);
+    char what[112];
+    if (wlv_applies(row, cine, lpct))
+        snprintf(what, sizeof(what), "the lens's own view: lens %d, %.2f deg on foot, %s", lens,
+                 2.0 * atan((double)WLV_PLAY_TAN * want / 100.0) * 180.0 / 3.14159265358979,
+                 row == 2 ? "WHOLE GAME" : "CINEMATICS on");
     else
-        snprintf(pct, sizeof(pct), "OFF");
-    if (!md_fov_live(pick, launch, &word))
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fov: view code not in (launch word %u): %s at the next launch\n",
-             launch, pct);
-    else if (!tr_writable(at_live, 4))
+        snprintf(what, sizeof(what), "the Field of view row%s",
+                 md_fov_on(pick)       ? ""
+                 : wlv_need_code(row) ? ", 100 %: as shipped (the lens's own view keeps the code at launch)"
+                                      : ", 100 %: as shipped; no view code at the next launch");
+    if (!md_fov_code_in(launch))
         flog("/data/ps5-framegen-logs/ps5-worker.txt",
-             "fov: view code in (launch %u %%), but the live word %#x is not writable: %s at the next launch\n", launch,
-             MD_FOV_VA_LIVE, pct);
+             "fov: view code not in (launch word %u): %u %% (%s) at the next launch\n", launch, want, what);
+    else if (!tr_writable(at_live, fp_write ? 12 : 4))
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "fov: view code in (launch %u %%), but the live word %#x (or its + 8) is not writable: %u %% (%s) at the next "
+             "launch\n",
+             launch, MD_FOV_VA_LIVE, want, what);
     else
     {
-        *(volatile uint32_t *)(uintptr_t)at_live = word; /* one aligned 32-bit store; the code reads it each frame */
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fov: view code in (launch %u %%), live word %#x <- %u%s\n", launch,
-             MD_FOV_VA_LIVE, word, pick ? "" : " (OFF: as shipped; no view code at the next launch)");
+        /* two aligned 32-bit stores; the code reads them each frame: live (third person), live + 8 (first person: 0
+         * falls back to the launch word's + 8, 0 in our entries - the game's own) */
+        *(volatile uint32_t *)(uintptr_t)at_live = want;
+        char fp[48] = "";
+        if (fp_write)
+        {
+            *(volatile uint32_t *)(uintptr_t)(at_live + 8) = wfp;
+            snprintf(fp, sizeof(fp), ", first person +8 <- %u%s", wfp, wfp ? "" : " (as shipped)");
+        }
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fov: view code in (launch %u %%), live word %#x <- %u (%s)%s\n",
+             launch, MD_FOV_VA_LIVE, want, what, fp);
     }
 }
+/* LENSFX's natural vignetting (wx_fx.h wx_tany, THIET-KE-LENSFX-1217.md 3 v1): the Field of view row's percent while the
+ * view code went in at launch (md_fov_live), else 100 - for the FSR4 block (g_wf_live_fovpct); the worker, each poll */
+static void wfx_fov_publish(void)
+{
+    const uint64_t at_launch = GAME_BASE + MD_FOV_VA_LAUNCH;
+    const uint32_t launch = mgg_readable(at_launch, 4) ? *(const volatile uint32_t *)(uintptr_t)at_launch : 0u;
+    uint32_t word = 100u;
+    if (!md_fov_live(g_ival[IT_FOV], launch, &word))
+        word = 100u;
+    __atomic_store_n(&g_wf_live_fovpct, (int)word, __ATOMIC_RELEASE);
+}
+/* VPVT 3.2 (notes-2 FABLE-VPVT-DESIGN-1219.md): three built-in patches with no ViceFX row - the Settings tab's VI-Patch
+ * page is their menu (stab.inc). 1 = the file there: dark patch-nodarkedges-off (the dark screen edges back), aimvig
+ * patch-novignette-off (the aim and speed vignette back), flare_off patch-nolensflare-off (lens flares back). *_sw: the
+ * file as read or last written - menu_write_switches writes a change only, so a file made by hand is never touched by a
+ * launch alone */
+struct menu_gpx
+{
+    int dark, aimvig, flare_off;
+    int dark_sw, aimvig_sw, flare_sw;
+};
+static menu_gpx g_gpx = {};
 static void menu_read_values(void)
 {
     g_ival[IT_MODE] = menu_mode_from_switches();
@@ -1408,7 +1897,7 @@ static void menu_read_values(void)
     g_ival[IT_GEN] = flag_on("lsfg") ? GEN_LSFG : GEN_MOTION; /* MOTION unless /data/ps5-fg-lsfg (mvfg.inc) */
 #endif
     g_ival[IT_RCAS] = flag_on("rcas-high") ? 3 : flag_on("rcas-med") ? 2 : flag_on("rcas-low") ? 1 : 0;
-    g_ival[IT_COLOR] = flag_on("color-cinema") ? 3 : flag_on("color-vivid") ? 2 : flag_on("color-subtle") ? 1 : 0;
+    g_ival[IT_COLOR] = 0; /* Color & contrast is gone (WMENU3 L1): never on, whatever a switch says */
     const bool always = flag_on("hudalways"), soft = flag_on("nohudmask"); /* DETECT unless hudalways (mvfg.inc) */
     g_ival[IT_HUD] = always ? (soft ? HUD_OTHER : HUD_ALWAYS) : soft ? HUD_SOFT : HUD_DETECT;
     const bool stale = flag_on("nostale"), cut = flag_on("nocut");
@@ -1431,6 +1920,9 @@ static void menu_read_values(void)
     g_ival[IT_OVERLAY] = (flag_on("stats") ? OVL_STATS : 0) | (flag_on("patch-fpscounter") ? OVL_GAME : 0);
     /* blur: off by default since F4z (upstream's TEST 5X, native/one/patches.inc); ON = /data/ps5-fg-patch-noblur-off */
     g_ival[IT_BLUR] = flag_on("patch-noblur-off") ? BLUR_ON : BLUR_OFF;
+    g_gpx.dark_sw = g_gpx.dark = flag_on("patch-nodarkedges-off") ? 1 : 0; /* VPVT 3.2: the tab's three */
+    g_gpx.aimvig_sw = g_gpx.aimvig = flag_on("patch-novignette-off") ? 1 : 0;
+    g_gpx.flare_sw = g_gpx.flare_off = flag_on("patch-nolensflare-off") ? 1 : 0;
     g_ival[IT_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
     g_ival[IT_WEATHER] = flag_on("patch-weather") ? 1 : 0;
     g_ival[IT_WSTORY] = flag_on("patch-weather-story") ? 1 : 0;
@@ -1438,16 +1930,14 @@ static void menu_read_values(void)
     g_gg.on = flag_on("patch-gamegfx"); /* F4z2 part B: page 5's switch rows (native/one/seriess.inc, next launch) */
     /* F4z3: GAME / SERIES X / SERIES S / SERIES S LOW (seriess.inc: -low > seriess > seriesx) */
     g_gg.preset = flag_on("patch-seriess-low") ? 3 : flag_on("patch-seriess") ? 2 : flag_on("patch-seriesx") ? 1 : 0;
-    g_ival[IT_FOV] = 0; /* V1: the menu writes one at a time; more than one set by hand shows the widest, as before */
-    for (int k = MD_FOV_NVALS - 1; k > 0 && !g_ival[IT_FOV]; k--)
-    {
+    /* V1: the menu writes one at a time; more than one set by hand shows the widest, as before; none: 100 % (P9) */
+    g_ival[IT_FOV] = md_fov_from_switches([](int pct) {
         char n[24];
-        snprintf(n, sizeof(n), "patch-fov-%d", MD_FOV_PCT[k]);
-        if (flag_on(n))
-            g_ival[IT_FOV] = k;
-    }
-    if (g_fov_live_pick < 0)
-        g_fov_live_pick = g_ival[IT_FOV]; /* the pick the game launched with: fov_live writes only a change */
+        snprintf(n, sizeof(n), "patch-fov-%d", pct);
+        return flag_on(n);
+    });
+    if (g_lv_said < 0 && g_ival[IT_FOV] >= 0 && g_ival[IT_FOV] < MD_FOV_NVALS)
+        g_lv_said = MD_FOV_PCT[g_ival[IT_FOV]]; /* the pick the game launched with: fov_live writes only a change */
     g_ival[IT_TAAMODE] = flag_on("patch-ps5-preset-taa") ? 1 : 0;
     g_ival[IT_RES] = flag_on("profile-perf") ? 3 : flag_on("profile-fast") ? 2 : flag_on("profile-balanced") ? 1 : 0;
 #if G6_FSR4_F4
@@ -1489,7 +1979,7 @@ static void menu_read_switches(void)
     vp_load(); /* before mx_load: VI-Patch's entries are left off page 3 */
     mx_load();
     menu_read_values();
-    g_vp.bmask = md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY]);
+    g_vp.bmask = md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY], g_wf.lview != 0);
     mp_load_user();
 }
 /* the worker: one line when the Menu button's pick is read at launch, or changes */
@@ -1527,9 +2017,9 @@ static void menu_write_switches(void)
     flag_set("rcas-low", g_ival[IT_RCAS] == 1);
     flag_set("rcas-med", g_ival[IT_RCAS] == 2);
     flag_set("rcas-high", g_ival[IT_RCAS] == 3);
-    flag_set("color-subtle", g_ival[IT_COLOR] == 1);
-    flag_set("color-vivid", g_ival[IT_COLOR] == 2);
-    flag_set("color-cinema", g_ival[IT_COLOR] == 3);
+    flag_set("color-subtle", false); /* Color & contrast is gone (WMENU3 L1) */
+    flag_set("color-vivid", false);
+    flag_set("color-cinema", false);
     const int hud = g_ival[IT_HUD];
     if (hud != HUD_OTHER)
     {
@@ -1575,6 +2065,12 @@ static void menu_write_switches(void)
     flag_set("patch-fpscounter", (g_ival[IT_OVERLAY] & OVL_GAME) != 0);
     flag_set("patch-noblur-off", g_ival[IT_BLUR] == BLUR_ON);
     flag_set("patch-noblur", g_ival[IT_BLUR] == BLUR_OFF); /* what builds before F4z read */
+    if (g_gpx.dark != g_gpx.dark_sw) /* VPVT 3.2: the tab's three, each only when a pick changed it */
+        flag_set("patch-nodarkedges-off", g_gpx.dark != 0), g_gpx.dark_sw = g_gpx.dark;
+    if (g_gpx.aimvig != g_gpx.aimvig_sw)
+        flag_set("patch-novignette-off", g_gpx.aimvig != 0), g_gpx.aimvig_sw = g_gpx.aimvig;
+    if (g_gpx.flare_off != g_gpx.flare_sw)
+        flag_set("patch-nolensflare-off", g_gpx.flare_off != 0), g_gpx.flare_sw = g_gpx.flare_off;
     flag_set("patch-skipintro", g_ival[IT_SKIPINTRO] == 1);
     flag_set("patch-weather", g_ival[IT_WEATHER] == 1);
     flag_set("patch-weather-story", g_ival[IT_WSTORY] == 1);
@@ -1591,8 +2087,10 @@ static void menu_write_switches(void)
     flag_set("patch-seriesx", g_gg.preset == 1); /* one file at a time */
     flag_set("patch-seriess", g_gg.preset == 2);
     flag_set("patch-seriess-low", g_gg.preset == 3);
-    for (int k = 1; k < MD_FOV_NVALS; k++) /* one at a time (native/one/patches.inc gp_is_fov) */
+    for (int k = 0; k < MD_FOV_NVALS; k++) /* one at a time (native/one/patches.inc gp_is_fov); 100 % has none (P9) */
     {
+        if (!md_fov_on(k))
+            continue;
         char n[24];
         snprintf(n, sizeof(n), "patch-fov-%d", MD_FOV_PCT[k]);
         flag_set(n, g_ival[IT_FOV] == k);
@@ -1734,8 +2232,46 @@ static void menu_hz_bringup(int32_t handle)
     }
 }
 
+#include "tclight.inc" /* the lighting switch (lighting handoff 12-16, part B): its row is WORLD's Lighting (trainer.inc) */
 #include "trainer.inc" /* the Trainer: the clock words, the script tick, the natives (THIET-KE-TRAINER.md) */
 #include "menu_tr.inc" /* ... and its page's pad and values */
+/* WINDYLIGHTING's Lighting row (wf_menu.h WF_R_LIGHT) follows tclight.inc's state - a table in this build, the store's
+ * verdict - and the page is built again when it changes, as trainer.inc builds WORLD's (the worker, menu_poll) */
+static void wf_light_poll(void)
+{
+    const int rs = tc_row_shown() ? tc_row_rs() : -1;
+    const int ok = __atomic_load_n(&g_wl_live_ok, __ATOMIC_ACQUIRE); /* lens Step A's verdict greys the lens rows */
+    static int ok_seen = -1;
+    if (rs == g_wf_light_rs && ok == ok_seen)
+        return;
+    mpad_lock();
+    g_wf_light_rs = rs, ok_seen = ok;
+    if (g_wf_built)
+        md_build_wf_page(g_wf);
+    g_menu_change++;
+    mpad_unlock();
+}
+/* ADVANCED · CARS's Glossy cars row follows the worker's mode (cargloss.inc cg_view: the chord, the mode file, the ini,
+ * a failed arm) and its flags grey the rows - not while an ask of the row's is still waiting (the worker's ack is not
+ * yet the row's word): the worker, each poll (FABLE-CGROWS-DESIGN.md 3) */
+static void cg_row_poll(void)
+{
+    if ((g_wf_caps & WF_CAP_CARS) == 0u)
+        return;
+    uint32_t ack = 0;
+    const uint32_t v = cg_view(&ack);
+    const int mode = (int)(v & 3u), flags = (int)(v & (WFC_VF_KILL | WFC_VF_PARAMS | WFC_VF_NOSTATE | WFC_VF_INIS));
+    mpad_lock();
+    const bool waiting = ack != g_wf.cgask;
+    if (!waiting && (mode != g_wf.cgmode || flags != g_wf.cgflags))
+    {
+        g_wf.cgmode = mode, g_wf.cgflags = flags;
+        if (g_wf_built)
+            md_build_wf_page(g_wf);
+        g_menu_change++;
+    }
+    mpad_unlock();
+}
 #include "lookfx.inc"  /* the look tick (ViceTuner port V3): the thunk, lk_apply, the published table */
 #include "menu_lk.inc" /* the LOOK & WORLD page (ViceTuner port): its pad, values and worker half */
 
@@ -1820,14 +2356,18 @@ static void menu_input(uint32_t b, uint64_t now)
     }
     if (!g_menu_open || g_mk.hold)
         return;
-    uint32_t nav = pressed;
-    if (recent & (MB_UP | MB_DOWN)) /* held up / down repeats: after 250 ms, then every 70 ms (was 350 / 120) */
+    uint32_t nav = pressed, rep = MB_UP | MB_DOWN;
+#if G6_FSR4_F4
+    if (wf_row_repeats(wf_row_id(g_menu_page, g_menu_sel))) /* the lens lists (wf_menu.h): held Left / Right too */
+        rep |= MB_LEFT | MB_RIGHT;
+#endif
+    if (recent & rep) /* held buttons repeat: after 250 ms, then every 70 ms (was 350 / 120) */
     {
-        if (pressed & (MB_UP | MB_DOWN))
+        if (pressed & rep)
             g_mpad_repeat_t = now + NS_TO_TSC(250000000ull);
-        else if ((b & (MB_UP | MB_DOWN)) && now >= g_mpad_repeat_t)
+        else if ((b & rep) && now >= g_mpad_repeat_t)
         {
-            nav |= b & (MB_UP | MB_DOWN);
+            nav |= b & rep;
             g_mpad_repeat_t = now + NS_TO_TSC(70000000ull);
         }
     }
@@ -1859,11 +2399,29 @@ static void menu_input(uint32_t b, uint64_t now)
         int to_p = 0, to_r = 0;
         const int n = tr_nav(g_tr_back, page, s, (pressed & MB_TRIANGLE) != 0, (pressed & MB_CIRCLE) != 0,
                              (pressed & MB_CROSS) != 0, &to_p, &to_r);
+#if G6_FSR4_F4
+        if (n > 0 && (pressed & MB_CIRCLE) && !(pressed & MB_TRIANGLE)) /* no Circle loop with WINDYFILM (wf_menu.h) */
+            wf_tr_unloop(g_wf, g_tr_back, page, to_p);
+#endif
         if (n > 0)
             go_to(to_p, to_r);
         if (n)
             return;
     }
+#if G6_FSR4_F4 /* WindyFilm: the film runs in the F4 block after the upscaler (FSR4 or the game's TAA) - F4 builds only */
+    {
+        int to_p = 0, to_r = 0;
+        if (wf_nav(g_wf, page, s, (pressed & MB_SQUARE) != 0, (pressed & MB_CIRCLE) != 0, &to_p, &to_r))
+        {
+            if ((pressed & MB_CIRCLE) && !(pressed & MB_SQUARE)) /* no Circle loop with the Trainer (wf_menu.h) */
+                wf_tr_unloop(g_wf, g_tr_back, page, to_p);
+            if (wf_page_is_wf(to_p) && (g_wf.n <= 0 || ((g_wf_caps & WF_CAP_LENS) != 0u && g_wf.nl <= 0)))
+                __atomic_add_fetch(&g_wf_reload, 1u, __ATOMIC_ACQ_REL); /* no tables yet: the worker looks again */
+            go_to(to_p, to_r);
+            return;
+        }
+    }
+#endif
     if (pressed & MB_CIRCLE) /* back a page, or close */
     {
         int back_row = -1;
@@ -1878,7 +2436,7 @@ static void menu_input(uint32_t b, uint64_t now)
             go_to(vback, back_row);
         else if (back >= 0)
             go_to(back, back_row);
-        else if (page == MD_LK) /* -> Tuning's Look & world row */
+        else if (page == MD_LK) /* -> the row it was opened from (Tuning's Original game, or Upscaling's) */
         {
             const int p = lk_back(&back_row);
             go_to(p, back_row);
@@ -1923,7 +2481,7 @@ static void menu_input(uint32_t b, uint64_t now)
             g_menu_sel = to_sel, g_menu_change++;
         else if (a == MD_VPP_PICK)
         {
-            g_ival[IT_FOV] = fov; /* R2: an Ultrawide value set Field of view OFF */
+            g_ival[IT_FOV] = fov; /* R2: an Ultrawide value set Field of view to 100 % */
             g_menu_sel = to_sel;
             g_menu_values++;
             g_menu_pick_t = now;
@@ -1934,6 +2492,58 @@ static void menu_input(uint32_t b, uint64_t now)
     if (page == MD_LK) /* LOOK & WORLD (menu_lk.inc) */
     {
         lk_pad(s, pressed);
+        return;
+    }
+    if (wf_page_is_wf(page)) /* the WindyFilm pages (wf_menu.h): in memory here; the worker writes the files, FSR4 takes
+                                * them live. The selected place is turned into its row's id */
+    {
+        const int d = (nav & MB_RIGHT) ? 1 : (nav & MB_LEFT) ? -1 : 0; /* nav: a held Left / Right repeats on a lens list */
+        const int rid = wf_row_id(page, s);
+        if (rid == WF_R_LOOK) /* WMENU3: the Look (menu_lk.inc) - one at a time with the film and Windy Natural */
+        {
+            if ((d || (pressed & MB_CROSS)) && !g_wf_pg[wf_pg_of(page)].it[s].greyed)
+            {
+                lk_look_press(d, (pressed & MB_CROSS) != 0);
+                g_menu_pick_t = now;
+            }
+            return;
+        }
+        if (rid == WF_R_LIGHT) /* WINDYLIGHTING's Lighting: Left, Right or Cross the other lighting (wf_menu.h
+                                * wf_light_press) - the one row that changes it: WORLD's shows it only (TR_LIGHT_RO) */
+        {
+            if (wf_light_press(g_wf_light_rs, g_wf_pg[wf_pg_of(page)].it[s], d, (pressed & MB_CROSS) != 0))
+            {
+                tc_row_press(); /* tclight.inc's worker writes it at its next poll */
+                g_menu_pick_t = now;
+                g_menu_change++;
+            }
+            return;
+        }
+        if (rid == WF_R_CGMODE || rid == WF_R_CGPRESET) /* ADVANCED · CARS's Glossy cars / Car preset: an ask to the
+                                                         * worker (cargloss.inc); the rows file at wf_poll */
+        {
+            if (rid == WF_R_CGMODE ? wfc_mode_press(g_wf, d, (pressed & MB_CROSS) != 0)
+                                   : wfc_pick_press(g_wf, d, (pressed & MB_CROSS) != 0))
+            {
+                md_build_wf_page(g_wf);
+                wf_publish(g_wf);
+                g_menu_pick_t = now;
+                g_menu_change++;
+            }
+            return;
+        }
+        const bool lv0 = g_wf.lview != 0;
+        if (rid >= 0 && wf_press(g_wf, rid, d, (pressed & MB_CROSS) != 0))
+        {
+            if (rid == WF_R_LVIEW && lv0 != (g_wf.lview != 0)) /* lensview: its code's room on the VI-Patch page (R2's
+                                                                * 8 bytes: VI-Patch's Ultrawide goes OFF) */
+                md_vp_builtin_set(g_vp, IT_FOV, md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY], g_wf.lview != 0));
+            md_build_wf_page(g_wf);
+            wf_publish(g_wf);
+            __atomic_add_fetch(&g_wf_changes, 1u, __ATOMIC_ACQ_REL);
+            g_menu_pick_t = now;
+            g_menu_change++;
+        }
         return;
     }
     if (page >= MD_GG) /* F4z2: the Game graphics pages (in memory; the worker writes the switches, the menu thread the
@@ -1969,8 +2579,11 @@ static void menu_input(uint32_t b, uint64_t now)
             go_to(4, 0);
         else if (id == IT_GAMEGFX && go) /* F4z2 part B */
             go_to(MD_GG, 0);
-        else if (id == IT_LOOKWORLD && go) /* ViceTuner port V2 */
+        else if ((id == IT_LOOKWORLD || id == IT_ORIGGAME) && go) /* ViceTuner port V2; DESIGN-GAMEBLOOM-1219 commit 3 */
+        {
+            lk_from(page, id); /* Circle comes back to this row */
             go_to(MD_LK, 0);
+        }
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -2024,7 +2637,7 @@ static void menu_input(uint32_t b, uint64_t now)
     /* the VI-Patch page's cross-checks: Field of view takes Ultrawide's place (R2); built-in code that leaves frame
      * generation no room switches the largest VI-Patch pick in the way OFF (the last pick wins) - the row's help says so */
     if (id == IT_FOV || id == IT_WSTORY || id == IT_WEATHER || id == IT_OVERLAY)
-        md_vp_builtin_set(g_vp, id, md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY]));
+        md_vp_builtin_set(g_vp, id, md_vp_bmask_of(g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_OVERLAY], g_wf.lview != 0));
     if (id == IT_RENDER && g_render_top_shown >= 0) /* the size picked, from the row as it was shown */
         g_render_size = g_render_top_shown + next < 3 ? g_render_top_shown + next : 2;
     else if (id == IT_OUTPUT)
@@ -2069,6 +2682,7 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
     const uint32_t b = menu_pad_merge(handle, own & 0x7fffffffu, now);
     menu_input(b, now);
     const bool mask = g_menu_open || g_mk_mask; /* g_mk_mask: the shortcut's buttons all down, held, or after a toggle */
+    const uint32_t cg_hide = cg_pad(b, mask); /* cargloss.inc: R3 + Up steps the glossy-car mode; Up hidden while R3 held */
     __atomic_store_n(&g_mpad_lock, 0, __ATOMIC_RELEASE);
     if (mask)
     {
@@ -2078,6 +2692,8 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
         d[52] = 0;                        /* ScePadData.touchData.touchNum: no touches */
         g_menu_masked++;
     }
+    else if (cg_hide)
+        *(uint32_t *)d = own & ~cg_hide;
     tr_spawn_caller(); /* the Trainer's Spawn (THIET-KE-TRAINER2.md 2.7): the game's vehicle cheat, on this thread */
     return rc;
 }
@@ -2098,6 +2714,11 @@ struct menu_pic
 static menu_pic g_mpic = {nullptr, {}, {}, {}, -1, -1, {}}; /* the menu */
 static menu_pic g_spic = {nullptr, {}, {}, {}, -1, -1, {}}; /* the stats overlay: F4z's bar, or the corner one */
 static menu_pic g_bpic = {nullptr, {}, {}, {}, -1, -1, {}}; /* the status banner (its own picture, the corner overlay's size) */
+#if WF_HAVE_LENSPIC
+static menu_pic g_cpic = {nullptr, {}, {}, {}, -1, -1, {}}; /* #37: the lens picture card (kind 0: beside the menu;
+                                                              * 1: over the game's Settings tab, L3) */
+static uint8_t *g_wlp_ix = nullptr; /* ... its pack's header and index (WLP_IX_BYTES of the block) */
+#endif
 static volatile int g_mstat_real = -1, g_mstat_gen = -1; /* fps for the status chips and the overlay; -1 measuring */
 static volatile uint32_t g_mstat_seq = 0;
 static uint64_t g_mstat_t = 0, g_mstat_real0 = 0, g_mstat_gen0 = 0;
@@ -2156,10 +2777,19 @@ static void pic_hide(menu_pic &p)
 static_assert(MENU_CV_BYTES >= (size_t)MB_W * MB_H * 8u && MENU_CV_BYTES >= (size_t)MS_W * MS_H * 8u,
               "the shared canvas holds the bar and the corner overlay");
 static_assert(MB_TW >= MS_TW * MS_TH && MB_H == 128, "the corner overlay's tiles fit the bar's pictures");
+#if WF_HAVE_LENSPIC
+#define MENU_CARD_BYTES ((size_t)WLP_MEM_BYTES) /* #37 L2: the lens picture card, 1 984 KiB (THIET-KE-PCTAB-1217 4.4) */
+#else
+#define MENU_CARD_BYTES ((size_t)0)
+#endif
 #define MENU_MEM_BYTES                                                                                                 \
     (MENU_CV_BYTES + 2u * MENU_COL_BYTES + 2u * MENU_ALPHA_BYTES + 2u * STATS_COL_BYTES + 2u * STATS_ALPHA_BYTES +     \
-     2u * BANNER_COL_BYTES + 2u * BANNER_ALPHA_BYTES + 64u)
-static_assert(MENU_MEM_BYTES == 25165888u, "24576 KiB (THIET-KE-F4Z 7.5)");
+     2u * BANNER_COL_BYTES + 2u * BANNER_ALPHA_BYTES + 64u + MENU_CARD_BYTES)
+static_assert(MENU_MEM_BYTES == 25165888u + MENU_CARD_BYTES, "24576 KiB (THIET-KE-F4Z 7.5), and the card's");
+#if WF_HAVE_LENSPIC
+static_assert(MENU_MEM_BYTES == 27197504u && MENU_MEM_BYTES == WLP_MENU_MEM_BEFORE + WLP_MEM_BYTES,
+              "26 560 KiB with the lens picture card (menu_test.cpp checks the same sum)");
+#endif
 /* the canvas and all six pictures out of one block (every part a multiple of 64 bytes) */
 static void menu_carve(void *mem)
 {
@@ -2178,6 +2808,15 @@ static void menu_carve(void *mem)
     g_bpic.col[1] = (uint32_t *)p, p += BANNER_COL_BYTES;
     g_bpic.alpha[0] = p, p += BANNER_ALPHA_BYTES;
     g_bpic.alpha[1] = p;
+#if WF_HAVE_LENSPIC
+    p += BANNER_ALPHA_BYTES; /* #37: the lens picture card's two pictures (the one canvas too) and its pack's index */
+    g_cpic.cv = g_mpic.cv;
+    g_cpic.col[0] = (uint32_t *)p, p += WLP_COL_BYTES;
+    g_cpic.col[1] = (uint32_t *)p, p += WLP_COL_BYTES;
+    g_cpic.alpha[0] = p, p += WLP_ALPHA_BYTES;
+    g_cpic.alpha[1] = p, p += WLP_ALPHA_BYTES;
+    g_wlp_ix = p;
+#endif
     __atomic_store_n(&g_mmem_ready, true, __ATOMIC_RELEASE); /* last: the menu thread starts from it */
 }
 /* bring-up (lsfg_test.cpp, its own thread, right after mvfg_init - the allocator is externally synchronized): the
@@ -2408,6 +3047,8 @@ struct menu_bar_f4
     int papx;                         /* papx= (-1: -) */
     int gpu_pct;                      /* F5f: GPU busy % (fsr4_rstat.inc; -1: not known) - not in the status line */
     bool f5h;                         /* F5h: x4's fallback runs (the status line's dyn=x2-30) */
+    int eng;                          /* eng=: 0 -, 1 mvfg (MOTION), 2 fsr3, 3 lsfg - the bar's FG */
+    unsigned gens;                    /* gens= */
 };
 static menu_bar_f4 g_bar_f4[2];
 static volatile uint32_t g_bar_f4_seq = 0; /* the slot last written: seq & 1 (0: none yet) */
@@ -2441,6 +3082,7 @@ static void menu_bar_fill(md_stats_view &v)
         v.prims = b.prims, v.papx = b.papx;
         v.gpu_pct = b.gpu_pct;
         v.f5h = b.f5h;
+        v.fg_eng = b.eng, v.fg_gens = b.gens;
     }
     v.hdr = menu_hdr_now() ? 1 : 0;
 }
@@ -2543,6 +3185,90 @@ static int menu_bar_kind(void)
     return k;
 }
 
+#if WF_HAVE_LENSPIC
+/* #37 L2 (THIET-KE-PCTAB-1217 4.5): the lens picture card left of the panel while the cursor is on one of the
+ * WindyFilm pages' pictured rows (wlp_menu.h wlp_row_kind) and /data/ps5-fg-lens/pictures.wlp is there; no pack, no
+ * card. Read on this thread, never a game thread, once the pick has rested 150 ms (the card on show stays until then):
+ * not on the worker, whose poll runs every 500 ms after a frame's work (too late for the rest; a read there would sit
+ * on the frame path), while here a read holds up no frame (as mgg_write_pending's write). The pictures pass through
+ * the one canvas (wlp_menu.h WLP_CV_*), read, drawn and converted in one go, as the stats pictures are. */
+/* L3 (4.6): the same card over the game's Settings tab while the ViceFX menu is closed, for the row under the game's
+ * cursor (stab.inc stab_card_kind_now: the about text the game asked last, the pool's hide rule), at tiles (22, 11) -
+ * an assumption until probe K5 (wlp_menu.h WLP_TAB_*) */
+static int stab_card_kind_now(void); /* stab.inc, included right after this file */
+static void card_step(bool open, bool hdr)
+{
+    static wlp_file f;
+    static wlp_rest rest = {};
+    static wlp_card shown = {};
+    static int shown_hdr = -1, shown_place = 0;
+    static uint64_t t0 = 0;
+    if (!t0)
+        t0 = tsc();
+    const uint64_t ns = TSC_NS(t0, tsc());
+    const bool mem = __atomic_load_n(&g_mmem_ready, __ATOMIC_ACQUIRE) && g_cpic.cv && g_wlp_ix;
+    const int page = g_menu_page, id = wf_row_id(page, g_menu_sel);
+    /* where (its menu_pic kind): 0 beside the open menu, for its WindyFilm rows; 1 over the game's tab, menu closed */
+    const int place = open ? 0 : 1;
+    int kind = -1;
+    if (mem && (g_wf_caps & WF_CAP_LENSPIC) != 0u)
+        kind = open ? (wf_page_is_wf(page) ? wlp_row_kind(id) : -1) : stab_card_kind_now();
+    if (place != shown_place) /* the menu opened or closed: the card on show goes at once, the other place waits its rest */
+    {
+        pic_hide(g_cpic), shown = wlp_card{}, shown_hdr = -1, rest = wlp_rest{};
+        shown_place = place;
+    }
+    wlp_card want = {};
+    if (kind >= 0)
+    {
+        if (wlp_file_poll(f, WLP_FILE, g_wlp_ix, ns)) /* came or went: one line (no lens name or number in it) */
+        {
+            if (f.p.ix)
+                flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                     "lens picture card: " WLP_FILE " read (%u lenses, %u named photographs, %llu bytes)\n", f.p.n_lens,
+                     f.p.n_named, (unsigned long long)f.p.size);
+            else
+                flog("/data/ps5-framegen-logs/ps5-worker.txt", "lens picture card: " WLP_FILE ": %s\n",
+                     f.why ? f.why : "not read");
+        }
+        mpad_lock(); /* g_wf: the worker rewrites the lens lists under it */
+        want = wlp_want(g_wf_caps, kind, g_wf, f.p);
+        mpad_unlock();
+    }
+    wlp_card c = shown;
+    switch (wlp_rest_step(rest, want, ns))
+    {
+    case WLP_HIDE:
+        pic_hide(g_cpic), shown = wlp_card{}, shown_hdr = -1;
+        return;
+    case WLP_HOLD: /* the card on show stays: drawn again only for a new format */
+        if (!shown.big || shown_hdr == (int)hdr)
+            return;
+        break;
+    default: /* WLP_SHOW */
+        if (wlp_same(shown, rest.want) && shown_hdr == (int)hdr)
+            return;
+        c = rest.want;
+        break;
+    }
+    shown = c, shown_hdr = (int)hdr; /* a card that cannot be read is not tried again until another one is wanted */
+    uint8_t *const b = (uint8_t *)g_cpic.cv;
+    if (!wlp_file_card(WLP_FILE, c, b + WLP_CV_BIG, b + WLP_CV_CORNER))
+    {
+        pic_hide(g_cpic);
+        return;
+    }
+    char caption[96];
+    mpad_lock();
+    wlp_caption_of(caption, sizeof(caption), g_wf, c.lens);
+    mpad_unlock();
+    wlp_draw_card(g_cpic.cv, c.corner != 0u, caption);
+    const int back = pic_back(g_cpic);
+    md_convert(g_cpic.cv, g_cpic.col[back], g_cpic.alpha[back], hdr, WLP_W, WLP_H);
+    pic_publish(g_cpic, back, hdr, place);
+}
+#endif
+
 static void *menu_thread(void *arg)
 {
     (void)arg;
@@ -2591,6 +3317,10 @@ static void *menu_thread(void *arg)
             pic_hide(g_spic), s_drawn_hdr = -1;
         if (!note)
             pic_hide(g_bpic), b_drawn_hdr = -1;
+#if WF_HAVE_LENSPIC
+        card_step(open, menu_hdr_now()); /* #37: the lens picture card - beside the menu, or (L3) over the game's
+                                            Settings tab while the menu is closed; here, before the idle wait */
+#endif
         if (!open && !stats && !note)
         {
             usleep(20000);
@@ -2666,6 +3396,8 @@ static void *menu_thread(void *arg)
                 const int id = v.page != 3 ? g_md_rowid[v.page][i] : -1;
                 v.vals[i] = v.page == MD_TR || MD_TR_IS_SUB(v.page) ? tr_row_val(v.page, i)
                             : v.page == MD_LK  ? lk_view_val(i)
+                            : wf_page_is_wf(v.page) ? (wf_row_id(v.page, i) == WF_R_LIGHT ? tc_row_view()
+                                                                                         : wf_row_val(g_wf, wf_row_id(v.page, i)))
                             : v.page == 3      ? mx_row_val(i)
                             : v.page == MD_VP || v.page == MD_VPG ? g_md_vprow[i].val /* md_vp_build */
                             : v.page >= MD_GG ? g_md_gg_val[v.page][i] /* F4z2: md_build_gg_pages */
@@ -2693,7 +3425,8 @@ static void *menu_thread(void *arg)
 }
 
 /* the layers blended into the frame menu_frame_copy last copied: bit 0 the menu, bit 1 the stats overlay, bit 2 the
- * banner (F4v's manifest: what its screenshot really holds - none on a frame whose picture was not ready yet) */
+ * banner (F4v's manifest: what its screenshot really holds - none on a frame whose picture was not ready yet); bit 3
+ * the lens picture card (#37; F4v reads bits 0-2 only) */
 static uint32_t g_menu_last_layers = 0;
 /* the present thread (show()): the frame into our display buffer - with the menu and / or the stats overlay
  * blended in */
@@ -2707,7 +3440,7 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
     }
     g_menu_last_show = tsc();
     const bool hdr = menu_hdr_now();
-    md_layer ly[3];
+    md_layer ly[4];
     int n = 0;
     uint32_t layers = 0;
     bool menu_claimed = false, stats_claimed = false, banner_claimed = false;
@@ -2744,6 +3477,22 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
             layers |= 4u;
         }
     }
+#if WF_HAVE_LENSPIC
+    bool card_claimed = false;
+    if (__atomic_load_n(&g_cpic.front, __ATOMIC_SEQ_CST) >= 0) /* #37: the lens picture card */
+    {
+        const int f = pic_claim(g_cpic);
+        card_claimed = true;
+        /* kind 0 left of the panel; 1 (L3) over the game's Settings tab, on the menu's tiles: never with the menu */
+        const bool tab = f >= 0 && g_cpic.kind[f] == 1;
+        if (f >= 0 && g_cpic.hdr[f] == hdr && (!tab || ((layers & 1u) == 0u && !g_menu_open)))
+        {
+            ly[n++] = tab ? md_layer{WLP_TAB_TX0, WLP_TAB_TY0, WLP_TW, WLP_TH, g_cpic.col[f], g_cpic.alpha[f], hdr}
+                          : md_layer{WLP_TX0, WLP_TY0, WLP_TW, WLP_TH, g_cpic.col[f], g_cpic.alpha[f], hdr};
+            layers |= 8u;
+        }
+    }
+#endif
     g_menu_last_layers = layers;
     if (!n)
         frame_copy(dst, src, bytes, gpu_src); /* nothing to blend (yet): the next frame has it */
@@ -2769,6 +3518,10 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
         pic_release(g_spic);
     if (banner_claimed)
         pic_release(g_bpic);
+#if WF_HAVE_LENSPIC
+    if (card_claimed)
+        pic_release(g_cpic);
+#endif
 }
 
 /* the present thread, every shown frame: real and generated fps, once a second (while the menu, the overlay or the
@@ -2808,8 +3561,11 @@ alignas(0x4000) static uint8_t g_menu_stack[256u * 1024u];
 static bool g_menu_facts_hdr = false, g_menu_facts_120 = false;
 static void menu_install(void)
 {
+    tc_load();    /* the lighting switch (tclight.inc): its table against the game's var table, the row from its
+                   * switch - before tr_publish, whose WORLD page shows the row */
     tr_publish(); /* the Trainer (trainer.inc): its tick's addresses for the payload, the slots, the page's rows */
     lk_load();    /* LOOK & WORLD (menu_lk.inc): its values from the switches, the page's rows */
+    wf_load(true); /* WINDYFILM (wf_menu.h): films.json and the picks; the FSR4 block takes them from here on */
     const int64_t dms = sceKernelGetDirectMemorySize();
     g_menu_dms_mib = dms >> 20;
     g_menu_model = dms < (INT64_C(8) << 30) ? 0 : dms < (INT64_C(13056) << 20) ? 1 : 2; /* as native/one/patches.inc */
@@ -2838,6 +3594,11 @@ static void menu_install(void)
 #endif
     mgg_start(); /* F4z2 part B: this launch's switches, before the menu writes any, and the own choices' file */
     menu_read_switches();
+    if (flag_on("color-subtle") || flag_on("color-vivid") || flag_on("color-cinema")) /* WMENU3 L1, before any frame */
+    {
+        flag_set("color-subtle", false), flag_set("color-vivid", false), flag_set("color-cinema", false);
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: Color & contrast is gone: its switch cleared (WindyFilm does the colour)\n");
+    }
     mk_log("at launch");
     mgg_read_live(g_gg.live);
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
@@ -2912,6 +3673,13 @@ static void menu_poll(void)
 {
     tr_poll(); /* the Trainer (trainer.inc): the clock words, the tick's commands and log, its page */
     lk_poll(); /* LOOK & WORLD (menu_lk.inc): its switches */
+    tc_poll(); /* the lighting switch (tclight.inc): a press at once, else a look every 5 s (writes when the row asks) */
+    wf_poll(); /* WINDYFILM (wf_menu.h): the picks to their files; films.json again when the page opened without it */
+    fov_live(); /* V1 + lensview #17: the view code's live word, at once while the code is in (every poll: the lens's
+                 * own view follows the lens and its row without a menu press) */
+    wfx_fov_publish(); /* LENSFX: the Field of view row's percent, for natural vignetting */
+    wf_light_poll(); /* WINDYLIGHTING's Lighting row: tclight.inc's state after tc_poll's look */
+    cg_row_poll();   /* ADVANCED · CARS's Glossy cars row: the worker's mode (cargloss.inc) */
     const bool open = g_menu_open;
     if (!g_menu_pad_logged && g_menu_install_t && TSC_NS(g_menu_install_t, tsc()) > 20000000000ull)
     {
@@ -3018,7 +3786,6 @@ static void menu_poll(void)
     g_menu_values_applied = v;
     menu_write_switches();
     mk_log("picked in the menu, at once");
-    fov_live(); /* V1: the Field of view, at once while the view code is in */
     const int pr = g_ival[IT_PRESET];
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "menu: switches written (preset %s | mode %d generator %d sharpness %d color %d | hud %d uimask %d scenes %d "

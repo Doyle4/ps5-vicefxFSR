@@ -38,6 +38,10 @@ jobs:
 
       - name: Code memory handshake host test (VI-Patch step 2: the answer read back once, a launch counted once)
         run: bash native/one/tests/run_codemem_poll_test.sh
+      - name: Network log host test (netlog.h and netlog_collect.py, each alone, then end to end over loopback)
+        run: bash native/one/tests/run_netlog_test.sh
+      - name: Early marks host test (earlymark-1219: fsync'd marks before each early step, the runs kept, the rotation)
+        run: bash native/one/tests/run_early_mark_test.sh
 
       - name: Stage image host test (VI-Patch step 2: the image the stage reads, its placeholders and sum)
         run: bash native/one/tests/run_stage_image_test.sh
@@ -83,6 +87,9 @@ jobs:
       - name: Graphics settings reader host test
         run: bash native/m3b3/tests/run_gfxset_test.sh
 
+      - name: Lens picture card host test (wlp.h - the pack's header and index, BC1, the card's compose; made-up pictures)
+        run: bash native/m3b3/tests/run_wlp_test.sh
+
       - name: Stats bar layout host test (every mix of fields present and absent)
         run: bash native/m3b3/tests/run_statbar_test.sh
 
@@ -100,6 +107,18 @@ jobs:
 
       - name: Look tick host test (ViceTuner port - the 18-byte site and the jump over it, the table, look.txt, the State row)
         run: bash native/m3b3/tests/run_lookfx_test.sh
+
+      - name: Lighting switch step 1 host test (the read-only look at the timecycle store on a fake store, the table header, the tables it refuses)
+        run: bash native/m3b3/tests/run_tc_switch_test.sh
+
+      - name: Issue 16 host test (Volumetrics Raymarch Res Unclamped held ON below a 1440p render - the height, the edge rule, the row)
+        run: bash native/m3b3/tests/run_volres_test.sh
+
+      - name: cgp1 probe host test (a captured frame's pixel / compute programs, where their PGM_LO/HI come from, code heads, caps, broken streams)
+        run: bash native/m3b3/tests/run_cgp_scan_test.sh
+
+      - name: Glossy cars route C host test (the gloss block's words = llvm-mc's, its math = the PC's, the copy, the tables' switch)
+        run: bash native/m3b3/tests/run_cargloss_test.sh
 
       - name: F5 Frame gen tier host test (x3 not asked = F4z2's rule to the byte; X3 only with 80 MiB left)
         run: bash native/m3b3/fsr4/tests/run_f5_test.sh
@@ -126,3 +145,26 @@ jobs:
       - name: Module placement host test (a PS5 Pro - the FSR4 module at the early pool's head; the flip-hook pool by direct memory)
         run: bash native/m3b3/tests/run_modregion_test.sh
 
+      - name: Module region guard (native/tools/region_check.py - the module's span in 16 KiB pages as the loader maps it; with Frame gen ON the game crashed at launch from 47424 KiB on, so a payload built here must stay at or under 47100 KiB)
+        run: bash native/tools/tests/run_region_check.sh
+
+      - name: Depth of field cinematic test host test (#21 v1 rule, pending probe K2 - near plane threshold, three equal reads to flip; not wired)
+        run: bash native/m3b3/fsr4/tests/run_wd_cine_test.sh
+
+      - name: The lens's own view host test (#17, THIET-KE-LENSVIEW-1218.md 8.1 - focal length from the name, tangent, view word percent, pack, words)
+        run: bash native/m3b3/fsr4/tests/run_wl_view_test.sh
+
+      - name: Live field of view host test (G6 livefov - the upscaler inputs' angle, its guards, the DOF circle scale and natural vignetting's tan at it)
+        run: bash native/m3b3/fsr4/tests/run_wd_fov_test.sh
+
+      - name: Depth of field order host test (FILM-TAA - FSR4's block order frozen as a hash, the TAA-film list equal to its tail)
+        run: bash native/m3b3/fsr4/tests/run_wd_dof_test.sh
+
+      - name: FILM-TAA copy host test (f4_pass.comp's mu-law encode against f4_rcas.comp's decode through a half float)
+        run: bash native/m3b3/fsr4/tests/run_f4_pass_test.sh
+
+      - name: FILM-TAA worker decisions host test (FSR4 first, the 2 s hold and the launch gate, the live words never both, the kill switch)
+        run: bash native/m3b3/fsr4/tests/run_ftaa_test.sh
+
+      - name: LENSFX host test (the rows' floats, tan_y, the DOF's UBO copies; G6's natural vignetting tan)
+        run: bash native/m3b3/fsr4/tests/run_wx_fx_test.sh

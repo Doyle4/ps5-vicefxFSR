@@ -27,6 +27,13 @@
 #define GS_LOG "/data/ps5-framegen-logs/ps5-gfxset.txt"
 #define GS_RING 32u
 #define GS_IMAGE_END 0xe7c8000ull /* the image with its bss (ps5fg.c VA_EBOOT_END) */
+/* issue #16 (upscale_live.inc point 5, volres.h): below a 1440p render VolumetricsRaymarchResolutionUnclamped is held at 1
+ * by the module; a Series S table that lowers it to 0 counts it as in effect then. GS_VOLRES_HOLDS() comes from
+ * upscale_live.inc (mvview builds) or the host test; without it the rule is not in the build */
+#define GS_VOLRES_BIT 30u /* volres.h VR_BIT (tests/volres_test.cpp pins it to the row) */
+#ifndef GS_VOLRES_HOLDS
+#define GS_VOLRES_HOLDS() false
+#endif
 
 struct gs_smp
 {
@@ -547,7 +554,9 @@ static void ss_say_effect(const uint8_t *t, uint64_t mgr)
             prev_ok = false;
             continue;
         }
-        const bool ok = op == SS_OP_LOWER ? cur <= v : op == SS_OP_RAISE ? cur >= v : op == SS_OP_SET ? cur == v
+        const bool held = bit == GS_VOLRES_BIT && cur == 1u && GS_VOLRES_HOLDS(); /* issue #16's rule holds it */
+        const bool ok = held ? true
+                        : op == SS_OP_LOWER ? cur <= v : op == SS_OP_RAISE ? cur >= v : op == SS_OP_SET ? cur == v
                         : op == SS_OP_FOLLOW ? prev_ok : true;
         d++;
         if (ok)

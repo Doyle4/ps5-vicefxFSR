@@ -1,5 +1,6 @@
 #version 460
 #extension GL_EXT_samplerless_texture_functions : require
+#extension GL_GOOGLE_include_directive : require
 // F4l (FSR4 fork): FSR4's own sharpening - RCAS as the last step of the chain, as AMD's SDK runs it.
 //
 // The filter is FsrRcasF of ffx_fsr1.h (MIT; the copy FSR 3.1 and FSR4 share: with lowerLimiterMultiplier, the noise
@@ -43,6 +44,16 @@
 // when the exposure adapts: full sharpening above a = -4, none below -7. Daylight's mean sits at a ~ -1 (exposure
 // 2^-3), a night street's at ~ -6.4 (exposure 2^2.67): sharpened about 0.1 there, its lit windows and lamps (2+ stops
 // up) fully. UBO byte 100 bit 29 (/data/ps5-fg-fsr4-rcas-dark-off) turns it off.
+//
+// WindyFilm (the lighting handoff's WINDYFILM-PS5.md, step 2): the film colour, last - after RCAS and F4u's grade, also
+// when Sharpness is OFF (as the grade): wf_film.glsl, one 33^3 lookup from the table buffer (binding 4: two tables, the
+// CPU loads the next into the half not in use and flips bit 7 between two blocks). UBO byte 112 = the film word
+// (wf_film.h wf_word: bits 0..6 strength %, 0 = no film; bit 7 the half; bits 8..11 LUT EI + 3 (the menu's + the
+// film's own, -3..+12); bits 12..18 100 - the film's contrast share %; bits 19..25 100 - the HDR contrast %; bit 31 the test split),
+// byte 116 = film_k, read through wf_k (wf_k.glsl / wf_k.h, Fable's review 12-16): > 0 a fixed k (step 3b's 0.30 was
+// the colour regression: about 3 stops too bright by day), 0 the chain's own exposure as in f446716 (texel 0 x 0.18 /
+// 0.075: every frame metered to middle grey), < 0 that same auto k capped at -film_k - the default, -2.4, so the night's
+// k (30 - 67) cannot push lit skin past the table's top; every day k logged (0.02 - 0.31) is far under it.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform texture2D r_rcas_input;          // the chain's history: this frame's model colour
 layout(set = 0, binding = 1) uniform texture2D r_input_exposure;      // the exposure state, texel 0 (f4_exp.comp)
@@ -50,7 +61,52 @@ layout(set = 0, binding = 2, rgba16f) uniform image2D rw_rcas_output; // the gam
 layout(set = 0, binding = 3, std140) uniform MLSR_Optimized_Constants {
     vec2 inv_size; vec2 scale; vec2 inv_scale; vec2 jitter; vec2 mv_scale; vec2 tex_size; vec2 max_renderSize;
     vec2 fMotionVectorJitterCancellation; uint width; uint height; uint reset; uint width_lr; uint height_lr;
-    float preExposure; float previous_preExposure; uint rcas_enabled; float rcas_sharpness; uint grade; };
+    float preExposure; float previous_preExposure; uint rcas_enabled; float rcas_sharpness; uint grade;
+    uint exp_tag; uint exp_mode; uint film; float film_k; uint grain; uint frame; uvec4 gx0; uvec4 gx1;
+    layout(offset = 192) vec4 fxa; vec4 fxb;
+    layout(offset = 224) vec4 hdrmatch;
+    layout(offset = 240) float evmul; };
+// 104, 108: f4_exp.comp's; 112, 116: WindyFilm's; 120, 124: the grain's word and the block's frame (wf_grain.h);
+// 120 bit 8: this block's halation / bloom passes ran, bit 9: its streak's (wf_hal.h); bit 7: Halation Wrap's, 15 its
+// mask in level 1, 16..23 its strength x 32 (wf_hal.h wf_hwrap_word); 128..159 (gx0, gx1): with Lab
+// grain its numbers (wf_grain.h wf_glab), else the template's constants (f4_grain.comp's, not read here)
+// LENSFX (THIET-KE-LENSFX-1217.md, wx_fx.h): 192 fxa - x barrel K, y chromatic aberration, z radial blur's length;
+// 208 fxb - x lens vignette, y natural vignetting, z tan of half the vertical field of view. All 0: as before
+// softlens: fxa.w (204) lens softness's share 0.08..0.18 - > 0 only where this block's passes made its Gaussian (temp B
+// level 1, as the mist's sum; never with the mist: grain bit 14)
+// 224..239: hdrsdr's HDR-only trim, four floats of its own (wf_film.h wf_hm_vec; fsr4_f4.inc F4_HM_AT; all 0 = none,
+// every SDR block)
+// 240..255: O17's live exposure, its own (THIET-KE-EV-1218.md; wx_fx.h wx_ev_bits; fsr4_f4.inc F4_EV_AT): evmul = 2^EV,
+// 0 = none (every default block, SDR and HDR); 244..255 zero
+layout(set = 0, binding = 4, std430) readonly buffer FilmTable { uvec2 wf_t[]; }; // WindyFilm: two 33^3 tables, then
+                                                                                   // Even grain's three (5d)
+layout(set = 0, binding = 5, std430) readonly buffer GrainTile { uvec2 wf_gt[]; }; // WindyFilm: the grain template
+layout(set = 0, binding = 6, std430) readonly buffer HalLevels { uint wf_h[]; };  // WindyFilm 5b: halation / bloom
+// Lens Step A (the lighting handoff 1217, section 3): the measured lens without blur - the distortion (the corners kept),
+// the lateral colour, the light falling off with its tint. Binding 7: two halves of the lens's rows 128-130
+// (wl_glass.h; 384 uvec2 each), the worker bakes the next into the half not in use (wl_lens.h). UBO byte 100 bit 21: a
+// lens is on, bit 22: its half. The output is written in place, so a pixel cannot read its neighbours there: the warped
+// reads come from r_rcas_input (this frame's picture before sharpening, which nobody writes in this pass), as RCAS's own.
+// Where the colour spreads over several pixels (wl_ca_reads > 1) there is no RCAS: the weighted mean of the reads, each in
+// linear light. The alpha stays the one of this pixel. The film's halation and streak are read at the warped place; the
+// light falls off (wl_light) after them and before the film's colour; the grain is not warped. The PC's order
+// (film-shaders.hlsl composite). Every read of the table is a run-time index into the BUFFER (as the film's): no
+// run-time index into a const array anywhere (all26).
+layout(set = 0, binding = 7, std430) readonly buffer LensTable { uvec2 wl_t[]; };
+int wl_base = 0; // this block's half: 0 or 384 (set in main)
+#define WL_BUF wl_t
+#define WL_BASE wl_base
+#define WL_CURVES_ONLY
+#include "wl_glass.glsl"
+#define WF_TABLE wf_t
+#include "wf_film.glsl"
+#include "wf_k.glsl"
+#define WF_GTILE_BUF wf_gt
+#define WF_EVEN_BUF wf_t
+#define WF_EVEN_BASE 71874u // behind the two 33^3 tables (2 x 35937 elements): fsr4_f4.inc WF_EVEN_AT
+#include "wf_grain.glsl"
+#define WF_HBUF wf_h
+#include "wf_hal.glsl"
 
 // ffxApproximateReciprocalMedium (ffx_core_gpu_common.h)
 float rcp_medium(float v)
@@ -65,18 +121,10 @@ vec3 load_in(ivec2 p, ivec2 hi)
         return vec3(0.0);
     return texelFetch(r_rcas_input, p, 0).rgb;
 }
-// F4l's filter, unchanged: false = this texel keeps the post kernel's picture (a NaN)
-bool f4l_rcas(ivec2 p, out vec3 o)
+// F4l's filter, unchanged, on its five reads (lens Step A: also bilinear ones, wl_rcas): false = this texel keeps the
+// post kernel's picture (a NaN)
+bool f4l_rcas5(vec3 b, vec3 d, vec3 e, vec3 f, vec3 h, out vec3 o)
 {
-    const ivec2 hi = ivec2(int(width) - 1, int(height) - 1);
-    //    b
-    //  d e f
-    //    h
-    const vec3 b = load_in(p + ivec2(0, -1), hi);
-    const vec3 d = load_in(p + ivec2(-1, 0), hi);
-    const vec3 e = load_in(p, hi);
-    const vec3 f = load_in(p + ivec2(1, 0), hi);
-    const vec3 h = load_in(p + ivec2(0, 1), hi);
     // luma times 2
     const float bL = b.b * 0.5 + (b.r * 0.5 + b.g);
     const float dL = d.b * 0.5 + (d.r * 0.5 + d.g);
@@ -124,12 +172,91 @@ bool f4l_rcas(ivec2 p, out vec3 o)
         return false;
     // rcas.hlsl CurrFilter: RemoveMuLaw(c) / LoadExposureValue() - the post kernel's own conversion and clamp
     const float ie = texelFetch(r_input_exposure, ivec2(0), 0).r;
-    const float exposureValue = (ie == 0.0 ? 1.0 : ie) / preExposure;
+    const float exposureValue = (ie == 0.0 ? 1.0 : ie) / wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r);
     o = max(exp2(c * (8.51788 * 1.4426950409)) - 1.0, vec3(0.0)) * (1.0 / (150.0 * exposureValue));
     if (any(isnan(o)))
         return false;
     o = clamp(o, vec3(0.0), vec3(64000.0));
     return true;
+}
+// F4l: RCAS at texel p (its reads as F4l's: 0 outside the picture, as the SDK's Load)
+bool f4l_rcas(ivec2 p, out vec3 o)
+{
+    const ivec2 hi = ivec2(int(width) - 1, int(height) - 1);
+    //    b
+    //  d e f
+    //    h
+    const vec3 b = load_in(p + ivec2(0, -1), hi);
+    const vec3 d = load_in(p + ivec2(-1, 0), hi);
+    const vec3 e = load_in(p, hi);
+    const vec3 f = load_in(p + ivec2(1, 0), hi);
+    const vec3 h = load_in(p + ivec2(0, 1), hi);
+    return f4l_rcas5(b, d, e, f, h, o);
+}
+// lens Step A: the history at texel p, held at the picture's edge (a warped read by the edge takes the edge, not black)
+vec3 wl_ld(ivec2 p)
+{
+    return texelFetch(r_rcas_input, clamp(p, ivec2(0), ivec2(int(width) - 1, int(height) - 1)), 0).rgb;
+}
+vec3 wl_bil(vec3 c00, vec3 c10, vec3 c01, vec3 c11, vec2 f)
+{
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
+// lens Step A: RCAS on the warped picture - its five reads bilinear at q and the cross around it (q in texels, 0 at the
+// first texel's centre). The five share twelve texels: tXY is the texel at floor(q) + (X - 1, Y - 1). Every read a
+// variable of its own (no array: a run-time index into one could go to scratch memory, all26)
+bool wl_rcas(vec2 q, out vec3 o)
+{
+    const ivec2 i = ivec2(floor(q));
+    const vec2 f = q - vec2(i);
+    const vec3 t10 = wl_ld(i + ivec2(0, -1)), t20 = wl_ld(i + ivec2(1, -1));
+    const vec3 t01 = wl_ld(i + ivec2(-1, 0)), t11 = wl_ld(i), t21 = wl_ld(i + ivec2(1, 0)), t31 = wl_ld(i + ivec2(2, 0));
+    const vec3 t02 = wl_ld(i + ivec2(-1, 1)), t12 = wl_ld(i + ivec2(0, 1)), t22 = wl_ld(i + ivec2(1, 1));
+    const vec3 t32 = wl_ld(i + ivec2(2, 1)), t13 = wl_ld(i + ivec2(0, 2)), t23 = wl_ld(i + ivec2(1, 2));
+    return f4l_rcas5(wl_bil(t10, t20, t11, t21, f),  // b: q + (0, -1)
+                     wl_bil(t01, t11, t02, t12, f),  // d: q + (-1, 0)
+                     wl_bil(t11, t21, t12, t22, f),  // e: q
+                     wl_bil(t21, t31, t22, t32, f),  // f: q + (1, 0)
+                     wl_bil(t12, t22, t13, t23, f),  // h: q + (0, 1)
+                     o);
+}
+// lens Step A: the picture without sharpening at the warped place uvd - one bilinear read, or where the colour spreads
+// (n > 1) the weighted mean of n reads along the radius (wl_ca_at: red from the outer, blue from the inner; LENSFX's
+// radial blur, amt < 0: n reads inwards, weights 1), each turned into linear light first as the post kernel turns its
+// picture (RemoveMuLaw over the exposure). false: a NaN
+bool wl_plain(vec2 uvd, int n, float amt, vec2 size, out vec3 o)
+{
+    const float ie = texelFetch(r_input_exposure, ivec2(0), 0).r;
+    const float s = 1.0 / (150.0 * ((ie == 0.0 ? 1.0 : ie) / wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r)));
+    vec3 acc = vec3(0.0), ws = vec3(0.0);
+    for (int k = 0; k < n; k++)
+    {
+        vec3 w = vec3(1.0);
+        vec2 at = uvd;
+        if (n > 1 && amt < 0.0) // LENSFX's radial blur: n reads inwards along the radius, their plain mean
+            at = 0.5 + (uvd - 0.5) * (1.0 + amt * (float(k) + 0.5) / float(n));
+        else if (n > 1)
+            at = wl_ca_at(uvd, amt, k, n, w);
+        const vec2 q = at * size - 0.5;
+        const ivec2 i = ivec2(floor(q));
+        const vec3 c = wl_bil(wl_ld(i), wl_ld(i + ivec2(1, 0)), wl_ld(i + ivec2(0, 1)), wl_ld(i + ivec2(1, 1)), q - vec2(i));
+        acc += max(exp2(c * (8.51788 * 1.4426950409)) - 1.0, vec3(0.0)) * s * w;
+        ws += w;
+    }
+    o = acc / max(ws, vec3(1e-6));
+    if (any(isnan(o)) || any(isinf(o)))
+        return false;
+    o = clamp(o, vec3(0.0), vec3(64000.0));
+    return true;
+}
+// LENSFX: the PC's two vignettes (film.rs composite): natural, cos^4 of the angle off the axis (fxb.y the amount, fxb.z
+// tan of half the vertical field of view); the lens's, 1 - amount x the radius^2 (1 at the corners). At the pixel's own
+// place (not bent), on scene-linear light (no k: the factor is the same at any exposure)
+float fx_vig(vec2 uv, float asp, float rn2)
+{
+    const vec2 tf = (uv * 2.0 - 1.0) * vec2(fxb.z * asp, fxb.z);
+    const float c2 = 1.0 / (1.0 + dot(tf, tf));
+    return mix(1.0, c2 * c2, fxb.y) * clamp(1.0 - fxb.x * rn2, 0.0, 1.0);
 }
 // F4u: scene-linear grade. c >= 0; sm = the scene's smoothed mean luminance (the pivot)
 vec3 f4u_grade(vec3 c, float sm, float con, float vib)
@@ -155,18 +282,93 @@ void main()
     if (p.x >= int(width) || p.y >= int(height))
         return;
     const bool sharp = rcas_sharpness > 0.0; // enableSharpening = (sharpness != 0)
-    const bool tint = (grade & 0x1fffffu) != 0u && ((grade & 0x80000000u) == 0u || p.x * 2 < int(width));
-    if (!sharp && !tint) // the post kernel's picture stays
+    const bool left = p.x * 2 < int(width); // the test splits: the left half only
+    const bool tint = (grade & 0x1fffffu) != 0u && ((grade & 0x80000000u) == 0u || left);
+    const bool filmed = (film & 127u) != 0u && ((film & 0x80000000u) == 0u || left);
+    // G1 (THIET-KE-FILMOFF-1218.md 4): the film's effects run with the film colour OFF too, as on the PC - the grain
+    // word's bits 0-1 grain, 8 halo / bloom, 9 streak, 12-13 Lab, 14 mist; the film's branch runs for a film and / or them
+    const bool fx = (grain & 0x7383u) != 0u; // all38: + bit 7, Halation Wrap's passes ran
+    const bool run = filmed || fx;
+    // lens Step A (wl_lens.h wl_word); Step B, the depth of field's two passes: bit 23 the picture is bent already (no
+    // warp, no lateral colour, no history read: the last pass), bit 24 no light fall-off (the first pass)
+    const bool lens_on = (grade & 0x200000u) != 0u;
+    const bool lensed = lens_on && (grade & 0x800000u) == 0u;
+    const bool lit = lens_on && (grade & 0x1000000u) == 0u;
+    const bool geo = fxa.x > 0.0 || fxa.y > 0.0 || fxa.z > 0.0; // LENSFX: the reads' geometry, a vignette
+    const bool vig = fxb.x > 0.0 || fxb.y > 0.0;
+    const bool soft = fxa.w > 0.0 && (grain & 0x4000u) == 0u; // softlens: never with this block's mist
+    if (!sharp && !tint && !run && !lens_on && !geo && !vig && evmul == 0.0 && !soft) // the post kernel's picture stays
         return;
     const vec4 dst = imageLoad(rw_rcas_output, p); // the post kernel's picture (unsharpened), the game's alpha
     vec3 o = dst.rgb;
     bool have = false;
-    if (sharp)
+    // lens Step A: where this pixel's picture comes from (uvd), and over how many reads its colour spreads
+    const vec2 size = vec2(float(width), float(height));
+    const vec2 uv = (vec2(p) + 0.5) / size;
+    vec2 uvd = uv;
+    float amt = 0.0;
+    int nca = 1;
+    // LENSFX: the radius^2 from the middle, 0 there and 1 at the corners (film.rs rn2)
+    const float asp = size.x / size.y;
+    const vec2 da = (uv - 0.5) * vec2(asp, 1.0);
+    const float rn2 = dot(da, da) / (0.25 * (asp * asp + 1.0)), rn = sqrt(rn2);
+    if (lens_on)
+        wl_base = (grade & 0x400000u) != 0u ? 384 : 0;
+    // LENSFX (film.rs composite): barrel distortion on the lens's bend, the corners kept; then the radial blur (amt < 0:
+    // its length, a read every 1.5 px, 16 at most, nothing inside a quarter of the radius) in place of any lateral
+    // colour, or the lens's lateral colour (wl_ca_reads' sum) plus the chromatic aberration's share of the radius
+    if (lensed)
+        uvd = wl_warp(uv, asp);
+    if (fxa.x > 0.0)
+        uvd = 0.5 + (uvd - 0.5) * (1.0 + fxa.x * rn2) / (1.0 + fxa.x);
+    const float far = length((uvd - 0.5) * size);
+    if (fxa.z > 0.0)
+    {
+        amt = -fxa.z * clamp((rn - 0.25) / 0.75, 0.0, 1.0);
+        nca = clamp(int(ceil(-amt * far / 1.5)) + 1, 1, 16);
+    }
+    else if (lensed || fxa.y > 0.0)
+    {
+        if (lensed)
+            amt = wl_curve(length(wl_field(uv, asp)), 128).g;
+        amt += fxa.y * rn;
+        const int n = int(ceil(amt * far * 1.4)) + 1;
+        nca = n < 2 ? 1 : clamp(n, 5, 9);
+    }
+    const bool bent = lensed || geo; // the picture comes from uvd, not from p
+    if (sharp && nca == 1) // with the colour spread over several pixels there is no RCAS (wl_plain below)
     {
         vec3 r;
-        if (f4l_rcas(p, r))
+        if (bent ? wl_rcas(uvd * size - 0.5, r) : f4l_rcas(p, r))
         {
             o = r;
+            have = true;
+        }
+    }
+    if (bent && !have) // Sharpness OFF, the colour spread, or RCAS's NaN: the output's own picture is not warped
+    {
+        vec3 r;
+        if (wl_plain(uvd, nca, amt, size, r))
+        {
+            o = r;
+            have = true;
+        }
+    }
+    // lens Step A: the halation, the streak and the softness are read at the warped place
+    const ivec2 ph = bent ? clamp(ivec2(uvd * size), ivec2(0), ivec2(int(width) - 1, int(height) - 1)) : p;
+    // k (wf_k.glsl, Fable 12-16): byte 116's sign - fixed, auto (f446716), auto with the night cap (the default)
+    float k = 0.0;
+    if (run || soft) /* G1: the film's effects with the film OFF take k too */
+        k = wf_k(film_k, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                 wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+    // softlens (film.rs composite: `else if (K_SOFT > 0.0) L = lerp(L, at(t_mist[0], uvd), K_SOFT)`): after the reads,
+    // before F4u's grade and the film; the Gaussian of the mist's source (x k, capped) in temp B's level 1
+    if (soft && k > 1e-8 && !isinf(k))
+    {
+        const vec3 m = mix(o, wf_mist_g(ph, uvec2(width, height)) / k, fxa.w);
+        if (!any(isnan(m)) && !any(isinf(m)))
+        {
+            o = m;
             have = true;
         }
     }
@@ -179,6 +381,97 @@ void main()
             o = g;
             have = true;
         }
+    }
+    if (run)
+    {
+        // WindyFilm step 5b: halation and bloom, added to the film's light before its colour (film_dof.full.hlsl
+        // composite, HALMODE 1): this block's passes left their sum at a quarter of the output (f4_hal.comp)
+        const vec3 o0 = o; // Halation Wrap: the picture's own light, before the mist and the halation (as its mask's
+                           // source, f4_hal.comp mode 13); ph is above (softlens reads it too)
+        // FILM3: the mist filter, before the halo (the PC's order): its sum at 1/8 in temp B (grain word bit 14)
+        if ((grain & 0x4000u) != 0u && k > 1e-8 && !isinf(k))
+        {
+            const vec3 m = wf_mist(o * k, ph, uvec2(width, height), grain) / k;
+            if (!any(isnan(m)) && !any(isinf(m)))
+                o = m;
+        }
+        if ((grain & 0x100u) != 0u && k > 1e-8 && !isinf(k))
+        {
+            const vec3 h = wf_halo(ph, uvec2(width, height)) / k;
+            if (!any(isnan(h)) && !any(isinf(h)))
+                o += h;
+        }
+        // WindyFilm step 5c: the anamorphic streak, after the halo (as the PC's composite): its level 0 in temp A
+        if ((grain & 0x200u) != 0u && k > 1e-8 && !isinf(k))
+        {
+            const vec3 s = wf_streak(ph, uvec2(width, height)) / k;
+            if (!any(isnan(s)) && !any(isinf(s)))
+                o += s;
+        }
+        if (lit) // lens Step A: the light falls off before the film's colour
+            o *= wl_light(uv, size.x / size.y);
+        bool fin = true; // G1: with the film OFF its colour is no step (film.rs film_step), the rest follows as with it
+        if (filmed)
+        {
+            const vec3 f = wf_film((film >> 7 & 1u) * 35937u, o, k, float(int(film >> 8 & 15u) - 3),
+                                   float(film & 127u) * 0.01, 1.0 - float(film >> 12 & 127u) * 0.01,
+                                   1.0 - float(film >> 19 & 127u) * 0.01, (film >> 26 & 1u) != 0u ? WF_CAP_N : WF_CAP,
+                                   (film >> 27 & 1u) != 0u); // lutfix: a Film LUT can
+            fin = !any(isnan(f)) && !any(isinf(f));
+            if (fin)
+                o = f;
+        }
+        if (fin)
+        {
+            have = true;
+            // WindyFilm step 5e: Lab's bloom and halo (film.rs composite HALMODE >= 4), after the film colour and before
+            // the grain, on display codes: this block's passes left the glow at 1/8 (level 1), the halo at 1/4 (level 0)
+            if ((grain & 0x3000u) != 0u && k > 1e-8 && !isinf(k))
+            {
+                const vec3 l = wf_lab(o * k, p, uvec2(width, height), grain) / k;
+                if (!any(isnan(l)) && !any(isinf(l)))
+                    o = l;
+            }
+            // Halation Wrap (THIET-KE-LENSFX-1217.md 7.2; film.rs composite HALMODE 3), after Lab, before the grain: the
+            // grain word's bit 7 (its passes ran), 15 (the mask in level 1), 16..23 its strength x 32
+            if ((grain & 0x80u) != 0u && k > 1e-8 && !isinf(k))
+            {
+                const vec3 l = wf_wrap(o * k, o0 * k, ph, uvec2(width, height), grain) / k;
+                if (!any(isnan(l)) && !any(isinf(l)))
+                    o = l;
+            }
+            // LENSFX: the two vignettes, after the film colour and Lab, before the grain (film.rs composite)
+            if (vig)
+                o *= fx_vig(uv, asp, rn2);
+            // hdrsdr (Fable's FABLE-HDRSDR-DESIGN-1217.md): the HDR-only trim, after the film's colour and Lab's glow,
+            // before the grain (the grain keeps its own level). hdrmatch: UBO bytes 224..239, its own (wf_film.glsl
+            // WF_HDRMATCH, inline); all 0 in every SDR block - skipped, SDR untouched
+            WF_HDRMATCH(o, k, hdrmatch)
+            // WindyFilm step 5a: the grain, last (as on the PC), on the film's light; the tone's template is this
+            // block's (f4_grain.comp ran right before; Even and Lab, 5d, need none) - grain is 0 when the block has no
+            // grain
+            if ((grain & 3u) != 0u && k > 1e-8 && !isinf(k))
+            {
+                const vec3 g = wf_grain_add(o * k, p, grain, frame, gx0, gx1) / k;
+                if (!any(isnan(g)) && !any(isinf(g)))
+                    o = g;
+            }
+        }
+    }
+    else if (lit) // lens Step A, no film: the light falls off last
+    {
+        o *= wl_light(uv, size.x / size.y);
+        have = true;
+    }
+    if (!run && vig) // LENSFX, no film and no effect: the vignettes last
+    {
+        o *= fx_vig(uv, asp, rn2);
+        have = true;
+    }
+    if (evmul != 0.0) // O17: the live exposure, the very last step (after the film, the vignettes, the trim, the grain)
+    {
+        o *= evmul;
+        have = true;
     }
     if (!have)
         return;

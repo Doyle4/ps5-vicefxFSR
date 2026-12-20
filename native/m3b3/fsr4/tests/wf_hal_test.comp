@@ -1,0 +1,19 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// wf_hal_test.comp: the composite's halo and streak reads (wf_hal.glsl wf_halo, wf_streak, as f4_rcas.comp calls
+// them) at a list of output pixels, for wf_hal_test.cpp: two vec4 an item
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Hal { uint wf_h[]; };
+layout(set = 0, binding = 1, std430) readonly buffer In { ivec4 it[]; }; // x, y, output w, h
+layout(set = 0, binding = 2, std430) writeonly buffer Out { vec4 o[]; };
+layout(push_constant) uniform Pc { uint n; };
+#define WF_HBUF wf_h
+#include "../wf_hal.glsl"
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= n)
+        return;
+    o[2u * i] = vec4(wf_halo(it[i].xy, uvec2(it[i].zw)), 0.0);
+    o[2u * i + 1u] = vec4(wf_streak(it[i].xy, uvec2(it[i].zw)), 0.0);
+}

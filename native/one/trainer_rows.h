@@ -109,11 +109,12 @@ static inline int tr_detour_steps(const uint8_t *orig, const uint8_t *patch, siz
 #define TR_THUNK_FILE "/data/ps5-framegen-logs/ps5-trainer-thunk.txt"
 #define TR_THUNK_MAGIC 0x314B4E5548545254ull  /* "TRTHUNK1": the 8 bytes right before tr_scriptcall_thunk */
 #define TR_GGT_MAGIC 0x31544747545254ull      /* "TRTGGT1\0": the 8 bytes right before tr_ggt_entry */
-#define TR_SHARED_MAGIC 0x3252485354525452ull /* "RTRTSHR2": the first word of the module's tr_shared (round 2) */
+#define TR_SHARED_MAGIC 0x3352485354525452ull /* "RTRTSHR3": the first word of the module's tr_shared (F8.5) */
 #define TR_THUNK_HEAD 0x08EC8348u             /* tr_scriptcall_thunk's first 4 bytes: sub rsp, 8 */
 /* in the module's data; the payload writes bound, then seen, then (once the jump is in) anchor. Round 2
- * (THIET-KE-TRAINER2.md 2.2): bound and seen are 64-bit (the natives no longer fit 32 bits) and the mark is RTRTSHR2,
- * so a payload of round 1 never writes into a module of round 2 or the reverse (the payload checks the mark first) */
+ * (THIET-KE-TRAINER2.md 2.2): bound and seen are 64-bit (the natives no longer fit 32 bits). F8.5: the module writes
+ * quiet / quiet_why, the payload reads them; the mark is RTRTSHR3, so a payload of round 2 never reads past a round 3
+ * module's words or the reverse (the payload checks the mark first) */
 struct tr_shared
 {
     uint64_t magic;
@@ -123,15 +124,54 @@ struct tr_shared
     uint32_t fail;      /* the payload's reason when there is none (TR_FAIL_*) */
     uint32_t season_ok; /* 1: the season setter and its lock calls hold the expected bytes (ViceTuner port V6) */
     uint32_t spawn_ok;  /* 1: the game's vehicle cheat function and its handle word hold the expected bytes (T9) */
+    uint32_t quiet;     /* F8.5, the module: 1 while the launch has settled (tr_quiet_decide), the jump may go in */
+    uint32_t quiet_why; /* F8.5, the module: why not yet (TR_Q_*), for the payload's log */
 };
 enum
 {
     TR_FAIL_NONE,
-    TR_FAIL_BYTES,   /* the tick point's bytes are not the expected ones */
-    TR_FAIL_WRITE,   /* the write into the game's code failed (put back) */
-    TR_FAIL_GATE,    /* PLAYER_PED_ID / IS_SCREEN_FADED_IN not found: a tick would do nothing */
-    TR_FAIL_ELSEWHERE /* the tick point already jumps somewhere else */
+    TR_FAIL_BYTES,    /* the tick point's bytes are not the expected ones */
+    TR_FAIL_WRITE,    /* the write into the game's code failed (put back) */
+    TR_FAIL_GATE,     /* PLAYER_PED_ID / IS_SCREEN_FADED_IN not found: a tick would do nothing */
+    TR_FAIL_ELSEWHERE, /* the tick point already jumps somewhere else */
+    TR_FAIL_BUSY      /* F8.5: the launch did not settle within TR_QUIET_WAIT_S: no jump this launch */
 };
+
+/* ---- F8.5: the jump goes in only once the launch has settled ----
+ * 12-17 (FIND-lsfg-crash-xo-1217.md): the jump written while our launch compiles ran (FSR4 rcas, LSFG's 76 kernels,
+ * the chain builds) crashed the game in ~20-40 % of launches (an XO fault on a game thread at 0x15f1c4b, 2-5 log lines
+ * after "detour in"); written on a light launch, 0 of 10; the switch off, 0 of 6. So the payload reads the natives at
+ * once but writes the jump only when the module says the launch is quiet: up a while, no heavy call on the frame
+ * worker (a compile, a build: TR_BUSY_CALL_MS or more) for TR_QUIET_MS, the game's render reset closed, no LSFG build
+ * still to come. Bounded: TR_QUIET_WAIT_S, then no tick this launch (the State row says so). */
+#define TR_QUIET_START_MS 20000u /* the module up at least this long (the launch's first compiles come in its first s) */
+#define TR_QUIET_MS 10000u       /* no heavy call on the worker for this long (LSFG's 120-frame gate is ~3.5 s) */
+#define TR_BUSY_CALL_MS 100u     /* a call on the worker this long is a compile or a build (a switches poll: ~3 ms) */
+#define TR_QUIET_WAIT_S 300      /* the payload's bound, from the natives read */
+enum
+{
+    TR_Q_SETTLED,
+    TR_Q_STARTING, /* the module started less than TR_QUIET_START_MS ago */
+    TR_Q_RESET,    /* the game's render reset is asked for or running */
+    TR_Q_LSFG,     /* the LSFG build is still to come */
+    TR_Q_BUILD,    /* a heavy call on the worker less than TR_QUIET_MS ago */
+    TR_Q_COUNT
+};
+static const char *const TR_Q_NAMES[TR_Q_COUNT] = {"settled", "the module started less than 20 s ago",
+                                                    "the game's render reset is open", "the LSFG build is still to come",
+                                                    "a compile or a build ran in the last 10 s"};
+static inline int tr_quiet_decide(uint64_t up_ms, uint64_t since_busy_ms, int reset_open, int lsfg_to_come)
+{
+    if (up_ms < TR_QUIET_START_MS)
+        return TR_Q_STARTING;
+    if (reset_open)
+        return TR_Q_RESET;
+    if (lsfg_to_come)
+        return TR_Q_LSFG;
+    if (since_busy_ms < TR_QUIET_MS)
+        return TR_Q_BUILD;
+    return TR_Q_SETTLED;
+}
 static inline int tr_thunk_format(char *buf, size_t cap, uint64_t thunk, uint64_t ggt, uint64_t shared)
 {
     const int n = snprintf(buf, cap, "thunk=%#llx ggt=%#llx shared=%#llx\n", (unsigned long long)thunk,

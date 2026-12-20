@@ -3,6 +3,7 @@
 #define M2INJ_VERIFY one_verify_game /* ps5fg.c (checks.inc): the game-version check before any write */
 #define M2INJ_PATCH one_patch_game   /* ps5fg.c (patches.inc): the game patches switched on, before the check */
 #define M2INJ_LOG one_log_line       /* ps5fg.c: m2inj's lines in the loader log too (players read that file) */
+#define M2INJ_MARK one_em_mark       /* ps5fg.c (early_mark.h): fsync'd marks of m2inj's first steps (earlymark-1219) */
 #define M2INJ_CAVE one_cave_reghook  /* ps5fg.c (cave.inc): the reghook blob's place, around other mods (v0.6) */
 uintptr_t one_cave_reghook(int pid, uintptr_t base);
 /* VI-Patch step 2 (ps5fg.c codemem.inc): the first stage's setup and its handshake in the registration wait */

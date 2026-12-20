@@ -718,10 +718,50 @@ static void test_keys()
     const int n = snprintf(line, sizeof(line),
                            "v=1 seq=18446744073709551615 fg=1 eng=fsr3 gens=1 base=4294967295 out=4294967295 "
                            "real=4294967295 total=4294967295 hz=4294967295 hdr=1 ul=-2 ups=fsr4full rin=65535x65535 "
-                           "rout=65535x65535%s dyn=%s\n",
+                           "rout=65535x65535%s dyn=%s taafilm=1\n",
                            " draws=4294967295 dapx=100 prims=4000000000 papx=100 gpu=4294967295 gb=100 gfg=4294967295",
                            "x4294967295");
     CHECK(n > 0 && n < (int)sizeof(line), "the longest line fits 420");
+}
+
+/* cargloss's hook: a pixel program's SH table (op 0x63, regs 0x8 / 0x9 first) is reported, others are not, and the walk's
+ * counts are the same with the hook set */
+static std::vector<std::pair<uint64_t, uint32_t>> g_sh;
+static void sh_cb(void *, uint64_t t, uint32_t n) { g_sh.push_back({t, n}); }
+static void test_sh_table()
+{
+    mem m;
+    const uint64_t PS = m.place({0x8u, 0x106dbd0eu, 0x9u, 0u, 0xau, 0x22c0316u, 0xbu, 0x10u, 0xcu, 0u, 0xdu, 0u});
+    const uint64_t VS = m.place({0x48u, 0x106dbd0fu, 0x49u, 0u, 0x4au, 0u, 0x4bu, 0u});
+    const uint64_t CS = m.place({0x20cu, 0x106dbd10u, 0x20du, 0u});
+    W b;
+    add(b, {hdr(0x63, 5), (uint32_t)PS, (uint32_t)(PS >> 32), 0u, 6u});
+    add(b, {hdr(0x63, 5), (uint32_t)VS, (uint32_t)(VS >> 32), 0u, 4u});
+    add(b, {hdr(0x63, 5), (uint32_t)CS, (uint32_t)(CS >> 32), 0u, 2u});
+    add(b, {hdr(0x63, 5), 0x1000u, 0x77u, 0u, 6u});                     /* not readable */
+    add(b, {hdr(0x63, 5), (uint32_t)PS, (uint32_t)(PS >> 32), 0u, 99u}); /* records out of reason */
+    add(b, {hdr(0x63, 5), (uint32_t)PS, (uint32_t)(PS >> 32), 0u, 6u});
+    auto_n(b, 3);
+    std::vector<W> bufs{b};
+    for (int i = 0; i < 16; i++)
+    {
+        W g;
+        release(g);
+        bufs.push_back(g);
+    }
+    chain c = make_chain(m, bufs);
+    setup(g_w, m);
+    CHECK(rs_walk_frame(&g_w, c.kick_a, (uint32_t)c.kick_w.size(), c.kick_w.data()), "kept without the hook");
+    const uint32_t draws = g_w.draws, links = g_w.links;
+    const uint64_t words = g_w.words;
+    setup(g_w, m);
+    g_w.sh_table = sh_cb;
+    g_sh.clear();
+    CHECK(rs_walk_frame(&g_w, c.kick_a, (uint32_t)c.kick_w.size(), c.kick_w.data()), "kept with the hook");
+    CHECK(g_sh.size() == 2 && g_sh[0].first == PS && g_sh[0].second == 6u && g_sh[1].first == PS,
+          "the pixel program's table reported (twice: the walk does not dedupe), the VS / CS / bad ones not");
+    CHECK(g_w.draws == draws && g_w.links == links && g_w.words == words, "the walk's counts unchanged by the hook");
+    CHECK(g_w.sh_table == sh_cb, "the hook survives the walk's reset");
 }
 
 int main()
@@ -738,6 +778,7 @@ int main()
     test_gpu();
     test_gpu_busy();
     test_keys();
+    test_sh_table();
     printf("rstat_walk_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

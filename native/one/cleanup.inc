@@ -34,6 +34,7 @@ static const char *const FG_CLEANUP_NAMES[] = {
     "ps5-fg-uidesc.txt",  /* a hand-written UI layer, which overrides the automatic search */
     /* captures and dumps */
     "ps5-fg-capture", "ps5-fg-replay", "ps5-fg-dcbdump", "ps5-fg-dcbdump-deep", "ps5-fg-dcbdump-noheap", "ps5-fg-thunt.txt",
+    "ps5-fg-cgprobe", /* probe cgp1 (dcbprobe.inc's cgprobe.inc): one run per switch, removed when armed */
     "ps5-mv-calib",
     /* test overrides */
     "ps5-fg-allow-weather-fix"};

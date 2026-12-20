@@ -47,7 +47,7 @@ ULTRA_4U = '--ultra-4u' in sys.argv[1:]
 MODEL_DIR = {'quality': '', 'native': 'model_native/', 'ultraperf': 'model_ultraperf/'}   # relative to p2/
 PREFIX = {'native': 'n_', 'ultraperf': 'u_'}   # the file names of a model's kernels / weights here
 ARGS = [x for x in sys.argv[1:] if not x.startswith('--')]
-ROOT = ARGS[1] if len(ARGS) > 1 else '/mnt/d/Claude/portable-setup/ps5-fsr4-lite'
+ROOT = ARGS[1] if len(ARGS) > 1 else '/mnt/d/PS5mod/ViceFX/ps5-fsr4-lite'
 BASE = 'fp16P5h'
 # name, output, render, the share of the 4K grid the passes run over
 PAIRS = (('P5h_q', 2560, 1440, 1920, 1080, 2.0 / 3.0),

@@ -25,11 +25,32 @@
 #define TR_TP_AFTER_FRAMES 8            /* ... and until 8 frames after it */
 
 /* ---- what the payload writes (trainer_rows.h struct tr_shared; its address is in TR_THUNK_FILE) ---- */
-static volatile tr_shared g_tr_shared __attribute__((used, aligned(64))) = {TR_SHARED_MAGIC, 0, 0, 0, 0, 0, 0};
+static volatile tr_shared g_tr_shared __attribute__((used, aligned(64))) = {TR_SHARED_MAGIC, 0, 0, 0, 0, 0, 0, 0,
+                                                                            TR_Q_STARTING};
 static inline bool tr_bound(uint64_t need)
 {
     return (g_tr_shared.bound & need) == need;
 }
+
+/* ---- F8.5: when the launch has settled (trainer_rows.h tr_quiet_decide): the payload writes the tick's jump only
+ * then. A call on the frame worker that takes TR_BUSY_CALL_MS or more (a compile, a build: the switches poll with
+ * LSFG's / FSR3's / MOTION's builds in it, FSR4's build steps) marks the launch busy; tr_poll publishes the rest. ---- */
+static volatile uint64_t g_tr_busy_t = 0; /* tsc at the end of the last heavy call */
+static volatile uint32_t g_tr_busy_ms = 0; /* how long it took, and where (for the wait's log) */
+static const char *volatile g_tr_busy_at = "";
+struct tr_busy_probe
+{
+    uint64_t t0;
+    const char *at;
+    explicit tr_busy_probe(const char *where) : t0(tsc()), at(where) {}
+    ~tr_busy_probe()
+    {
+        const uint64_t t1 = tsc();
+        const uint64_t ns = TSC_NS(t0, t1);
+        if (ns >= (uint64_t)TR_BUSY_CALL_MS * 1000000ull)
+            g_tr_busy_ms = (uint32_t)(ns / 1000000ull), g_tr_busy_at = at, g_tr_busy_t = t1;
+    }
+};
 
 /* ---- the tick's entries, in our code: the payload writes "movabs r11, entry ; jmp r11" over the game's first bytes.
  * Each entry has an 8-byte mark right before it, which the payload checks before it writes the jump. ---- */
@@ -1299,6 +1320,7 @@ static void tr_publish(void)
          g_tr_sw_launch ? "switched on" : "off");
     tr_page_state ps = {};
     ps.state = TR_ST_NOTSTORY, ps.why = TR_WHY_NOT_STORY, ps.clock = g_tr_clock_txt[0];
+    ps.light_shown = tc_row_shown() ? 1 : 0, ps.light_val = tc_row_val(), ps.light_rs = tc_row_rs(); /* tclight.inc */
     for (int k = 0; k < TR_NSLOTS; k++)
         ps.slot_used[k] = g_tr_slots[k].used != 0, ps.slot_txt[k] = g_tr_slot_txt[k];
     md_build_tr_page(ps); /* before the pad hook and the first poll: the page always has its rows */
@@ -1970,11 +1992,51 @@ static bool tr_season_cycle(uint32_t *cyc)
     return true;
 }
 
+#if G6_FSR4_F4 && G6_FSR4_FG && G6_FSR4_LSFG
+static bool f4t_build_to_come(void); /* fsr4/fsr4_f4t.inc (included later): LSFG's build is still to come */
+#endif
+/* F8.5: the launch's state for the payload (trainer_rows.h tr_quiet_decide), every poll */
+static void tr_quiet_publish(uint64_t now)
+{
+    static uint64_t up_t = 0;
+    static int last_q = -1;
+    if (!up_t)
+        up_t = now;
+    const uint64_t busy = g_tr_busy_t;
+    const uint64_t from = busy && busy > up_t ? busy : up_t;
+    const uint64_t up_ms = TSC_NS(up_t, now) / 1000000ull;
+    const uint64_t since_busy_ms = now > from ? TSC_NS(from, now) / 1000000ull : 0;
+    int reset_open = 0, lsfg = 0;
+#if G6_MVVIEW
+    reset_open = g_ul_req_open || *(volatile uint8_t *)(uintptr_t)UL_RESET_PENDING != 0 ||
+                 *(volatile uint8_t *)(uintptr_t)UL_IN_RESET != 0 || ul_menu_state() == 1;
+#endif
+#if G6_FSR4_F4 && G6_FSR4_FG && G6_FSR4_LSFG
+    lsfg = f4t_build_to_come();
+#endif
+    const int q = tr_quiet_decide(up_ms, since_busy_ms, reset_open, lsfg);
+    g_tr_shared.quiet_why = (uint32_t)q;
+    g_tr_shared.quiet = q == TR_Q_SETTLED ? 1u : 0u;
+    static uint64_t said_busy_t = 0;
+    if (g_tr_shared.seen && !g_tr_shared.anchor) /* only while the payload waits on it */
+    {
+        if (q != last_q)
+            flog(TR_LOG, "trainer: the launch, for the tick's jump (F8.5): %s (up %.1f s)\n", TR_Q_NAMES[q],
+                 (double)up_ms / 1000.0);
+        if (busy && busy != said_busy_t)
+            flog(TR_LOG, "trainer: busy: %s took %u ms (up %.1f s)\n", g_tr_busy_at, g_tr_busy_ms,
+                 (double)up_ms / 1000.0);
+        said_busy_t = busy;
+    }
+    last_q = q;
+}
+
 static void tr_poll(void)
 {
     const uint64_t now = tsc();
     static bool first = true;
     static bool words_logged = false;
+    tr_quiet_publish(now);
     if (first)
     {
         first = false;
@@ -2346,7 +2408,9 @@ static void tr_poll(void)
     {
         s.state = TR_ST_CLOCK;
         s.why = !g_tr_sw_launch ? (sw_now ? TR_WHY_SW_NEXT : TR_WHY_SW_OFF)
-                : !g_tr_shared.anchor ? (sw_now ? TR_WHY_NOT_IN : TR_WHY_SW_OFF)
+                : !g_tr_shared.anchor ? (!sw_now                                                          ? TR_WHY_SW_OFF
+                                         : g_tr_shared.seen && g_tr_shared.fail == TR_FAIL_NONE ? TR_WHY_WAIT
+                                                                                                : TR_WHY_NOT_IN)
                                       : TR_WHY_NO_TICK;
     }
     s.bound = g_tr_shared.bound;
@@ -2361,6 +2425,7 @@ static void tr_poll(void)
         s.hold[h] = __atomic_load_n(&g_tr_hwant[h], __ATOMIC_ACQUIRE);
     s.freeze = g_tr_freeze_want != 0;
     s.in_veh = g_tr_in_veh;
+    s.light_shown = tc_row_shown() ? 1 : 0, s.light_val = tc_row_val(), s.light_rs = tc_row_rs(); /* tclight.inc */
     {
         const int h = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_HOUR);
         const int m = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_MINUTE);

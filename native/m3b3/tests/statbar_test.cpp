@@ -44,7 +44,8 @@ enum
     B_APU = 1u << 12,
     B_OUT = 1u << 13,
     B_GPU_PCT = 1u << 14, /* F5f: GPU busy %, a second cont field under GPU */
-    B_ALL = (1u << 15) - 1u
+    B_FG = 1u << 15,      /* FG: the generator named ("MOTION X4", the widest) - else only "OFF" when fg is off */
+    B_ALL = (1u << 16) - 1u
 };
 
 static md_stats_view view(unsigned m, int bottom)
@@ -82,6 +83,8 @@ static md_stats_view view(unsigned m, int bottom)
         v.hdr = 1;
     if (m & B_GPU_PCT)
         v.gpu_pct = 100; /* the widest */
+    if (m & B_FG)
+        v.fg_eng = 1, v.fg_gens = 3;
     v.bottom = bottom != 0;
     return v;
 }
@@ -126,6 +129,30 @@ int main()
         const bool any = (m & ~(unsigned)B_GEN0) != 0 || !v.fg_on;
         check(any ? rows >= 1 : rows == 0, "F5h: rows when values are there", m, bottom);
         check(rows <= 3, "F5h: at most three rows with GEN's (X2/30)", m, bottom);
+    }
+    /* FG: every generator and count, and values out of range, with every other field (the widest bar) */
+    for (int e = -1; e <= 4; e++)
+        for (unsigned g = 0; g <= 11u; g++)
+            for (int on = 0; on <= 1; on++)
+            {
+                md_stats_view v = view(B_ALL & ~(unsigned)B_GEN0, on);
+                v.fg_on = on != 0, v.fg_eng = e, v.fg_gens = g;
+                const int rows = md_render_bar(g_cv, v);
+                check(rows >= 1 && rows <= 3, "FG: any generator / count fits the bar's three rows", (unsigned)(e + 1) << 8 | g, on);
+            }
+    /* FG needs F4's fresh numbers: without them the field is left out (an empty bar stays empty) */
+    {
+        md_stats_view v = view(0, 0);
+        v.f4 = false, v.fg_eng = 3, v.fg_gens = 1;
+        check(md_render_bar(g_cv, v) == 0, "FG: nothing without F4's numbers", 0, 0);
+        v.f4 = true;
+        check(md_render_bar(g_cv, v) == 1, "FG alone: one row", 0, 0);
+    }
+    /* FG with frame generation on but no generator known yet: left out */
+    {
+        md_stats_view v = view(0, 0);
+        v.fg_eng = 0, v.fg_gens = 1;
+        check(md_render_bar(g_cv, v) == 0, "FG: an unknown generator is left out", 0, 0);
     }
     if (g_fail)
     {

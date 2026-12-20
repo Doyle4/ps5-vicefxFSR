@@ -314,11 +314,23 @@ static void test_handshake(void) {
     CHECK(offsetof(struct tr_shared, bound) == 8 && offsetof(struct tr_shared, seen) == 16 &&
               offsetof(struct tr_shared, anchor) == 24 && offsetof(struct tr_shared, fail) == 28 &&
               offsetof(struct tr_shared, season_ok) == 32 && offsetof(struct tr_shared, spawn_ok) == 36 &&
-              sizeof(struct tr_shared) == 40 && sizeof(((struct tr_shared *)0)->bound) == 8,
+              offsetof(struct tr_shared, quiet) == 40 && offsetof(struct tr_shared, quiet_why) == 44 &&
+              sizeof(struct tr_shared) == 48 && sizeof(((struct tr_shared *)0)->bound) == 8,
           "the shared words' places");
     CHECK(TR_THUNK_MAGIC != TR_GGT_MAGIC && TR_THUNK_MAGIC != TR_SHARED_MAGIC, "three different marks");
-    CHECK(TR_SHARED_MAGIC == 0x3252485354525452ull && TR_SHARED_MAGIC != 0x3152485354525452ull,
-          "the round 2 mark (RTRTSHR2), not round 1's: an old payload refuses the new module");
+    CHECK(TR_SHARED_MAGIC == 0x3352485354525452ull && TR_SHARED_MAGIC != 0x3252485354525452ull &&
+              TR_SHARED_MAGIC != 0x3152485354525452ull,
+          "the F8.5 mark (RTRTSHR3), not round 1's or 2's: an old payload refuses the new module");
+    /* F8.5: the jump goes in only once the launch has settled */
+    CHECK(tr_quiet_decide(19999, 60000, 0, 0) == TR_Q_STARTING, "Q: up < 20 s waits, whatever else");
+    CHECK(tr_quiet_decide(20000, 60000, 1, 0) == TR_Q_RESET, "Q: the game's reset open waits");
+    CHECK(tr_quiet_decide(20000, 60000, 0, 1) == TR_Q_LSFG, "Q: an LSFG build to come waits");
+    CHECK(tr_quiet_decide(60000, 9999, 0, 0) == TR_Q_BUILD, "Q: a build less than 10 s ago waits");
+    CHECK(tr_quiet_decide(20000, 10000, 0, 0) == TR_Q_SETTLED, "Q: 20 s up, 10 s quiet, nothing open: settled");
+    CHECK(tr_quiet_decide(20000, 10000, 1, 1) == TR_Q_RESET, "Q: the reset is named before LSFG");
+    for (int q = 0; q < TR_Q_COUNT; q++)
+        CHECK(TR_Q_NAMES[q] && TR_Q_NAMES[q][0], "Q: every reason has its words (%d)", q);
+    CHECK(TR_FAIL_BUSY == TR_FAIL_ELSEWHERE + 1, "Q: TR_FAIL_BUSY appended, the older codes keep their numbers");
 }
 
 /* V6 (ViceTuner port): the Season row's table, the three guard words, the cycle walk, the pick file */

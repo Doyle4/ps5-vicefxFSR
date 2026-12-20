@@ -180,8 +180,8 @@ static void test_repo_xml(const char *path) {
         n++;
     }
     /* 29 since the ViceTuner port's V1 (Field of view 70 / 80 / 90 %), 31 with V2 (Quality lock, LOD lock): one entry for
-     * each of game_patches.h's, as make_xml.py writes both */
-    CHECK(n == GP_COUNT, "%d entries in the repo's XML (%d expected: with pssr-35, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the seven Field of view, Lighter shadows, No vignette, No dark edges, No depth of field and No lens flare)", n, GP_COUNT);
+     * each of game_patches.h's, as make_xml.py writes both - but fov-100, the lens's own view's (C table only) */
+    CHECK(n == GP_XML_COUNT && GP_XML_COUNT == GP_COUNT - 1, "%d entries in the repo's XML (%d expected: with pssr-35, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the seven Field of view, Lighter shadows, No vignette, No dark edges, No depth of field and No lens flare)", n, GP_XML_COUNT);
     /* every built-in patch is one of the repo XML's entries, line for line (make_xml.py made both) */
     free(b);
     printf("repo XML: %d entries\n", n);
@@ -419,8 +419,8 @@ static void test_apply(const char *repo_xml) {
 
     up_load();
     CHECK(up_nfiles == 2, "files read %d (the other game's is skipped)", up_nfiles);
-    CHECK(up_n == GP_COUNT + 14, "entries %d (%d + 14: the duplicate once, Weather and the two ImageBase 0 included)", up_n,
-          GP_COUNT);
+    CHECK(up_n == GP_XML_COUNT + 14, "entries %d (%d + 14: the duplicate once, Weather and the two ImageBase 0 included)", up_n,
+          GP_XML_COUNT);
     /* V0.10 TEST 2: the repo's own Story Mode Weather Fix entry hooks 0x0191bf25 too - on this page it points to the
      * built-in row like any XML Weather fix */
     CHECK(find("Story Mode Weather Fix") && find("Story Mode Weather Fix")->state == UP_NA &&

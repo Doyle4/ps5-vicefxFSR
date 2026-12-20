@@ -32,12 +32,16 @@ int32_t sceKernelAllocateDirectMemory(int64_t, int64_t, size_t len, size_t, int,
     *phys = 0x1000;
     return 0;
 }
-int32_t sceKernelMapDirectMemory(void **addr, size_t len, int, int, int64_t, size_t)
+int32_t sceKernelMapDirectMemory(void **addr, size_t len, int, int, int64_t, size_t align)
 {
-    void *p = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    /* the console maps at the asked alignment (16 KiB pages); Linux mmap gives 4 KiB, so map more and align the base,
+     * or chunk-end offsets pick up padding the PS5 never has (heap_hold_test failed ~3 runs in 4 on a 5.15 WSL kernel) */
+    if (align < 4096)
+        align = 4096;
+    void *p = mmap(nullptr, len + align, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED)
         return -1;
-    *addr = p;
+    *addr = (void *)(((uintptr_t)p + align - 1) & ~(uintptr_t)(align - 1));
     return 0;
 }
 }

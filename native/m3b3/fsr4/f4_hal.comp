@@ -1,0 +1,472 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+// f4_hal.comp - WindyFilm step 5b: halation and bloom (film_dof.full.hlsl's prefilter, downsample and blur, as
+// wf_hal.h plans them), one pass a dispatch, its UBO slice saying which:
+//   0 prefilter: a quarter of the output, each texel the mean of its 4 x 4 pixels' light x k over the knee (at most 32)
+//   1 halve: a level from the one above it, 2 x 2 means
+//   2 across: the level's one or two Gaussians along x into the temporaries A, B (outside the level reads 0, still
+//     in the weights, as film.rs's bases)
+//   3 down: the temporaries' Gaussians along y, each x its 3x3 weights, + the drive itself x its weights (level 0's
+//     narrowest bases), + the coarser level bilinear; written over the level's drive (its last reader is this texel)
+// Step 5c, the anamorphic streak (film_dof.full.hlsl streak_src / streak_down / streak_up), in the temporaries:
+//   4 source: a quarter of the output, each texel the mean of its 4 x 4 pixels' light over the threshold (each at
+//     most luma 64; outside the picture 0)
+//   5 halve: a level half as wide, 2 texels across (the one past the edge 0)
+//   6 sum: a row a workgroup, read whole into shared memory, then each texel its Gaussian along x (sigma 2) x the
+//     level's weight + the coarser level (bilinear along x), tinted and x the gain at level 0; written in place
+//   10 the flare's copies (THIET-KE-FLARE-1217.md 2.3): the source level (temp B) + four copies of it, each the light
+//     at its place from the middle / (fx, fy), 21 bilinear taps (7 down 0.8 texels apart x 3 across 1.6 apart; outside
+//     the picture 0, still in the weights), x z (already / the weights' sum); into temp A, where the streak runs on
+// The buffer: the levels and the temporaries, R11G11B10 floats in a uint (wf_hal.glsl). wf_hal.h's wf_hpass_cpu
+// mirrors it for the host test. 64 threads a group: 8 x 8 texels (modes 0-5), or a row (6) - wf_hal.h wf_hgroups.
+// Step 5e, Lab (Fable's FABLE-WINDYFILM-LABFX-1217.md; film.rs prefilter's Lab drive and lab_layer):
+//   7 Lab's bloom drive: a quarter of the output, each texel the mean of its 4 x 4 pixels' display codes / 255 where
+//     the pixel's light (x k; B&W: its luma) is at the knee (ps.w) or over, else 0
+//   8 Lab's halation layer: a quarter of the output, four samples of 2 x 2 pixel means each: their codes, bloomed by
+//     the glow (level 1 bilinear, flag 4; ease ps.y), x a smoothstep in stops over grey (ma[0].xy), red-weighted,
+//     ^ ma[0].z; in R
+//   flag 32 on modes 2 and 3: the blur holds the edge (clamped reads, film-lab's); flag 64 on 7 and 8: B&W
+// FILM3, the mist filter (film.rs mist_src; THIET-KE-FILM3-1217.md 3.3):
+//   9 the mist's source: an eighth of the output, each texel the mean of its 8 x 8 pixels' light x k, each at most
+//     ps.w (16), x 1 (White) or, flag 128, Black's ln^2 / (ln^2 + 0.0144) of its light (ln = luma / 1.8996)
+// fx3 (Fable's FABLE-FLARE-1217.md 2.1), the streak's energy steadied, its shape this frame's - right after mode 4, on
+// the source (temp A; with the flare temp B, before its copies); a grid of nodes, one per 8 x 8 source texels, 3 floats a node (B the temporal
+// mean of its energy, E this frame's, a the rate used) in this buffer past the levels (wf_hal.h wf_fe_off):
+//   11 a node (dw x dh the grid, dst its offset; sw x sh, src the source): E = its 16 x 16 texels' luma, tent-weighted;
+//     m = |E - B| / (E + B + eps); a = mix(A0, 1, smoothstep(M_LO, M_HI, m)); B += a (E - B). ps.x A0, ps.y eps,
+//     ma[0] (M_LO, M_HI, G_MIN, G_MAX). A first frame, a cut, a new or a gone light: m near 1, a = 1, B = E
+//   12 a source texel (dw x dh, dst the source; sw x sh the grid, pc.z its offset): x the tent-weighted sum of its 4
+//     nodes' clamp((B + eps) / (E + eps), G_MIN, G_MAX); a texel of 0 (nearly all) is left alone
+// flareskip (perf 12-20): mode 6's 13 weights exp(-0.125 t^2) in mb[0] (t 0..3) and mb[1].xyz (4..6), mode 10's
+// exp(-0.195 j^2) in mb[1] (j 0..3), from the CPU (wf_hal.h wf_hstreak_taps, wf_hflare_taps) - no exp() a tap; mode 10
+// with fx3's grid (pc.z its offset, pc.w its size w | h << 16, 0 none): a copy whose taps would read only texels of 0
+// (E = 0 at their nodes) is not summed - it adds exactly 0
+// Halation Wrap (THIET-KE-LENSFX-1217.md 7.2):
+//   13 its mask: a quarter of the output, each texel the mean of its 4 x 4 pixels' wrap_a (wf_hal.glsl) of their mean
+//     display code (light x k); in R. Its blur: modes 1, 2 and 3 as above (flags 8 | 32, identity rows)
+// k (modes 0, 4, 7, 8, 13, the light into the film): wf_k.glsl with ps.z = UBO byte 116's film_k and the block's exposure
+// state (binding 3) - the very k f4_rcas.comp divides the halo and the streak by (Fable's review 12-16, 3d).
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std140) uniform P { uvec4 pa; uvec4 pb; uvec4 pc; vec4 ps; vec4 ma[3]; vec4 mb[3]; vec4 mi[3]; };
+layout(set = 0, binding = 1, std430) buffer Hal { uint wf_h[]; };
+layout(set = 0, binding = 2, rgba16f) uniform readonly image2D src_img; // the game's TAA output (FSR4's post wrote it)
+layout(set = 0, binding = 3) uniform texture2D r_input_exposure; // the exposure state, texel 0 (f4_exp.comp)
+#define WF_HBUF wf_h
+#include "wf_hal.glsl"
+#include "wf_k.glsl"
+
+vec3 w3(vec4 m[3], vec3 c) { return vec3(dot(m[0].xyz, c), dot(m[1].xyz, c), dot(m[2].xyz, c)); }
+int radius(float s) { return clamp(int(ceil(3.0 * s)), 1, 18); } // WF_HMAXR
+float luma3(vec3 c) { return dot(c, vec3(0.30, 0.59, 0.11)); }
+// 5e: the halation layer of one sample of light L (x k, B&W done) - wf_hal.h wf_lab_layer_cpu
+float lab_layer(vec3 L, vec3 glow, bool hasg, float ease, float lo, float hi, float cv)
+{
+    if (!hasg && dot(L, WF_W601) <= 0.999)
+        return 0.0; // under the mask's start (0.18 x 2^(633/256) = 0.99917): 0 either way
+    const vec3 v = min(vec3(wf_to_code(L.r), wf_to_code(L.g), wf_to_code(L.b)), vec3(254.75));
+    vec3 v1 = v;
+    if (hasg)
+    {
+        v1 = wf_lab_bloom(v, glow, ease);
+        L += wf_gdelta(v, v1 - v);
+    }
+    const float m = smoothstep(lo, hi, log2(max(dot(L, WF_W601), 1e-6) / 0.18));
+    const float t = clamp((v1.r + 0.35 * v1.g + 0.1 * v1.b) / 255.0 * m, 0.0, 1.0);
+    return t > 0.0 ? pow(t, cv) : 0.0;
+}
+// fx3: a texel t's weight for node j on an axis of n nodes (8 texels a node, at the tiles' centres; the two weights of
+// a texel add to 1, also at the borders)
+float fe_w(int t, int j, int n)
+{
+    const float u = (float(t) + 0.5) * 0.125 - 0.5, j0 = floor(u), f = u - j0;
+    const int ja = clamp(int(j0), 0, n - 1), jb = clamp(int(j0) + 1, 0, n - 1);
+    return (ja == j ? 1.0 - f : 0.0) + (jb == j ? f : 0.0);
+}
+// the streak's row in packed words (wf_hpack), as the buffer holds them: mode 6 its level 0 at a 4K output (WF_SROWMAX
+// 960); streakfuse, mode 14: a row's levels side by side (at most 1926 words at 960) and two rows of sums behind them
+// (S14_RA: the odd levels', 480; S14_RB: the even levels' from 2, 240). The same 11 520 bytes as the vec3[960] before:
+// every mode's group asks the same shared memory
+shared uint s_w[2880];
+const uint S14_RA = 1936u, S14_RB = 2416u;
+
+void main()
+{
+    const uint mode = pa.x, dw = pa.y, dh = pa.z, dst = pa.w;
+    const uint sw = pb.x, sh = pb.y, src = pb.z, flags = pb.w;
+    if (mode == 14u) // streakfuse (perf 12-20): modes 5 and 6 of every level of row y in one group; pc.w the levels
+    {
+        // the levels below level 0 only ever meet their own row (the halving is across, the sums' coarser level is
+        // read at this very row: wf_hat's y weight is 0), so the row's group makes them in shared memory: each level's
+        // halving (mode 5) then the sums from the top level down (mode 6), every value through wf_hpack as the buffer
+        // held it - the words are those of the 2 nl - 1 passes. Only level 0's sums go to the buffer (temp A)
+        const uint y = gl_WorkGroupID.y, lid = gl_LocalInvocationIndex, nl = pc.w;
+        if (dw > 960u || y >= dh || nl < 1u || nl > 6u)
+            return;
+        for (uint x = lid; x < dw; x += 64u)
+            s_w[x] = wf_h[src + y * dw + x];
+        barrier();
+        uint pw = dw, po = 0u; // the level above's width and place in s_w (no arrays: all26)
+        for (uint i = 1u; i < nl; i++)
+        {
+            const uint w = (pw + 1u) / 2u, o = po + pw;
+            for (uint x = lid; x < w; x += 64u)
+            {
+                const vec3 a = wf_hunpack(s_w[po + 2u * x]),
+                           b = 2u * x + 1u < pw ? wf_hunpack(s_w[po + 2u * x + 1u]) : vec3(0.0);
+                s_w[o + x] = wf_hpack(0.5 * (a + b));
+            }
+            barrier();
+            pw = w, po = o;
+        }
+        for (int i = int(nl) - 1; i >= 0; i--)
+        {
+            uint w = dw, o = 0u;
+            for (int j = 0; j < i; j++)
+                o += w, w = (w + 1u) / 2u;
+            const uint wu = (w + 1u) / 2u;                          // level i + 1's width
+            const uint rd = (i & 1) != 0 ? S14_RA : S14_RB;         // level i's sums (i >= 1)
+            const uint ru = ((i + 1) & 1) != 0 ? S14_RA : S14_RB;   // level i + 1's
+            const bool up = i + 1 < int(nl);
+            const float sa = mi[i >> 2][i & 3]; // the level's weight (mode 6: ps.x)
+            for (uint x = lid; x < w; x += 64u)
+            {
+                vec3 acc = vec3(0.0);
+                float ws = 0.0;
+                for (int t = -6; t <= 6; t++)
+                {
+                    const int xx = int(x) + t, ta = abs(t);
+                    const float wt = ta < 4 ? mb[0][ta] : mb[1][ta - 4];
+                    ws += wt;
+                    if (xx >= 0 && xx < int(w))
+                        acc += wt * wf_hunpack(s_w[o + uint(xx)]);
+                }
+                acc *= sa / ws;
+                if (up) // wf_hat at row y of level i + 1's sums: the y weight 0, the row itself
+                {
+                    const float q = (float(x) + 0.5) * float(wu) / float(w) - 0.5, f = floor(q);
+                    const int p0 = int(f), mx = int(wu) - 1;
+                    acc += mix(wf_hunpack(s_w[ru + uint(clamp(p0, 0, mx))]), wf_hunpack(s_w[ru + uint(clamp(p0 + 1, 0, mx))]),
+                               q - f);
+                }
+                if (i == 0 && ps.y > 0.0)
+                {
+                    if ((flags & 16u) != 0u)
+                        acc = luma3(acc) * ma[0].xyz;
+                    acc *= ps.y;
+                }
+                if (i == 0)
+                    wf_h[dst + y * dw + x] = wf_hpack(acc);
+                else
+                    s_w[rd + x] = wf_hpack(acc);
+            }
+            barrier();
+        }
+        return;
+    }
+    if (mode == 6u) // the streak's sum: the whole group on row y (uniform: the UBO's)
+    {
+        const uint y = gl_WorkGroupID.y, lid = gl_LocalInvocationIndex;
+        if (dw > 960u || y >= dh)
+            return;
+        for (uint x = lid; x < dw; x += 64u)
+            s_w[x] = wf_h[src + y * dw + x];
+        barrier();
+        const uvec2 us = uvec2(pc.w & 0xffffu, pc.w >> 16);
+        for (uint x = lid; x < dw; x += 64u)
+        {
+            vec3 acc = vec3(0.0);
+            float ws = 0.0;
+            for (int t = -6; t <= 6; t++)
+            {
+                const int xx = int(x) + t, ta = abs(t);
+                const float w = ta < 4 ? mb[0][ta] : mb[1][ta - 4]; // flareskip: exp(-0.125 t^2), from the CPU
+                ws += w;
+                if (xx >= 0 && xx < int(dw))
+                    acc += w * wf_hunpack(s_w[xx]);
+            }
+            acc *= ps.x / ws;
+            if ((flags & 4u) != 0u)
+                acc += wf_hat(pc.z, us, vec2((float(x) + 0.5) * float(us.x) / float(dw) - 0.5, float(y)));
+            if (ps.y > 0.0)
+            {
+                if ((flags & 16u) != 0u)
+                    acc = luma3(acc) * ma[0].xyz;
+                acc *= ps.y;
+            }
+            wf_h[dst + y * dw + x] = wf_hpack(acc);
+        }
+        return;
+    }
+    const uint lid = gl_LocalInvocationIndex;
+    const ivec2 p = ivec2(gl_WorkGroupID.xy) * 8 + ivec2(int(lid & 7u), int(lid >> 3));
+    if (p.x >= int(dw) || p.y >= int(dh))
+        return;
+    const uint i = uint(p.y) * dw + uint(p.x);
+    if (mode == 0u)
+    {
+        const float k = wf_k(ps.z, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                             wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+        const ivec2 mx = ivec2(int(sw) - 1, int(sh) - 1);
+        vec3 d = vec3(0.0);
+        for (int j = 0; j < 16; j++)
+        {
+            const ivec2 q = min(p * 4 + ivec2(j & 3, j >> 2), mx);
+            const vec3 L = wf_hguard(imageLoad(src_img, q).rgb) * k;
+            d += min(max(L - ps.w, vec3(0.0)), vec3(32.0));
+        }
+        wf_h[dst + i] = wf_hpack(d * (1.0 / 16.0));
+        return;
+    }
+    if (mode == 7u)
+    {
+        const float k = wf_k(ps.z, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                             wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+        const ivec2 mx = ivec2(int(sw) - 1, int(sh) - 1);
+        vec3 d = vec3(0.0);
+        for (int j = 0; j < 16; j++)
+        {
+            const ivec2 q = min(p * 4 + ivec2(j & 3, j >> 2), mx);
+            vec3 L = wf_hguard(imageLoad(src_img, q).rgb) * k;
+            if ((flags & 64u) != 0u)
+                L = vec3(luma3(L));
+            if (dot(L, WF_W601) >= ps.w)
+                d += vec3(wf_to_code(L.r), wf_to_code(L.g), wf_to_code(L.b)) / 255.0;
+        }
+        wf_h[dst + i] = wf_hpack(d * (1.0 / 16.0));
+        return;
+    }
+    if (mode == 8u)
+    {
+        const float k = wf_k(ps.z, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                             wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+        const ivec2 mx = ivec2(int(sw) - 1, int(sh) - 1);
+        vec3 glow = vec3(0.0);
+        if ((flags & 4u) != 0u)
+        {
+            const uvec2 us = uvec2(pc.w & 0xffffu, pc.w >> 16);
+            glow = wf_hat(pc.z, us, (vec2(p) + 0.5) * vec2(us) / vec2(dw, dh) - 0.5);
+        }
+        const bool hasg = glow.r > 0.0 || glow.g > 0.0 || glow.b > 0.0;
+        float acc = 0.0;
+        for (int j = 0; j < 4; j++)
+        {
+            vec3 L = vec3(0.0);
+            for (int t = 0; t < 4; t++)
+                L += 0.25 * wf_hguard(imageLoad(src_img, min(p * 4 + 2 * ivec2(j & 1, j >> 1) + ivec2(t & 1, t >> 1), mx)).rgb);
+            L *= k;
+            if ((flags & 64u) != 0u)
+                L = vec3(luma3(L));
+            acc += lab_layer(L, glow, hasg, ps.y, ma[0].x, ma[0].y, ma[0].z);
+        }
+        wf_h[dst + i] = wf_hpack(vec3(acc * 0.25, 0.0, 0.0));
+        return;
+    }
+    if (mode == 13u) // Wrap's mask: a quarter of the output, the mean of its 4 x 4 pixels' wrap_a of their mean code
+    {
+        const float k = wf_k(ps.z, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                             wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+        const ivec2 mx = ivec2(int(sw) - 1, int(sh) - 1);
+        float d = 0.0;
+        for (int j = 0; j < 16; j++)
+        {
+            const vec3 L = wf_hguard(imageLoad(src_img, min(p * 4 + ivec2(j & 3, j >> 2), mx)).rgb) * k;
+            d += wf_wrap_own(L); // W2: 0 under light 0.89 without the maths
+        }
+        wf_h[dst + i] = wf_hpack(vec3(d * (1.0 / 16.0), 0.0, 0.0));
+        return;
+    }
+    if (mode == 9u)
+    {
+        // softlens: the block's pre-exposure (texel 7), as modes 0, 4, 7, 8 and the composite (was the constant 1)
+        const float k = wf_k(ps.z, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                             wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+        const ivec2 mx = ivec2(int(sw) - 1, int(sh) - 1);
+        vec3 d = vec3(0.0);
+        for (int j = 0; j < 64; j++)
+        {
+            const vec3 L = wf_hguard(imageLoad(src_img, min(p * 8 + ivec2(j & 7, j >> 3), mx)).rgb) * k;
+            float w = 1.0;
+            if ((flags & 128u) != 0u)
+            {
+                const float ln = luma3(L) / 1.8996;
+                w = ln * ln / (ln * ln + 0.0144);
+            }
+            d += min(L, vec3(ps.w)) * w;
+        }
+        wf_h[dst + i] = wf_hpack(d * (1.0 / 64.0));
+        return;
+    }
+    if (mode == 4u)
+    {
+        const float k = wf_k(ps.z, texelFetch(r_input_exposure, ivec2(0), 0).r,
+                             wf_pre(texelFetch(r_input_exposure, ivec2(7, 0), 0).r));
+        vec3 d = vec3(0.0);
+        for (int j = 0; j < 16; j++)
+        {
+            const ivec2 q = p * 4 + ivec2(j & 3, j >> 2);
+            if (q.x >= int(sw) || q.y >= int(sh))
+                continue;
+            const vec3 L = wf_hguard(imageLoad(src_img, q).rgb) * k;
+            const float lu = luma3(L);
+            const vec3 o = L * (max(lu - ps.w, 0.0) / max(lu, 1e-4));
+            d += o * min(1.0, 64.0 / max(luma3(o), 1e-4));
+        }
+        wf_h[dst + i] = wf_hpack(d * (1.0 / 16.0));
+        return;
+    }
+    if (mode == 11u)
+    {
+        float e = 0.0;
+        for (int y = max(p.y * 8 - 4, 0); y < min(p.y * 8 + 12, int(sh)); y++)
+        {
+            const float wy = fe_w(y, p.y, int(dh));
+            if (wy <= 0.0)
+                continue;
+            for (int x = max(p.x * 8 - 4, 0); x < min(p.x * 8 + 12, int(sw)); x++)
+            {
+                const uint u = wf_h[src + uint(y) * sw + uint(x)];
+                const float wx = fe_w(x, p.x, int(dw));
+                if (u != 0u && wx > 0.0)
+                    e += wx * wy * luma3(wf_hunpack(u));
+            }
+        }
+        if (isnan(e) || isinf(e) || e < 0.0)
+            e = 0.0;
+        const uint o = dst + 3u * i;
+        float b = uintBitsToFloat(wf_h[o]);
+        if (!(b >= 0.0) || isinf(b))
+            b = e;
+        const float m = abs(e - b) / (e + b + ps.y);
+        const float a = mix(ps.x, 1.0, smoothstep(ma[0].x, ma[0].y, m));
+        b += a * (e - b);
+        wf_h[o] = floatBitsToUint(b);
+        wf_h[o + 1u] = floatBitsToUint(e);
+        wf_h[o + 2u] = floatBitsToUint(a);
+        return;
+    }
+    if (mode == 12u)
+    {
+        const uint u = wf_h[dst + i];
+        if (u == 0u)
+            return;
+        const vec2 uv = (vec2(p) + 0.5) * 0.125 - 0.5, j0 = floor(uv), f = uv - j0;
+        const ivec2 ja = clamp(ivec2(j0), ivec2(0), ivec2(int(sw) - 1, int(sh) - 1));
+        const ivec2 jb = clamp(ivec2(j0) + 1, ivec2(0), ivec2(int(sw) - 1, int(sh) - 1));
+        float g = 0.0;
+        for (int n = 0; n < 4; n++)
+        {
+            const ivec2 j = ivec2((n & 1) != 0 ? jb.x : ja.x, (n & 2) != 0 ? jb.y : ja.y);
+            const float w = ((n & 1) != 0 ? f.x : 1.0 - f.x) * ((n & 2) != 0 ? f.y : 1.0 - f.y);
+            const uint o = pc.z + 3u * (uint(j.y) * sw + uint(j.x));
+            const float r = (uintBitsToFloat(wf_h[o]) + ps.y) / (uintBitsToFloat(wf_h[o + 1u]) + ps.y);
+            g += w * clamp(isnan(r) ? 1.0 : r, ma[0].z, ma[0].w);
+        }
+        if (g > 0.0 && !isinf(g))
+            wf_h[dst + i] = wf_hpack(wf_hunpack(u) * g);
+        return;
+    }
+    if (mode == 10u)
+    {
+        const vec2 sz = vec2(dw, dh), uv = (vec2(p) + 0.5) / sz - 0.5;
+        vec3 acc = wf_hunpack(wf_h[src + i]);
+        const ivec2 mx = ivec2(dw, dh) - 1, gn = ivec2(pc.w & 0xffffu, pc.w >> 16) - 1; // fx3's grid (none: -1)
+        for (int g = 0; g < 4; g++)
+        {
+            const vec3 f = g < 3 ? ma[g].xyz : mb[0].xyz; // a UBO array: a buffer read, not a const array (all26)
+            const vec2 at = uv / f.xy + 0.5;
+            if (abs(at.x - 0.5) > 0.52 || abs(at.y - 0.5) > 0.52)
+                continue;
+            if (gn.x >= 0) // fx3's grid is there (wf_hal.h: pc.z its offset, pc.w its size)
+            {
+                // flareskip (perf 12-20): the 21 taps read the texels floor(at sz - (2.1, 2.9)) .. floor(at sz +
+                // (2.1, 2.9)), clamped (taken 0.1 wider here: 6 x 7 at the most). A texel t adds to the energy E of
+                // node clamp((t + 4 >> 3) - 1) with a weight > 0 (mode 11: this frame's, of this very source; mode 12
+                // leaves a 0 a 0), and 8 texels in a row meet two nodes at the most: E = 0 at the four corners' nodes
+                // => every word the taps would read is 0 => the copy adds exactly 0
+                const ivec4 j = clamp((clamp(ivec4(floor((at * sz).xyxy + vec4(-2.2, -3.0, 2.2, 3.0))), ivec4(0), mx.xyxy) + 4 >> 3) - 1,
+                                      ivec4(0), gn.xyxy);
+                const uvec4 r = pc.z + 1u + 3u * (uvec4(j.yyww) * uint(gn.x + 1) + uvec4(j.xzxz));
+                if ((wf_h[r.x] | wf_h[r.y] | wf_h[r.z] | wf_h[r.w]) == 0u)
+                    continue;
+            }
+            vec3 s = vec3(0.0);
+            for (int t = 0; t < 21; t++)
+            {
+                const int tj = t / 3 - 3, ti = t % 3 - 1;
+                const vec2 q = at * sz + vec2(1.6 * float(ti), 0.8 * float(tj));
+                if (q.x >= 0.0 && q.y >= 0.0 && q.x <= sz.x && q.y <= sz.y)
+                    s += mb[1][abs(tj)] * (ti == 0 ? 1.0 : 0.7) * wf_hat(src, uvec2(dw, dh), q - 0.5); // exp(-0.195 tj^2)
+            }
+            acc += s * f.z; // z / the 21 weights' sum, from the CPU
+        }
+        wf_h[dst + i] = wf_hpack(acc);
+        return;
+    }
+    if (mode == 5u)
+    {
+        const uint x = uint(p.x) * 2u, row = src + uint(p.y) * sw;
+        const vec3 a = wf_hunpack(wf_h[row + x]), b = x + 1u < sw ? wf_hunpack(wf_h[row + x + 1u]) : vec3(0.0);
+        wf_h[dst + i] = wf_hpack(0.5 * (a + b));
+        return;
+    }
+    if (mode == 1u)
+    {
+        const ivec2 mx = ivec2(int(sw) - 1, int(sh) - 1);
+        vec3 d = vec3(0.0);
+        for (int j = 0; j < 4; j++)
+        {
+            const ivec2 q = min(p * 2 + ivec2(j & 1, j >> 1), mx);
+            d += wf_hunpack(wf_h[src + uint(q.y) * sw + uint(q.x)]);
+        }
+        wf_h[dst + i] = wf_hpack(d * 0.25);
+        return;
+    }
+    const bool across = mode == 2u, useA = (flags & 8u) != 0u, useB = (flags & 1u) != 0u, hold = (flags & 32u) != 0u;
+    const ivec2 dir = across ? ivec2(1, 0) : ivec2(0, 1);
+    const float sa = max(ps.x, 0.3), sb = max(ps.y, 0.3);
+    const int ra = useA ? radius(sa) : 0, rb = useB ? radius(sb) : 0, r = max(ra, rb);
+    vec3 a = vec3(0.0), b = vec3(0.0);
+    float wa = 0.0, wb = 0.0;
+    for (int t = -r; t <= r; t++)
+    {
+        ivec2 q = p + dir * t;
+        if (hold) // 5e: Lab's blurs hold the picture's edge
+            q = clamp(q, ivec2(0), ivec2(int(dw) - 1, int(dh) - 1));
+        const bool inside = q.x >= 0 && q.y >= 0 && q.x < int(dw) && q.y < int(dh);
+        const uint qi = uint(q.y) * dw + uint(q.x);
+        if (useA && abs(t) <= ra)
+        {
+            const float w = exp(-0.5 * float(t * t) / (sa * sa));
+            wa += w;
+            if (inside)
+                a += w * wf_hunpack(wf_h[(across ? src : pc.x) + qi]);
+        }
+        if (useB && abs(t) <= rb)
+        {
+            const float w = exp(-0.5 * float(t * t) / (sb * sb));
+            wb += w;
+            if (inside)
+                b += w * wf_hunpack(wf_h[(across ? src : pc.y) + qi]);
+        }
+    }
+    a = wa > 0.0 ? a / wa : vec3(0.0);
+    b = wb > 0.0 ? b / wb : vec3(0.0);
+    if (across)
+    {
+        if (useA)
+            wf_h[pc.x + i] = wf_hpack(a);
+        if (useB)
+            wf_h[pc.y + i] = wf_hpack(b);
+        return;
+    }
+    vec3 o = w3(ma, a) + w3(mb, b);
+    if ((flags & 2u) != 0u)
+        o += w3(mi, wf_hunpack(wf_h[src + i]));
+    if ((flags & 4u) != 0u)
+    {
+        const uvec2 us = uvec2(pc.w & 0xffffu, pc.w >> 16);
+        o += wf_hat(pc.z, us, (vec2(p) + 0.5) * vec2(us) / vec2(dw, dh) - 0.5);
+    }
+    wf_h[dst + i] = wf_hpack(o);
+}

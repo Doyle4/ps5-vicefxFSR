@@ -1,0 +1,39 @@
+#version 460
+#extension GL_EXT_samplerless_texture_functions : require
+#extension GL_GOOGLE_include_directive : require
+// FILM-TAA (FABLE-FILM-TAA-DESIGN.md 2.2, step 3): with no FSR4 chain, the game's TAA output is the picture. The last
+// RCAS pass (f4_rcas.comp) works on it in place, but its bent reads (the lens, barrel / aberration / radial blur) read
+// binding 0, the chain's history: mu-law(colour x exposureValue) at output size, which it turns back with
+//   o = max(exp2(c * 8.51788 * 1.4426950409) - 1, 0) / (150 * exposureValue),
+//   exposureValue = (texel 0 == 0 ? 1 : texel 0) / wf_pre(texel 7)   (f4_rcas.comp, CurrFilter and wl_plain).
+// This pass writes that image from the TAA output, with the same exposureValue (this block's, after f4_exp.comp):
+//   c = max(ln(1 + 150 x exposureValue x max(x, 0)) x 0.117399998, 0)
+// so the decode gives the TAA output back (to the half float's step). Dispatched only in a TAA-film block that has a
+// bent read; nothing else reads the copy. One invocation a texel, (ow + 7) / 8 x (oh + 7) / 8 groups; the size comes
+// from imageSize, never from gl_NumWorkGroups (it reads 0 on this driver: F1c). The alpha is copied.
+// Bindings: 0 the game's TAA output (as f4_exp.comp declares it), 1 the exposure state (texels 0 and 7), 2 the copy.
+// f4_pass.h holds the CPU mirror (wp_encode / wp_decode) the host test runs; the literals are f4_hist.comp's.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D r_taa_out;
+layout(set = 0, binding = 1) uniform texture2D r_exposure;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D w_copy;
+
+#include "wf_k.glsl"
+
+const float MU = 8.51788; // 1 / 0.1174, as f4_rcas.comp and f4_hist.comp spell it
+const float IMU = 0.117399998;
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 sz = imageSize(w_copy);
+    if (p.x >= sz.x || p.y >= sz.y)
+        return;
+    const float ie = texelFetch(r_exposure, ivec2(0, 0), 0).r;
+    const float ev = (ie == 0.0 ? 1.0 : ie) / wf_pre(texelFetch(r_exposure, ivec2(7, 0), 0).r);
+    const vec4 x = imageLoad(r_taa_out, p);
+    vec3 c = max(log(vec3(1.0) + (150.0 * ev) * max(x.rgb, vec3(0.0))) * IMU, vec3(0.0));
+    if (any(isnan(c)) || any(isinf(c)))
+        c = vec3(0.0);
+    imageStore(w_copy, p, vec4(c, x.a));
+}

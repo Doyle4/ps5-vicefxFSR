@@ -91,6 +91,9 @@ struct rs_walk
     void *ctx;
     const uint64_t *stop; /* other kicks' first buffers */
     uint32_t nstop;
+    /* pixel programs' SH register tables (op 0x63 whose first two records are regs 0x8 / 0x9, PGM_LO / HI): the table's
+     * address and record count, for cargloss.inc; nullptr = not asked (the walk as before) */
+    void (*sh_table)(void *ctx, uint64_t table, uint32_t nrec);
     /* out */
     uint32_t draws;       /* draws (a multi draw: its count) */
     uint32_t packets;     /* draw packets */
@@ -265,6 +268,16 @@ static inline void rs_state_pkt(rs_walk *w, uint32_t op, const uint32_t *b, uint
             w->tables_uc++;
             for (uint32_t r = 0; r < n; r++)
                 rs_uconfig(w, t[2u * r] & 0xffffu, t[2u * r + 1u]);
+        }
+        return;
+    case 0x63u: /* AGC's SH register table: address lo / hi, ?, records */
+        if (size >= 5 && w->sh_table)
+        {
+            const uint64_t ta = (uint64_t)(b[1] & 0xffffu) << 32 | (b[0] & ~3u);
+            const uint32_t n = b[3];
+            const uint32_t *const t = (ta && n >= 2u && n <= 32u) ? w->read(w->ctx, ta, 4u) : nullptr;
+            if (t && (t[0] & 0xffffu) == 0x8u && (t[2] & 0xffffu) == 0x9u)
+                w->sh_table(w->ctx, ta, n);
         }
         return;
     case 0x2Fu: /* NUM_INSTANCES */

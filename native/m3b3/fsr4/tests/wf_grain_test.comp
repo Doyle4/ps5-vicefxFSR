@@ -1,0 +1,29 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// wf_grain_test.comp: wf_grain.glsl's wf_grain_add (the very file f4_rcas.comp includes) over a list of items, on a
+// template the test made with f4_grain.comp (Even: on its tables, Lab: on the item's numbers), for wf_grain_test.cpp
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Tile { uvec2 wf_gt[]; };
+struct It
+{
+    vec4 L;    // the film's light (0.18 grey), w unused
+    ivec4 pw;  // the pixel x, y; the grain word; the frame
+    uvec4 gx0; // Lab's numbers (wf_glab), as the UBO's bytes 128..159
+    uvec4 gx1;
+};
+layout(set = 0, binding = 1, std430) readonly buffer In { It it[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Out { vec4 o[]; };
+layout(set = 0, binding = 3, std430) readonly buffer Even { uvec2 wf_ev[]; }; // Even's tables (wf_even_pack)
+layout(push_constant) uniform P { uint n; };
+#define WF_GTILE_BUF wf_gt
+#define WF_EVEN_BUF wf_ev
+#define WF_EVEN_BASE 0u
+#include "../wf_grain.glsl"
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= n)
+        return;
+    const It t = it[i];
+    o[i] = vec4(wf_grain_add(t.L.rgb, t.pw.xy, uint(t.pw.z), uint(t.pw.w), t.gx0, t.gx1), 0.0);
+}

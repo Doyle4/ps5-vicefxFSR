@@ -5,6 +5,7 @@
  * it; menu_tr.inc applies the presses, trainer.inc has the clock words, the script tick and the natives.
  * Credits: ../one/trainer_rows.h, ../one/trainer_holds.h. */
 #pragma once
+#include "tc_switch.h" /* WORLD's Lighting row: TC_RS_* (tclight.inc) */
 #if __has_include("../one/trainer_rows.h")
 #include "../one/trainer_rows.h"
 #include "../one/trainer_holds.h" /* round 2's holds: their values and names (THIET-KE-TRAINER2.md 2.4) */
@@ -41,6 +42,11 @@ enum
     TR_O_PEDS,
     TR_O_NROWS
 };
+/* the lighting switch (tclight.inc, the lighting handoff of 12-16 part B): WORLD's ninth row, only in a build with its
+ * table (tr_page_state.light_shown); not a trainer row - no script tick, never greyed by the trainer's rules. In an F4
+ * build it shows the switch only (TR_LIGHT_RO): WINDYLIGHTING's row changes it */
+#define TR_O_LIGHT TR_O_NROWS
+static_assert(TR_O_LIGHT + 1 <= MD_MAX_ITEMS, "WORLD's lighting row fits a page");
 /* PLAYER (3.3) */
 enum
 {
@@ -112,6 +118,7 @@ enum
     TR_WHY_NOT_STORY, /* the mode words are not story's (or not readable) */
     TR_WHY_OFF,       /* another mode was seen */
     TR_WHY_WX_GAME,   /* READY, and the game holds the weather (trainer_rows.h tr_wx_hold: a mission or story script) */
+    TR_WHY_WAIT,      /* F8.5: the payload waits for the launch to settle before it puts the tick in */
     TR_WHY_COUNT
 };
 static const char *const TR_WHY_HELP[TR_WHY_COUNT] = {
@@ -124,6 +131,7 @@ static const char *const TR_WHY_HELP[TR_WHY_COUNT] = {
     "Not in story mode, or the game is loading.\nNothing is changed until story mode runs.",
     "A mode other than story was seen.\nNothing is changed until the game is closed.",
     "Story mode, the tick runs. A mission holds the weather:\nSeason waits for it; free roam after it lets it go.",
+    "The script tick goes in once the launch has settled\n(no build for 10 s). Hour and Freeze time work now.",
 };
 
 /* each row's own help (line 1, line 2) */
@@ -145,6 +153,35 @@ static const char *const TR_WHY_HELP[TR_WHY_COUNT] = {
 #define TR_H_SAVE TR_H_SAVE1 "\nKept in /data/ps5-fg-tr-slots.txt for all launches."
 #define TR_H_PLACE1 "Left / Right pick a place, Cross goes there."
 #define TR_H_PLACE TR_H_PLACE1 "\nThe area loads first, then you stand on the ground."
+/* WORLD's Lighting row (tclight.inc): its help by state (tc_switch.h TC_RS_*) */
+/* the mod's lighting (NH9iG) is shown as Windy Natural Lighting 1.0 (owner 12-16: "đổi tên cái NH9i gì là Windy Natural
+ * Lighting 1.0"); its pill WINDY NATURAL 1.0, wider than the page's 330 px, as WINDYFILM's Film pill (label short) */
+#define TR_LIGHT_NAME "WINDY NATURAL 1.0"
+#define TR_LIGHT_PILL_MAX 420.f
+#define TR_H_LIGHT "Windy Natural Lighting 1.0, live in every weather and\nhour. GAME: the game's own. Kept for the next launch."
+#define TR_H_LIGHT_WAIT "The game's lighting is not loaded yet: the pick\napplies once it is. Kept for the next launch."
+#define TR_H_LIGHT_BLOCKED "Off: the game's lighting data is not what the mod\nexpects. Nothing changed: see ps5-tclight.txt."
+#define TR_H_LIGHT_OFF "Off: this game version or its memory does not fit\nthe mod. Nothing changed: see ps5-tclight.txt."
+/* WMENU3: a Look holds the lighting (tc_switch.h TC_RS_HELD) - greyed, LOOK ON shown only, the pick kept */
+#define TR_LIGHT_HELD "LOOK ON"
+#if G6_FSR4_F4
+#define TR_H_LIGHT_LOOK "Off while a Look is on: one at a time. Your pick is kept.\nSet Look to OFF (WINDYLIGHTING: Square) and it is back."
+#else
+#define TR_H_LIGHT_LOOK "Off while a Look is on: one at a time. Your pick is kept.\nSet Look to OFF (Tuning > Original game) and it is back."
+#endif
+/* WORLD's Lighting shows the switch only (owner 12-18: "cái windynatural lighting ở mục trainer thì đừng cho change
+ * nữa"): WINDYLIGHTING's last row (wf_menu.h WF_R_LIGHT, Square from any page) is the one place it changes. F4 builds
+ * only: the others have no WINDYLIGHTING (menu.inc's Square), and there WORLD's row still switches it. The state, the
+ * greying and the BLOCKED / OFF / LOOK helps are as before; the two that offered a pick name WINDYLIGHTING instead */
+#if G6_FSR4_F4
+#define TR_LIGHT_RO 1
+#define TR_H_LIGHT_TR "Windy Natural Lighting 1.0 or the game's own: shown here\nonly. Set it on WINDYLIGHTING (Square), its last row."
+#define TR_H_LIGHT_WAIT_TR "The game's lighting is not loaded yet. Shown here only:\nset it on WINDYLIGHTING (Square), its last row."
+#else
+#define TR_LIGHT_RO 0
+#define TR_H_LIGHT_TR TR_H_LIGHT
+#define TR_H_LIGHT_WAIT_TR TR_H_LIGHT_WAIT
+#endif
 /* round 2: TRAINER's four page rows (3.2) */
 #define TR_HELP_PLAYER "God mode, wanted level, health, stamina, speed.\nCross opens the page. All OFF at every launch."
 #define TR_HELP_WEAPONS "Infinite ammo, ammo refill, weapon sets.\nCross opens the page."
@@ -167,7 +204,8 @@ enum
     TR_PK_FREEZE, /* value: Freeze time's new want */
     TR_PK_PICK,   /* id TR_PICK_*, value: the new pick */
     TR_PK_REQ,    /* id TR_REQ_*: one more press for the worker */
-    TR_PK_HOLD    /* id TR_H_*, value: the hold's new want */
+    TR_PK_HOLD,   /* id TR_H_*, value: the hold's new want */
+    TR_PK_LIGHT   /* WORLD's Lighting: value 1 NH9iG, 0 the game's (not in an F4 build: TR_LIGHT_RO) */
 };
 enum
 {
@@ -308,16 +346,21 @@ struct tr_page_state
     int in_veh; /* -1 not known, 0 on foot, 1 in a vehicle: read by the tick while VEHICLE is open (3.8 rule 5) */
     bool spawn_ok; /* T9: the payload found the vehicle cheat function's bytes (trainer_rows.h tr_shared) */
     bool spawning; /* T9: a spawn is in flight (3.8 rule 6) */
+    int light_shown; /* WORLD's Lighting row is there (a build with the lighting table: tclight.inc tc_row_shown) */
+    int light_val;   /* its pick: 1 NH9iG, 0 the game's */
+    int light_rs;    /* its state: tc_switch.h TC_RS_* */
 };
 
 static md_item g_tr_items[TR_NROWS];
 static const int g_tr_count = TR_NROWS;
 static md_item g_tr_sub_items[TR_NSUB][MD_MAX_ITEMS]; /* PLAYER, WEAPONS, VEHICLE, WORLD */
+static bool g_tr_light_shown = false; /* WORLD has its Lighting row (md_page_items: one row more) */
 
 /* how many switches of page k are not at their off value (THIET-KE-TRAINER2.md 3.2) */
 static inline int tr_page_on(const tr_page_state &s, int k)
 {
     int n = k == 3 && s.freeze ? 1 : 0;
+    n += k == 3 && s.light_shown && s.light_val && s.light_rs != TC_RS_HELD ? 1 : 0; /* held by a Look: not on */
     for (int h = 0; h < TR_H_COUNT; h++)
         n += TR_HOLD_SUB[h] == k && s.hold[h] != 0;
     return n;
@@ -425,6 +468,21 @@ static void md_build_tr_page(const tr_page_state &s)
     o[TR_O_SEASON] = md_item{"≈", "Season", TR_NSEASON, {}, TR_H_SEASON};
     for (int i = 0; i < TR_NSEASON && i < MD_MAX_VALS; i++)
         o[TR_O_SEASON].vals[i] = TR_SEASON_NAMES[i];
+    /* WORLD's Lighting (tclight.inc): the store's state decides the help; greyed only when nothing can be written */
+    g_tr_light_shown = s.light_shown != 0;
+    if (g_tr_light_shown)
+    {
+        const int rs = s.light_rs;
+        o[TR_O_LIGHT] = md_item{"☀", "Lighting", 2, {"GAME", TR_LIGHT_NAME, TR_LIGHT_HELD},
+                                rs == TC_RS_WAIT      ? TR_H_LIGHT_WAIT_TR
+                                : rs == TC_RS_BLOCKED ? TR_H_LIGHT_BLOCKED
+                                : rs == TC_RS_OFF     ? TR_H_LIGHT_OFF
+                                : rs == TC_RS_HELD    ? TR_H_LIGHT_LOOK
+                                                      : TR_H_LIGHT_TR}; /* F4: shown only (TR_LIGHT_RO) */
+        o[TR_O_LIGHT].greyed = rs == TC_RS_BLOCKED || rs == TC_RS_OFF || rs == TC_RS_HELD;
+    }
+    else
+        o[TR_O_LIGHT] = md_item{};
 
     /* TRAINER: the teleports, the slot */
     it[TR_R_WAYPOINT] = md_item{"⇥", "To map waypoint", 0, {}, TR_H_WAYPOINT};
@@ -608,6 +666,11 @@ static inline tr_press tr_pad_decide(int page, int row, const md_item &it, int c
                 pick(TR_PICK_SEASON, TR_NSEASON);
             else if (cross && (!g || cur == TR_SEASON_GAME))
                 req(TR_REQ_SEASON);
+            break;
+        case TR_O_LIGHT: /* F4: shown only, WINDYLIGHTING's row changes it (TR_LIGHT_RO); else Left, Right or Cross: the
+                          * other lighting, never when greyed */
+            if (!TR_LIGHT_RO && (d || cross) && !g && it.label)
+                p = tr_press{TR_PK_LIGHT, 0, cur ? 0 : 1};
             break;
         }
     return p;

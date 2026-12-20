@@ -75,6 +75,8 @@
 #define F4_STATUS "/data/ps5-fg-status.txt"
 #define F4_FLAG "/data/ps5-fg-upscaler-fsr4" /* the menu's Upscaler row: FSR4 (with /data/ps5-fg-upscaler-taa) */
 #define F4_FLAG_FULL "/data/ps5-fg-upscaler-fsr4full" /* F4c: FSR4 FULL, the teacher chain (with ...-upscaler-taa) */
+/* FILM-TAA 8.5: the kill switch - no film over the game's TAA (a TAA variant is drained and freed; FSR4 untouched) */
+#define F4_FLAG_FILM_TAA_OFF "/data/ps5-fg-film-taa-off"
 /* F4d: the jitter's sign in the UBO. No switch: BOTH components negated (the default since F4d). The three switches,
  * the first one found: as the game holds it / only x negated / only y negated. F4c's /data/ps5-fg-fsr4-jitflip may
  * still be on a console: it is not read any more and changes nothing. */
@@ -104,16 +106,53 @@
  *     picture may ghost for a few frames;
  *   - anything else the upscaler's compute passes write besides the output image is not written either. */
 #define F4_FLAG_SKIP_TAA "/data/ps5-fg-fsr4-skip-taa"
+/* the flicker diagnostic (12-17, FABLE-FLICKER-1217 section 3 item 0): while the first is there f4_exp.comp writes each
+ * frame's raw means (input, the game's TAA output, our last output, the exposure) into a 512-frame ring and the render
+ * thread keeps the game's exposure texel and A beside it; the second (a file) dumps both rings to F4_FLK_OUT once,
+ * then is renamed .done. No picture change */
+#define F4_FLAG_FLK "/data/ps5-fg-fsr4-flk"
+#define F4_FLAG_FLK_DUMP "/data/ps5-fg-fsr4-flk-dump"
+#define F4_FLK_OUT "/data/ps5-framegen-logs/ps5-fsr4-flk.txt"
+/* fix 1 (12-17, FABLE-PREEXP-1217; f4_exp.comp's header): the game's per-frame pre-exposure, estimated on the GPU
+ * against our history. Default: estimated and logged only (word 27 bit 10). PRE_OFF: not estimated (the kernel as
+ * before). PRE_LOCK: fix 3, the gain lock on the input's own log mean instead (bit 12) */
+#define F4_FLAG_PRE_OFF "/data/ps5-fg-fsr4-pre-off"
+/* fix 1b: applied by default (bit 11: the UBO's preExposure, state texel 7 for RCAS / halation / the film's k);
+ * PRE_MEASURE keeps 1a's behaviour (estimated and logged only) */
+#define F4_FLAG_PRE_MEASURE "/data/ps5-fg-fsr4-pre-measure"
+#define F4_FLAG_PRE_LOCK "/data/ps5-fg-fsr4-pre-lock"
+/* fx3 (12-18, FABLE-FLARE-1217): the streak's energy steadied on a node grid (f4_hal.comp modes 11, 12), on by default;
+ * FLARE_OFF: not planned (fx2's passes, bit for bit); FLARE_MEASURE: the grid's mean kept (mode 11), not applied */
+#define F4_FLAG_FLARE_OFF "/data/ps5-fg-film-flare-off"
+#define F4_FLAG_FLARE_MEASURE "/data/ps5-fg-film-flare-measure"
+/* flareskip (perf 12-20): the flare's copies (f4_hal.comp mode 10) skip a copy whose taps would read only texels of 0,
+ * by fx3's grid (so only with fx3 on or measured), on by default; FLARE_NOSKIP: every copy summed, as before */
+#define F4_FLAG_FLARE_NOSKIP "/data/ps5-fg-film-flare-noskip"
+/* labtile (perf 12-20): Lab grain's lattice noise baked into the template once a frame (f4_grain.comp) where its
+ * period divides the tile (wf_grain.h wf_glab_period), on by default; LABTILE_OFF: per pixel in the last dispatch, as
+ * before (the same blocks, word for word) */
+#define F4_FLAG_LABTILE_OFF "/data/ps5-fg-film-labtile-off"
 #define F4L(...) flog(F4_LOG, __VA_ARGS__)
 #define F4_RING 8u
 #define F4_MAX_WORDS 16384u
 #define F4_HEAD 25u /* a timestamp (8) + the opening barrier (17) */
 #define F4_TAIL 8u  /* a timestamp */
 #define F4_KMAX 14 /* a chain's kernels at the most: the student has 13, the teacher 14 (pre, 12 passes, post) */
-#define F4_NPIPE (F4_KMAX + 3) /* + the exposure kernel (F4f) + the RCAS kernel (F4l) + the history's rescale (2b) */
+#define F4_NPIPE (F4_KMAX + 10) /* + the exposure kernel (F4f) + the RCAS kernel (F4l) + the history's rescale (2b)
+                                 * + WindyFilm's grain template (step 5a) + its halation / bloom passes (step 5b)
+                                 * + the depth of field's four (Step B) + FILM-TAA's copy */
 #define F4_PIPE_EXP F4_KMAX
 #define F4_PIPE_RCAS (F4_KMAX + 1) /* F4l: FSR4's own sharpening + F4u's colour grade: the last dispatch while either row is on */
 #define F4_PIPE_HIST (F4_KMAX + 2) /* 2b (issue #6): f4_hist.comp, the history follows the exposure: right after f4_exp */
+#define F4_PIPE_GRAIN (F4_KMAX + 3) /* WindyFilm 5a: f4_grain.comp, the grain template, right before the last dispatch */
+#define F4_PIPE_HAL (F4_KMAX + 4) /* WindyFilm 5b: f4_hal.comp, halation and bloom, the passes before the grain's */
+#define F4_PIPE_DOFA (F4_KMAX + 5) /* Step B: f4_dofa.comp - the focus, the circles, the tiles (D0-D2) */
+#define F4_PIPE_DOFP (F4_KMAX + 6) /* ... f4_dofp.comp, the spread (D3) */
+#define F4_PIPE_DOFG (F4_KMAX + 7) /* ... f4_dofg.comp, the gather (D4) */
+#define F4_PIPE_DOFZ (F4_KMAX + 8) /* ... f4_dofz.comp, back to full size (D5) */
+#define F4_PIPE_PASS (F4_KMAX + 9) /* FILM-TAA: f4_pass.comp, the game's TAA output into the mu-law copy RCAS reads; made at
+                                    * the first TAA-film use, kept for the session (f4_variant_destroy frees < F4_KMAX) */
+#define WD_FLAG_TEST "/data/ps5-fg-dof-test" /* Step B: the depth of field is made this session without WF_CAP_DOF */
 #define F4_HIST_GX 64u /* f4_hist.comp's fixed grid (its GRID): it walks the history in strides */
 #define F4_HIST_GY 36u
 #define F4_NOP1 0xffff1000u /* a one-word type-3 NOP */
@@ -137,6 +176,16 @@ enum
     F4R_UBO,
     F4R_SAMP,
     F4R_OUT,
+    F4R_FILM, /* WindyFilm: the two film tables (g_f4.film) */
+    F4R_GRAIN, /* WindyFilm 5a: the grain template (g_f4.grain) */
+    F4R_HAL,   /* WindyFilm 5b: the halation / bloom levels (g_f4.hal) */
+    F4R_HALP,  /* WindyFilm 5b: a halation pass's UBO slice (g_f4.halp: the block's, f4_set's g_f4_set_pass) */
+    F4R_METER, /* WindyFilm PROMPT-5: the k meter's samples (g_f4.meter; f4_exp.comp binding 3) */
+    F4R_LENS,  /* lens Step A: the two halves of the lens's curves (g_f4.lens; f4_rcas.comp binding 7) */
+    F4R_DOFK,  /* Step B: a DOF dispatch's constants (g_f4.dofp: the block's slice, f4_set's g_f4_set_pass) */
+    F4R_DOFS,  /* Step B: the focus state (g_f4.dofs, 64 bytes) */
+    F4R_UBO2,  /* Step B: the first RCAS pass's copy of the block's UBO (g_f4.dofp, the block's slice 6) */
+    F4R_DOFM,  /* dofmap 2: the bokeh maps' two halves (g_f4.dofm; f4_dofg.comp binding 7) */
     F4R_W /* + the weight buffer's index */
 };
 struct f4_blob
@@ -166,6 +215,45 @@ struct f4_variant
     f4_kern k[F4_KMAX];
 };
 #include "fsr4_f4_data.h"
+/* FILM-TAA (FABLE-FILM-TAA-DESIGN.md 8.1): g_f4.var of the TAA-film variant - no kernels; one copy image at the
+ * output, the UBOs and the sets, built when no FSR4 chain is there for the film to ride on (Upscaler OFF, GAME TAA at a
+ * pair FSR4 never built). Not a table entry: f4_V() gives every reader of the current chain a variant to name */
+#define F4_VAR_TAA F4_NVAR
+static const f4_variant k_f4_taav = {"taa-film", "film after the game's TAA", -1, 0u, 0u, 0u, 0u, 0u, 0, {}};
+static const f4_variant &f4_V(int v)
+{
+    return v == F4_VAR_TAA ? k_f4_taav : f4_var_tab[v];
+}
+#include "wf_film.h" /* WindyFilm: the .f33 table, the film word, films.json (host-tested: tests/run_wf_film_test.sh) */
+#include "wf_grain.h" /* WindyFilm 5a: the grain template's constants, the grain word (host-tested there too) */
+#include "wf_hal.h"   /* WindyFilm 5b: halation and bloom - the passes' plan (host-tested there too) */
+#include "wf_a.h"     /* WindyFilm PROMPT-4: k = A x r x 0.70, A found at run time (host-tested in wf_film_test) */
+#include "wl_lens.h"  /* lens Step A: the measured lens's curves (wl_glass.h; host-tested: tests/run_wl_lens_test.sh) */
+#include "wd_dof.h"   /* Step B: the block's dispatch order as a list, the depth of field (tests/run_wd_dof_test.sh) */
+#include "wd_cine.h"  /* #21 D2: Depth of field CINEMATICS ONLY's test, the rule v1 (tests/run_wd_cine_test.sh) */
+#include "wx_fx.h"    /* LENSFX: the vignettes, aberration, barrel, radial blur - the rows and the floats (run_wx_fx_test.sh) */
+#include "wl_view.h"  /* lensview #17: the lens's own view as a percent of the game's (tests/run_wl_view_test.sh) */
+#include "wd_fov.h"   /* G6: the live field of view for the DOF and natural vignetting (tests/run_wd_fov_test.sh) */
+#include "ftaa_pick.h" /* FILM-TAA: the worker's decisions for the film over the game's TAA (run_ftaa_test.sh) */
+#include "f4_chunkw.h" /* fx-crash 3: the flicker dump in 4 KiB chunks on the worker's stack (tests/run_f4_chunkw_test.sh) */
+#if __has_include("wl_subject.h") /* Step B (B7): THE CHARACTER's source, PRIVATE (setup.sh stages it for our builds) */
+#include "wl_subject.h"
+static_assert(WLS_NWHY == 9, "the 15 s line's names (f4_subj_names) follow wl_subject.h's");
+#endif
+/* the block's UBO: the chain's 112 bytes (FSR4's constants, F4l/F4u's words at 92..100, the exposure's at 104..108)
+ * + WindyFilm's film word (112) and k (116), the grain word (120) and the block's frame (124), the grain template's
+ * constants (128..191, wf_gtemplate) + LENSFX's eight floats (192..223, wx_fx.h wx_ubo; f4_rcas.comp alone reads them;
+ * 204 softlens's lens softness)
+ * + hdrsdr's HDR-only trim (224..239, F4_HM_AT, wf_film.h wf_hm_vec: four floats of its own, all 0 in every SDR block)
+ * + O17's live exposure (240..255, F4_EV_AT, THIET-KE-EV-1218.md: 2^EV as one float, 0 = none; 244..255 zero). The
+ * block UBO is then the depth of field's whole slice (WD_SLICE 256) */
+#define F4_UBO_BYTES 256u
+#define F4_HM_AT 224u
+#define F4_EV_AT 240u
+static_assert(F4_UBO_BYTES == WD_UBO_BYTES, "the depth of field's first pass copies the whole block UBO");
+static_assert(F4_HM_AT + 16u <= F4_UBO_BYTES && F4_HM_AT + 16u <= WD_UBO_BYTES && F4_UBO_BYTES % 16u == 0u,
+              "hdrsdr's trim sits inside the block UBO and the depth of field's copy of it");
+static_assert(F4_EV_AT == F4_HM_AT + 16u && F4_EV_AT + 16u == F4_UBO_BYTES, "O17's exposure: the block UBO's last 16 bytes");
 static_assert(F4_MAXK <= F4_KMAX, "fsr4_f4_data.h: a chain with more kernels than F4_KMAX");
 /* F4g: the student (FSR4) was trained for 1.333x-2.0x; a chain of it above 2.0x (720p into 4K, 3.0x) or at 1.0x (F4m,
  * native AA) runs, outside that range - the logs and the menu's pairs line say so. FSR4 FULL is FSR4's own model: 3.0x is its Ultra Performance,
@@ -197,8 +285,27 @@ struct f4_slot
     uint32_t words;
     int var;
     uint32_t build;
-    void *ubo; /* this block's own 112-byte UBO, mapped */
+    void *ubo; /* this block's own UBO (F4_UBO_BYTES), mapped */
     bool rcas; /* F4l: the block ends with the RCAS dispatch (F4u: RCAS and / or the colour grade) */
+    bool grain; /* WindyFilm 5a: the grain template's dispatch is in front of it (the grain word may be set) */
+    uint32_t gword; /* WindyFilm 5a: its grain word, as the template's constants were written for (at the build) */
+    uint32_t hal;   /* WindyFilm 5b / 5c: which passes it has in front of the grain's (wf_hplan ran: 1 the halation /
+                     * bloom, 2 the streak, 4 Lab's glow, 8 Lab's halo; 0 none - the composite reads only what ran) */
+    uint32_t lab;   /* WindyFilm 5e: the grain word's Lab bits for it (12 the glow ran, 13 the halo; 16..23 the bloom's
+                     * ease x 1000), 0 without Lab */
+    uint32_t mist;  /* FILM3: the grain word's mist bits for it (14 ran, 24..30 K x 100, 31 Black), 0 without */
+    bool soft;      /* softlens: its passes made lens softness's Gaussian (wf_hplan ran bit 128): fxa.w may be set */
+    uint32_t wrap;  /* Halation Wrap (LENSFX 7.2): the grain word's Wrap bits (7 ran, 15 the mask in level 1, 16..23 its
+                     * strength x 32; wf_hal.h wf_hwrap_word), 0 without it - never with lab */
+    bool meter;     /* WindyFilm PROMPT-5: the render thread armed the k meter in this slot's last block */
+    uint32_t dof;   /* Step B: its plan word (wd_dof.h wd_plan: WD_IN, WD_RC1, WD_RC2), 0 without the depth of field */
+    bool lens;      /* lens 12-18: the Depth of field row said now at its build (wd_now): the lens's word and LENSFX's
+                     * floats go into its UBO; else 0 (wd_dof.h wd_lens_gate) */
+    float dof_e2, dof_ty; /* G6 livefov: the circles' scale (COCS) its DOF slices were built with and the tan it was
+                           * built at (0: the hidden file gave it) - the render thread writes COCS at the camera's
+                           * live tan into the slices at each insert (wd_fov.h wfv_cocs). 8 bytes a slot */
+    bool taa;       /* FILM-TAA: a TAA-film block (no FSR4 chain: the film over the game's TAA output) */
+    bool pass;      /* FILM-TAA: ... with the copy (f4_pass.comp): its bent reads (lens, barrel / CA / radial) may run */
     /* F4e, the render thread's own (the worker never touches them): the block it last inserted from this slot (0:
      * none), the reset word it wrote into the UBO for it, and which UBO that was */
     uint64_t rt_seq;
@@ -223,7 +330,7 @@ static struct
     VkImage dimg[4]; /* 8x8 images whose views carry the game's descriptors: motion, depth, colour, TAA output */
     VmaAllocation dimg_a[4];
     VkImageView dview[4];
-    VkImage ximg; /* the exposure: the 8x1 state (4x1 up to F7c; f4_exp.comp) */
+    VkImage ximg; /* the exposure: the 16x1 state (8x1 up to flk0, 4x1 up to F7c; f4_exp.comp) */
     VmaAllocation ximg_a;
     VkImageView xview;
     VkPipeline pipe[F4_NPIPE];
@@ -240,7 +347,9 @@ static struct
     VkBuffer scratch, wbuf[F4_NW], ubo[F4_RING];
     VmaAllocation scratch_a, wbuf_a[F4_NW], ubo_a[F4_RING];
     void *ubo_map[F4_RING];
-    VkDescriptorSet set_mid[F4_KMAX], set_slot[F4_RING][4]; /* per block: pre, head, the exposure, RCAS (F4l) */
+    VkDescriptorSet set_mid[F4_KMAX], set_slot[F4_RING][5]; /* per block: pre, head, the exposure, RCAS (F4l), the
+                                                              * grain template (WindyFilm 5a) */
+    VkDescriptorSet set_hal[F4_RING][WF_HMAXPASS]; /* WindyFilm 5b: per block, a set per halation pass (its UBO slice) */
     uint64_t bytes, drain_t0, drain_calls;
     uint32_t build_id, fence_val;
     uint64_t next_call;
@@ -252,10 +361,71 @@ static struct
     bool rcas_ok, said_rcas; /* F4l: the RCAS pipeline (and this chain's sets for it) are there; its first block said */
     bool hist_ok;              /* 2b: f4_hist.comp compiled */
     VkDescriptorSet set_hist; /* 2b: its set for this chain (history + exposure state, no per-block part); 0 = none */
+    VkDescriptorSet set_pass; /* FILM-TAA: f4_pass.comp's set for this chain (TAA output, exposure state, the history as
+                               * the copy); 0 = none: TAA-film blocks then have no bent reads */
+    uint32_t taa_ow, taa_oh;  /* FILM-TAA: the TAA variant's output (its copy image's size) */
+    bool taa_failed;          /* FILM-TAA: its build failed - tried again at the next FSR4 pick or kill switch toggle */
+    bool taa_go;              /* FILM-TAA 8.4: the launch was settled when its build began (not asked again until done) */
+    uint64_t taa_t0;          /* FILM-TAA 8.3: since when TAA-film has been wanted with no chain (the 2 s hysteresis) */
+    VkBuffer film;            /* WindyFilm: two tables of WF_NODES rgba16f (or 16 bytes: no film this session); RCAS's
+                               * binding 4; made with the shared part, kept for the session */
+    VmaAllocation film_a;
+    void *film_map;
+    bool film_ok; /* the two tables' room is there */
+    VkBuffer grain; /* WindyFilm 5a: the grain template, 512 x 512 x 8 bytes (16: none this session); made beside film */
+    VmaAllocation grain_a;
+    void *grain_map;
+    bool grain_ok; /* the template's room is there and f4_grain.comp compiled */
+    VkBuffer hal;  /* WindyFilm 5b: the halation / bloom levels and temporaries, R11G11B10 (wf_hal.h; 16 bytes: none) */
+    VmaAllocation hal_a;
+    void *hal_map;
+    bool hal_ok;    /* its room is there (FSR4's reservation only) and f4_hal.comp compiled */
+    VkBuffer halp;  /* the passes' UBO slices: F4_RING blocks x WF_HMAXPASS x WF_HPSTRIDE, mapped */
+    VmaAllocation halp_a;
+    void *halp_map;
+    VkBuffer meter; /* WindyFilm PROMPT-5: the k meter's 128 x 128 samples + 8 words (WF_M_BYTES), mapped; null: none */
+    VmaAllocation meter_a;
+    void *meter_map;
+    VkBuffer lens; /* lens Step A: two halves of a lens's rows 128-130 (2 x WL_HALF_BYTES; 16 bytes: none this session);
+                    * RCAS's binding 7, made with the shared part, kept for the session */
+    VmaAllocation lens_a;
+    void *lens_map;
+    bool lens_ok; /* the two halves' room is there */
+    /* Step B, the depth of field (THIET-KE-DOF-B-1217.md): made only when f4_dof_wanted() */
+    bool hal_room; /* the levels' room (g_f4.hal) is there: with a film, or for the depth of field without one */
+    bool dof_ok;   /* the four kernels compiled, the slices and the focus state are there */
+    VkBuffer dofp; /* the blocks' slices: F4_RING x WD_NSLICE x WD_SLICE (0-5 the dispatches' wd_k, 6 the first RCAS
+                    * pass's UBO copy), mapped */
+    VmaAllocation dofp_a;
+    void *dofp_map;
+    VkBuffer dofs; /* the focus state: (dioptres, valid, target, 0), 64 bytes, zeroed once */
+    VmaAllocation dofs_a;
+    void *dofs_map;
+    VkBuffer dofm; /* dofmap 2: the bokeh maps, two halves as the curves' (wl_lens.h WM_BYTES; 16 bytes: round bokeh this
+                    * session), made with the depth of field's shared part from FSR4's reservation, kept for the session */
+    VmaAllocation dofm_a;
+    void *dofm_map;
+    bool dofm_ok; /* the two halves' room is there */
+    VkDescriptorSet set_dof[F4_RING][WD_NDOF], set_rc1[F4_RING]; /* this chain's, per block; set_rc1: the first pass's */
+    bool dof_sets; /* this chain's DOF sets are made */
+    /* dofhalf (FABLE-DOFHALF-DESIGN.md 3): Half's own scratch (A, B, M, T at a half of the output), made by the worker
+     * at first use (f4_dofh_make), never static; refused: Quarter runs */
+    VkBuffer dofh;
+    VmaAllocation dofh_a;
+    uint32_t dofh_words; /* its room in words */
+    bool dofh_out;       /* taken outside FSR4's reservation */
+    VkDescriptorSet set_dofh[F4_RING][WD_NDOF]; /* the six DOF sets again, binding 1 on dofh */
+    bool dofh_sets;
+    int dofh_state; /* 0 not tried, 1 ready, -1 refused (tried again with a new chain, or the row leaving Half) */
     /* F4b: the memory reserved at module start (one block, every chain's images and buffers are cut from it) */
     VmaPool pool;
     uint64_t pool_bytes, last_want;
     int mode_prev;
+    /* handoff 6.3 (swfull): a live FSR4 <-> FSR4 FULL switch the compile arena had no room for keeps the old chain
+     * until the pick changes again (sw_keep); a switch build stops at its first request sent to the game's heap
+     * (sw_build, full0: the arena's "requests without room" when it began) */
+    bool sw_keep, sw_build;
+    unsigned long long full0;
 } g_f4;
 
 static f4_slot g_f4_slots[F4_RING];
@@ -300,12 +470,16 @@ static const char *const k_f4_expname[5] = {"SMOOTH (the default since i6b: the 
                                             "HOLD (a diagnostic: the exposure never moves)",
                                             "SMOOTH i6a (a diagnostic: i6's rule, stops within 1/32 stop only)"};
 static volatile int g_f4_live_var = -1; /* the chain whose blocks the render thread may insert */
+/* FILM-TAA (8.1): >= 0 = TAA-film blocks may go in (g_f4.var: a READY FSR4 chain lent for them, or F4_VAR_TAA). The
+ * worker never holds both this and g_f4_live_var >= 0; every reader of g_f4_live_var keeps meaning "FSR4 is live" */
+static volatile int g_f4_taa_live = -1;
 static volatile int g_f4_layout = 0;    /* the game's command buffer: 0 not checked yet, 1 as expected, -1 not: off */
 static volatile int g_f4_nots = 0;
 static volatile int g_f4_gapreset = 0; /* 2d: F4_FLAG_GAP_RESET */
 static volatile int g_f4_rcashdr_off = 0; /* 2c: F4_FLAG_RCAS_HDR_OFF */
 static volatile int g_f4_rcasdark_off = 0; /* 2e: F4_FLAG_RCAS_DARK_OFF */
 static volatile int g_f4_hist_off = 0; /* 2b: F4_FLAG_HIST_OFF */
+static volatile int g_f4_taa_off = 0;  /* FILM-TAA 8.5: F4_FLAG_FILM_TAA_OFF, the kill switch */
 /* F4l: the menu's Sharpness row (the /data/ps5-fg-rcas-low|med|high switches, f4_poll) drives FSR4's own RCAS, the
  * block's last dispatch: OFF / LOW / MED / HIGH = s 0 / 0.35 / 0.70 / 0.95 on AMD's 0..1 scale, the strength
  * exp2(-(2 - 2 s)) = 0 / 0.406 / 0.660 / 0.933 (the display RCAS of the plain mvfg builds used 0 / 0.40 / 0.68 / 0.92).
@@ -357,6 +531,343 @@ static inline uint32_t f4_grade_word(void)
         return 0u;
     return w | (__atomic_load_n(&g_f4_color_split, __ATOMIC_ACQUIRE) ? 0x80000000u : 0u);
 }
+/* WindyFilm (the lighting handoff's WINDYFILM-PS5.md, step 2): the film colour in the same last dispatch, after RCAS
+ * and the grade (f4_rcas.comp, wf_film.glsl). The row's state is three files, read by f4_poll: /data/ps5-fg-film-id
+ * (the film's id in /data/ps5-fg-film/films.json; not there or 0: no film), -str (strength %, default 100), -ei (the
+ * LUT EI in thirds of a stop, -3..+6, default 0; the film's own "ei" in films.json is added to it), -con (the film's share of
+ * its own contrast %, 0..100, default 50; the rest of the luminance is the game's own light), -hdr (the HDR contrast of
+ * the result %, 50..100, default 85: Y -> Y^h around the display's white). The table (/data/ps5-fg-film/<films.json's file>, never in the
+ * payload) is read by the worker straight into the half of g_f4.film not in use; then g_f4_film_half flips and the
+ * blocks from then on read it (f4_film_word, UBO byte 112). k (byte 116) is 0 in step 2: the kernel takes the chain's
+ * own exposure for it (a first picture only); step 3 gives the game's. */
+#define WF_DIR "/data/ps5-fg-film"
+#define WF_FLAG_ID "/data/ps5-fg-film-id"
+#define WF_FLAG_STR "/data/ps5-fg-film-str"
+#define WF_FLAG_EI "/data/ps5-fg-film-ei"
+#define WF_FLAG_CON "/data/ps5-fg-film-con" /* the film's contrast share %, default 50 (the PC's, 12-17) */
+#define WF_FLAG_HDR "/data/ps5-fg-film-hdr" /* the HDR contrast %, default 100 (the PC's since f0cfd878, 12-20) */
+#define WF_FLAG_VER WF_FILE_VER             /* wf_film.h: under WF_FILES_VER the rows' files are step 4c's: not read */
+#define WF_FLAG_KMAX "/data/ps5-fg-film-kmax" /* k's night cap, hundredths (wf_k.h wf_kbyte); absent: 240 */
+#define WF_FLAG_GRAIN "/data/ps5-fg-film-grain"   /* step 5a: the grain 0 OFF .. 3 Strong, 5d: 4..6 Even Fine .. Strong,
+                                                   * 7 Lab (wf_menu.h), default OFF */
+/* WindyFilm 5d: Even grain's tables behind the two film tables in their room (f4_rcas.comp WF_EVEN_BASE: in uvec2) */
+#define WF_EVEN_AT (2u * WF_NODES * 8u)
+#define WF_FILM_ROOM (WF_EVEN_AT + WF_EVEN_BYTES)
+static_assert(WF_EVEN_AT / 8u == 71874u, "f4_rcas.comp's WF_EVEN_BASE");
+static_assert(WF_NGRAIN - 1 == WF_GROW_MAX, "the Grain row's picks are wf_gword's levels");
+#define WF_FLAG_GAUGE "/data/ps5-fg-film-gauge"   /* its gauge 0..3, default 2 (35 mm) */
+#define WF_FLAG_HAL "/data/ps5-fg-film-hal"       /* step 5b: the halation 0 OFF, 1 Wide, 2 Tight, default OFF */
+#define WF_FLAG_BLOOM "/data/ps5-fg-film-bloom"   /* the bloom 0 OFF, 1 Low, 2 Normal, 3 Strong, default OFF */
+#define WF_FLAG_STREAK "/data/ps5-fg-film-streak" /* step 5c: the streak 0 OFF, 1 Short, 2 Normal, 3 Long, default OFF;
+                                                   * 4 the UDS-style flare (THIET-KE-FLARE-1217.md) */
+#define WF_FLAG_SCOL "/data/ps5-fg-film-scol"     /* its colour 0 blue, 1 own, 2 amber, default 0 */
+#define WF_FLAG_SSTR "/data/ps5-fg-film-sstr"     /* its strength 0..5 (0.25 0.5 1 1.5 2 3), default 2 */
+#define WF_FLAG_HALSTR WFX_HSTR_FILE /* FILM3: the halation's strength x 100, 25 .. 300 (the nearest of WF_HSTR_PCT; out of
+                                     * range: 100), default 100 (wf_menu.h's row writes it) */
+static_assert(WFX_NHSTR == WF_NHSTR && WFX_HSTR_DEF == WF_HSTR_DEF, "the Halation strength row's values are wf_hal.h's");
+#define WF_FLAG_MIST WFX_MIST_FILE /* FILM3: the mist filter 0 OFF, 1..4 White 1/8 .. 1, 5..8 Black, default 0 (wf_menu.h's
+                                   * row writes it) */
+#define WF_FLIP_NS 500000000ull /* a half left this long ago is read by no block in flight */
+static volatile int g_f4_film_id = 0;   /* the film whose table is in the half in use (0: none) */
+static volatile int g_f4_film_half = 0; /* that half */
+#define WF_FLAG_INPUT WFX_INPUT_FILE /* FILM3 3: the film's colour input 0 sRGB, 1 Neutral (a .n33 beside the .f33, films
+                                     * 1..WF_ID_FILMS only), default 0 (wf_menu.h's row writes it) */
+static volatile int g_f4_film_input = 0; /* the table in the half in use is a Neutral-input one (word bit 26) */
+static volatile int g_f4_film_str = 100;
+static volatile int g_f4_film_ei = 0;
+static volatile int g_f4_film_con = WF_CON_PCT_DEF; /* the film's contrast share % (WINDYFILM's Film contrast row) */
+static volatile int g_f4_film_hdr = WF_HDR_PCT_DEF; /* the HDR contrast % (WINDYFILM's HDR contrast row) */
+static volatile int g_f4_film_kmax = WF_KMAX_DEF; /* /data/ps5-fg-film-kmax: byte 116 = wf_kbyte of it (wf_k.h) */
+/* UBO byte 116 (and the halation passes' k): Fable 12-16, the first look's auto k with a night cap by default */
+static inline float f4_film_kbyte(void)
+{
+    return wf_kbyte(__atomic_load_n(&g_f4_film_kmax, __ATOMIC_ACQUIRE));
+}
+/* PROMPT-5 steps 5-6 (12-17): k from the game's r by the curve measured with no film (wf_k.h wf_k_curve), by default;
+ * this file brings back the auto k above (the chain's own metering, night cap). /data/ps5-fg-film-kmax below 0 (a
+ * fixed k by hand) still wins; A x r x 0.70 (Fable 12-17, below) is eased in over the curve once found and trusted. */
+#define WF_FLAG_KOLD "/data/ps5-fg-film-kold"
+static volatile int g_f4_film_kold = 0;  /* f4_poll: WF_FLAG_KOLD is there */
+static volatile float g_f4_film_kr = 0;  /* the last block's curve k (0: the block did not take it) */
+static volatile float g_f4_film_krr = 0; /* ... and the r it came from */
+static volatile int g_f4_film_bias = 0;  /* the film in use's own EI (films.json "ei", thirds of a stop) */
+/* hdrsdr (Fable's FABLE-HDRSDR-DESIGN-1217.md, D2-lite; the owner 12-17 "HDR đẹp như SDR, lấy SDR làm chuẩn"): the
+ * HDR-only trim of the film's result (wf_film.glsl WF_HDRMATCH), in UBO bytes of its own (224..239, F4_HM_AT). Files
+ * (live, the worker's poll): -g the gain in hundredths of a stop (-400 .. +396), -gam and -sat in % (100 = none), -off
+ * the kill switch. Absent = neutral = word 0. The render thread puts the word in a block only while the output is HDR
+ * and settled (f4_hm_word_now); every SDR block gets 0: SDR byte-identical. */
+#define WF_FLAG_HM_OFF "/data/ps5-fg-hdrmatch-off"
+#define WF_FLAG_HM_G "/data/ps5-fg-hdrmatch-g"
+#define WF_FLAG_HM_GAM "/data/ps5-fg-hdrmatch-gam"
+#define WF_FLAG_HM_SAT "/data/ps5-fg-hdrmatch-sat"
+static volatile uint32_t g_f4_hm_word = 0u; /* the trim asked (the worker: wf_hm_word of the files; 0 = none) */
+static volatile uint32_t g_f4_hm_last = 0u; /* the trim word the last block carried (as floats at 224; F4v pre= hm=) */
+/* the render thread: the trim word for a block now - 0 unless the output is HDR and settled (the game's buffers
+ * registered 10-bit, the detector agrees, no change pending: post_rcas.inc's hdr_settled rule) */
+static inline uint32_t f4_hm_word_now(void)
+{
+    const uint32_t w = __atomic_load_n(&g_f4_hm_word, __ATOMIC_ACQUIRE);
+    if (w == 0u)
+        return 0u;
+    const bool hdr = g_fg_hdr && __atomic_load_n(&g_fg_reg_fmt, __ATOMIC_ACQUIRE) == 1 && !g_fg_fmt_block &&
+                     !g_fg_veto_clash && __atomic_load_n(&g_fg_hdr_votes, __ATOMIC_ACQUIRE) == 0;
+    return hdr ? w : 0u;
+}
+/* the render thread's read: atomics only */
+static inline uint32_t f4_film_word(void)
+{
+    if (__atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE) <= 0)
+        return 0u;
+    return wf_word(__atomic_load_n(&g_f4_film_str, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_film_half, __ATOMIC_ACQUIRE),
+                   __atomic_load_n(&g_f4_film_ei, __ATOMIC_ACQUIRE) + __atomic_load_n(&g_f4_film_bias, __ATOMIC_ACQUIRE),
+                   __atomic_load_n(&g_f4_color_split, __ATOMIC_ACQUIRE) != 0,
+                   __atomic_load_n(&g_f4_film_con, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_film_hdr, __ATOMIC_ACQUIRE),
+                   __atomic_load_n(&g_f4_film_input, __ATOMIC_ACQUIRE),
+                   __atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE) > WF_ID_FILMS); /* lutfix: a Film LUT can */
+}
+/* WindyFilm 5a: the grain rows (the worker writes them from the menu / the files; the render thread reads) */
+static volatile int g_f4_grain_lvl = 0;   /* the row: 0 OFF (the default), 1..3 Fine / Normal / Strong, 4..6 Even Fine /
+                                           * Normal / Strong, 7 Lab (wf_grain.h wf_gword) */
+static volatile int g_f4_grain_stock = 0; /* 0 Neg 400, 1 800T, 2 Slide 50, 3 B&W 400: the loaded film's
+                                           * (wf_film.h wf_film_stock, set where a film is loaded; no row) */
+static volatile int g_f4_grain_gauge = 2; /* 0 8 mm, 1 16 mm, 2 35 mm (the PC's default), 3 65 mm */
+static volatile int g_f4_grain_hl = 0;    /* film_grain_highlights 0 Kept .. 4 100 % (wf_grain.h WF_NGHL): Even only */
+static volatile int g_f4_film_mono = 0;   /* the film in use is black and white: one luma grain */
+/* WindyFilm 5b: the halation and bloom rows (0 OFF until measured on the console) */
+static volatile int g_f4_hal_lvl = 0;   /* the PC's numbers: 0 OFF, 1 Wide, 2 Tight, 3 Wrap, 4 Lab (5e; LENSFX 7.3) */
+static volatile int g_f4_bloom_lvl = 0; /* 0 OFF, 1 Low, 2 Normal, 3 Strong, 4 Lab (5e) */
+static_assert(WF_NHAL == 5 && WF_NBLOOM == 5, "the Halation / Bloom rows' picks are wf_hword's (5e: LAB last; WRAP 3)");
+/* the Bloom pick a setting word holds (wf_hal.h wf_hword: Lab is bit 11) */
+static inline int f4_bloom_of(uint32_t hw)
+{
+    return (hw >> 11 & 1u) ? 4 : (int)(hw >> 2 & 3u);
+}
+static volatile int g_f4_streak_lvl = 0, g_f4_scol = 0, g_f4_sstr = WF_SSTR_DEF; /* 5c: the WINDYLENS page's streak */
+static volatile int g_f4_halstr = WF_HSTR_DEF; /* FILM3: the halation's strength, index in WF_HSTR_PCT */
+static volatile int g_f4_mist = 0;             /* FILM3: the mist filter 0..8 (wf_hal.h WF_MIST_K) */
+/* the mist pick as the log says it */
+static inline const char *f4_mist_name(int m)
+{
+    static const char *const N[WF_NMIST] = {"OFF",       "WHITE 1/8", "WHITE 1/4", "WHITE 1/2", "WHITE 1",
+                                            "BLACK 1/8", "BLACK 1/4", "BLACK 1/2", "BLACK 1"}; /* the menu's pills (P4) */
+    return N[m > 0 && m < WF_NMIST ? m : 0];
+}
+/* a strength file's value (x 100) as its index: out of 25 .. 300 the default, else the nearest */
+static inline int f4_halstr_idx(int pct)
+{
+    return pct < WF_HSTR_PCT[0] || pct > WF_HSTR_PCT[WF_NHSTR - 1] ? WF_HSTR_DEF : wf_nearest(WF_HSTR_PCT, WF_NHSTR, pct);
+}
+static uint32_t g_f4_set_pass = 0;      /* f4_set's F4R_HALP: which pass's slice (the worker's, at the chain's sets) */
+static bool g_f4_set_half = false;      /* dofhalf: f4_set's F4R_HAL is Half's scratch (the worker's, at Half's sets) */
+static_assert(WL_NSSTR == WF_NSSTR && WL_SSTR_DEF == WF_SSTR_DEF && WL_NSTREAK == 5 && WL_NSCOL == 3,
+              "the WINDYLENS rows (wf_menu.h) are the streak's settings (wf_hal.h)");
+/* G1 (THIET-KE-FILMOFF-1218.md 2): the grain's and the halation's stock and black and white - the loaded film's while a
+ * film is ON, else Neg 400 in colour (the PC's plan); the globals keep the loaded film's */
+static inline int f4_fx_stock(void)
+{
+    return wf_fx_stock(f4_film_word(), __atomic_load_n(&g_f4_grain_stock, __ATOMIC_ACQUIRE));
+}
+static inline bool f4_fx_mono(void)
+{
+    return wf_fx_mono(f4_film_word(), __atomic_load_n(&g_f4_film_mono, __ATOMIC_ACQUIRE) != 0);
+}
+/* the setting word (wf_hal.h wf_hword): G1, with the film colour ON or OFF (the PC runs the halation, bloom, mist and
+ * streak without a film) */
+static inline uint32_t f4_hal_word(void)
+{
+    return wf_hword(__atomic_load_n(&g_f4_hal_lvl, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_bloom_lvl, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_streak_lvl, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_scol, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_sstr, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_halstr, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_mist, __ATOMIC_ACQUIRE));
+}
+/* the grain word (wf_grain.h wf_gword): G1, with the film colour ON or OFF (OFF: Neg 400 in colour) */
+static inline uint32_t f4_grain_word(void)
+{
+    return wf_gword(__atomic_load_n(&g_f4_grain_lvl, __ATOMIC_ACQUIRE), f4_fx_stock(), f4_fx_mono(),
+                    __atomic_load_n(&g_f4_grain_gauge, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_grain_hl, __ATOMIC_ACQUIRE));
+}
+/* G1: one of the film's effects is asked for and this session can run it (its room and kernel made: grain_ok, hal_ok) -
+ * the block then has the RCAS dispatch with the film OFF too (rc_one, wd_plan's film) */
+static inline bool f4_wfx_on(void)
+{
+    return (g_f4.grain_ok && f4_grain_word() != 0u) || (g_f4.hal_ok && f4_hal_word() != 0u);
+}
+/* lens Step A (the lighting handoff 1217, section 3): the measured lens without blur in the last pass - the distortion
+ * (the corners kept), the lateral colour, the light falling off with its tint. The worker (f4_lens_poll) bakes the lens's
+ * curves (wl_lens.h) into the half of g_f4.lens not in use and flips g_f4_lens_half; the render thread puts the word
+ * into UBO byte 100 bits 21-22 (wl_word). Independent of the film: a lens works with WindyFilm OFF */
+static volatile int g_f4_lens_on = 0;   /* the lens whose curves are in the half in use (0: OFF) */
+static volatile int g_f4_lens_half = 0; /* that half */
+/* dofmap 2: bit h - the bokeh map's half h (g_f4.dofm) holds the lens's map; the worker clears it before it writes half h
+ * and sets it after the flush, before the flip; a block reads the bit of the half it took */
+static volatile int g_f4_lens_mapbits = 0;
+/* trioplan 4 (notes-2/trioplan FABLE-TRIOPLAN-DESIGN.md 3.5): bit h - the curves in half h change no pixel
+ * (wl_lens.h wl_curves_flat); kept per half as g_f4_lens_mapbits (cleared before half h is written, set before the flip) */
+static volatile int g_f4_lens_flatbits = 0;
+static inline uint32_t f4_lens_word(void)
+{
+    return wl_word(__atomic_load_n(&g_f4_lens_on, __ATOMIC_ACQUIRE) > 0, __atomic_load_n(&g_f4_lens_half, __ATOMIC_ACQUIRE));
+}
+/* trioplan 4: the lens's word for the last pass (RCAS's bend and light, the PASS copy, the TAA blocks' want) - 0 while
+ * the curves in use are flat: that work would change no pixel (about 0.4-0.7 ms at 4K). The depth of field keeps
+ * f4_lens_word() (its map, As the lens) */
+static inline uint32_t f4_lens_bend_word(void)
+{
+    const uint32_t w = f4_lens_word();
+    const int h = (w & WL_WORD_HALF) ? 1 : 0;
+    return w != 0u && ((__atomic_load_n(&g_f4_lens_flatbits, __ATOMIC_ACQUIRE) >> h) & 1) != 0 ? 0u : w;
+}
+/* LENSFX (THIET-KE-LENSFX-1217.md, wx_fx.h): the eight floats of UBO bytes 192..223 as bit patterns, written by the
+ * worker (f4_fx_poll), copied by the render thread into a block with the RCAS dispatch. All 0: nothing */
+static volatile uint32_t g_f4_fx[8] = {};
+static volatile int g_f4_fx_tyfile = 0; /* G6: 1 when WX_FILE_TANY gave float 6's tan (it wins over the live one) */
+static inline void f4_fx_now(float f[8])
+{
+    for (int i = 0; i < 8; i++)
+    {
+        const uint32_t b = __atomic_load_n(&g_f4_fx[i], __ATOMIC_ACQUIRE);
+        memcpy(&f[i], &b, 4);
+    }
+}
+static inline bool f4_fx_on(void)
+{
+    float f[8];
+    f4_fx_now(f);
+    return wx_geo(f) || wx_vigs(f) || wx_soft(f);
+}
+/* O17 (THIET-KE-EV-1218.md): the live exposure in hundredths of a stop (-200 .. +200, 0 = none), written by the worker
+ * (f4_ev_poll); the render thread puts 2^EV (wx_fx.h wx_ev_bits) at UBO byte 240 of a block with the RCAS dispatch */
+static volatile int g_f4_ev = 0;
+static volatile int g_f4_ev_last = 0; /* what the last block written carried (F4v ev=) */
+static inline bool f4_ev_on(void)
+{
+    return __atomic_load_n(&g_f4_ev, __ATOMIC_ACQUIRE) != 0;
+}
+static volatile int g_f4_lens_own = 500; /* Step B: that lens's own widest stop x 1000 (its record's, at least 0.5) */
+/* trioplan 3: that lens's own Bokeh boost x 100 (extra.wld's +84, wl_lens.h wl_x_boost; 0 for every lens of the owner's
+ * file): the block's boost is the row's, at least this (wd_dof.h wd_boost_pct) */
+static volatile int g_f4_lens_boost = 0;
+static volatile int g_f4_lens_amt = WL_AMT_DEF, g_f4_lens_ana = WL_ANA_DEF; /* the lens in use's (for the log; Step B) */
+/* Step B, the depth of field (THIET-KE-DOF-B-1217.md 5, 8, 9): the rows, read by the worker (f4_dof_poll) from the files
+ * until the menu has them (B8), and the hidden switches beside them. The worker builds the blocks with them; the
+ * render thread writes the live words (the focus's easing and restart; the character's distance: B7) */
+#define WD_FLAG_ROW WFD_DOF_FILE         /* 0 OFF, 1 CINEMATICS ONLY (wd_cine.h's test), 2 WHOLE GAME (wf_menu.h) */
+#define WD_FLAG_SCALE WFD_SCALE_FILE     /* Amount of blur x 100: 50 .. 600, 0 the lens's edge blur only */
+#define WD_FLAG_STOP WFD_STOP_FILE       /* Aperture x 100: 0 as the lens, 70 .. 1600 */
+#define WD_FLAG_FOCUS WFD_FOCUS_FILE     /* 0 AUTO, -1 THE CHARACTER, else centimetres 100 .. 5000 */
+#define WD_FLAG_BOOST WFD_BOOST_FILE     /* Bokeh boost x 100: 0, 100 .. 600 */
+#define WD_FLAG_BOOSTAT WFD_BOOSTAT_FILE /* Boost threshold x 100: 10 .. 200 */
+#define WD_FLAG_READS "/data/ps5-fg-dof-reads"      /* the gather's reads at the largest circle: 32 .. 160 */
+#define WD_FLAG_Z "/data/ps5-fg-dof-z"              /* the depth's planes, "near far inverted", e.g. "0.05 10000 1" */
+#define WD_FLAG_TANY "/data/ps5-fg-dof-tany"        /* the field of view's tan (half, vertical) x 1000 */
+#define WD_FLAG_TINT "/data/ps5-fg-dof-tint"        /* the debug tint: green in focus, red in front, blue behind */
+#define WD_FLAG_QUAL WFD_QUAL_FILE                  /* dofhalf: DOF quality, 0 AUTO, 1 QUARTER (absent), 2 HALF */
+#define WD_FLAG_MAP "/data/ps5-fg-dof-map"          /* dofmap: the lens's bokeh map, absent or not 0 on, 0 round */
+static_assert(WD_Q_AUTO == 0 && WD_Q_QUARTER == WFD_QUAL_DEF && WD_Q_HALF == 2 && WFD_NQUAL == 3,
+              "the DOF quality row's index is the file's value and wd_dof.h's WD_Q_*");
+struct wd_rows
+{
+    int row, scale, stop, focus, boost, boostat, reads, tany; /* tany: x 1000, 0 the default */
+    float zn, zf;                                              /* the planes, 0: the defaults */
+    int inv, tint;
+    int qual; /* dofhalf: DOF quality (WD_Q_*) */
+    int map;  /* dofmap: 1 the lens's bokeh map when it has one, 0 round (WD_FLAG_MAP) */
+};
+static wd_rows g_wd_rows = {0, 100, 0, 0, 0, 30, 64, 0, 0.0f, 0.0f, 1, 0, WD_Q_QUARTER, 1}; /* the worker's own (Aperture: AS
+                                                                                            * THE LENS) */
+static int g_wd_model = -1;          /* dofhalf: the console (wd_model_of), read once by the worker */
+/* dofhalf: g_wd_half_now (wf_menu.h, the menu's help reads it): 1 the last block's DOF at Half, 0 Quarter, -1 refused */
+static volatile int g_wd_row = 0, g_wd_focus = 0; /* the same two for the render thread and the status line */
+/* #21 D2 (THIET-KE-PCTAB-1217.md 3.3): CINEMATICS ONLY's test (wd_cine.h), stepped by the render thread alone at each
+ * insert (f4_apply_after: wd_cine_insert, then the two words stored); the worker reads `on` for each block's plan
+ * (f4_build_slot: wd_now), the 15 s line too */
+static wd_cine g_wd_cine = {0, 0};
+/* g_wd_live_ok (the depth of field made this session) and g_wd_subj_ok (THE CHARACTER's source): wf_menu.h, the menu
+ * greys by them */
+static volatile int g_wd_frate = 0;    /* the last DOF block's easing x 10000 (the render thread's, for the 15 s line) */
+static uint64_t g_wd_last_tsc = 0;     /* the render thread's: when the last DOF block went in */
+#define WD_FLAG_PROBE "/data/ps5-fg-dof-probe"         /* B7: one block of "dof probe:" lines, then renamed .done */
+#define WD_FLAG_SUBJOFF "/data/ps5-fg-dof-subject-off" /* B7: THE CHARACTER's read off (AUTO) */
+#define WD_FLAG_CINE "/data/ps5-fg-cine-probe" /* D0: while it is there, one sample a second (wl_subject.h
+                                              * wls_cine_sample) to WD_CINE_LOG; WD_CINE_MAX samples, then .done */
+#define WD_CINE_LOG "/data/ps5-framegen-logs/cine-probe.txt"
+#define WD_CINE_MAX 900 /* 15 min: the owner's scene list with room; ~4.4 KB a sample, ~4 MB at most */
+static volatile int g_wd_subj_off = 0;  /* B7: WD_FLAG_SUBJOFF */
+static volatile int g_wd_zfix = 0;      /* WD_FLAG_Z is set: its planes, not the camera's */
+static volatile int g_wd_znear_um = 0;  /* the camera's near plane at the last insert, micrometres (0: not read) */
+static volatile int g_wd_subj_mm = 0;   /* B7: the last distance read, millimetres (0 none) */
+#define WD_SUBJ_NOSRC 10 /* the 15 s line's last count: no source (not this game build, switched off, or not built in) */
+static const char *const f4_subj_names[WD_SUBJ_NOSRC + 1] = {
+    "on", "no camera slot", "no camera frame", "no player", "not a ped", "not a number", "front not a unit vector",
+    "behind or closer than 0.3 m", "200 m or more", "", "no source"};
+/* G6 livefov (PC parity 12-18, wd_fov.h): the camera's live field of view, as the PC's record() takes it - the game's
+ * upscaler inputs +0x40 near, +0x44 far, +0x48 the vertical angle (radians), which mvview.inc copied into g_mv_in on
+ * the render thread in the call that runs f4_apply_after. Read only; no game address that is not read already. The
+ * render thread takes the tan at each insert; the status thread says each flip (f4_fov_say) */
+#define WFV_FLAG_OFF "/data/ps5-fg-livefov-off" /* the kill switch: today's 0.577 / the Field of view row's tan */
+static volatile int g_wfv_off = 0;      /* WFV_FLAG_OFF as the status thread read it last (once a second) */
+static volatile int g_wfv_tan_u6 = 0;   /* the last insert's: the live tan x 1e6; 0 refused; -1 switched off */
+static volatile uint32_t g_wfv_bad = 0; /* inserts whose words were refused (wfv_tan_up 0) */
+/* the render thread, at each insert: the live tan, or 0 (switched off, or the words are not a camera's) */
+static inline float f4_fov_live(void)
+{
+    if (__atomic_load_n(&g_wfv_off, __ATOMIC_ACQUIRE) != 0)
+    {
+        __atomic_store_n(&g_wfv_tan_u6, -1, __ATOMIC_RELEASE);
+        return 0.0f;
+    }
+    const uint64_t pl = g_mv_in[8], fv = g_mv_in[9]; /* +0x40 near | +0x44 far, +0x48 the angle */
+    const float t = wfv_tan_up(wfv_f((uint32_t)pl), wfv_f((uint32_t)(pl >> 32)), wfv_f((uint32_t)fv));
+    if (!(t > 0.0f))
+        __atomic_add_fetch(&g_wfv_bad, 1u, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_wfv_tan_u6, t > 0.0f ? (int)(t * 1e6f + 0.5f) : 0, __ATOMIC_RELEASE);
+    return t > 0.0f ? t : 0.0f;
+}
+/* the 15 s lines' words for it */
+static void f4_fov_str(char *o, size_t n)
+{
+    const int u6 = __atomic_load_n(&g_wfv_tan_u6, __ATOMIC_ACQUIRE);
+    const unsigned bad = __atomic_load_n(&g_wfv_bad, __ATOMIC_ACQUIRE);
+    const double t = (double)u6 * 1e-6;
+    if (u6 > 0)
+        snprintf(o, n, "live %.2f deg (tan %.4f; %u refused)", 2.0 * atan(t) * 57.29578, t, bad);
+    else
+        snprintf(o, n, "%s (%u refused)", u6 < 0 ? "off" : "NOT live", bad);
+}
+/* the status thread, once a second: the kill switch, and one line at each flip of the live value (live / not / off) */
+static void f4_fov_say(void)
+{
+    __atomic_store_n(&g_wfv_off, sw_on(WFV_FLAG_OFF) ? 1 : 0, __ATOMIC_RELEASE);
+    static int said = 0; /* 0 nothing yet, 1 live, 2 refused, 3 off */
+    const int u6 = __atomic_load_n(&g_wfv_tan_u6, __ATOMIC_ACQUIRE);
+    if (u6 == 0 && __atomic_load_n(&g_wfv_bad, __ATOMIC_ACQUIRE) == 0u)
+        return; /* no insert yet */
+    const int now = u6 > 0 ? 1 : u6 == 0 ? 2 : 3;
+    static int lines = 0; /* a value that flips all the time says 40 lines, not one a second all session */
+    if (now == said || lines > 40)
+        return;
+    said = now;
+    if (++lines > 40)
+    {
+        F4L("fov: 40 flips said - no more fov: lines this session (the 15 s lines still say it)\n");
+        return;
+    }
+    const double t = (double)u6 * 1e-6;
+    if (now == 1)
+        F4L("fov: live, %.2f deg (tan %.4f) from the upscaler's inputs - the depth of field's circles and natural "
+            "vignetting follow it at each insert (the hidden tan files still win)\n", 2.0 * atan(t) * 57.29578, t);
+    else if (now == 2)
+    {
+        const uint64_t pl = __atomic_load_n(&g_mv_in[8], __ATOMIC_RELAXED);
+        const uint64_t fv = __atomic_load_n(&g_mv_in[9], __ATOMIC_RELAXED);
+        F4L("fov: NOT live (near %g far %g fov %g rad; %u inserts refused) - tan %.3f / the Field of view row's\n",
+            (double)wfv_f((uint32_t)pl), (double)wfv_f((uint32_t)(pl >> 32)), (double)wfv_f((uint32_t)fv),
+            __atomic_load_n(&g_wfv_bad, __ATOMIC_ACQUIRE), (double)WD_TAN_Y);
+    }
+    else
+        F4L("fov: off (%s) - tan %.3f / the Field of view row's, as before G6\n", WFV_FLAG_OFF, (double)WD_TAN_Y);
+}
 static volatile int g_f4_skiptaa = 0;  /* F4f: 1 the game's TAA dispatches are skipped under our block (the switch) */
 static volatile uint64_t g_f4_use = 1;  /* the next block the render thread takes (it alone writes this) */
 /* F4e: render threads between "may I insert" and "inserted" (f4_apply_after). The worker frees a chain only while
@@ -390,6 +901,14 @@ static struct
     volatile uint64_t skip_frames, skip_disp, skip_refused;
     volatile uint64_t rcas_blocks; /* F4l: blocks with the RCAS dispatch that went into the game's stream */
     volatile uint64_t color_blocks; /* F4u: of those, blocks whose UBO carried a colour grade (byte 100 != 0) */
+    volatile uint64_t film_blocks;  /* WindyFilm: of those, blocks whose UBO carried a film (byte 112 != 0) */
+    volatile uint64_t lens_blocks;  /* lens Step A: of those, blocks whose UBO carried a lens (byte 100 bit 21) */
+    volatile uint64_t fx_blocks;    /* LENSFX: of those, blocks whose UBO carried a float at 192..223 */
+    volatile uint64_t dof_blocks, dof_restarts; /* Step B: blocks with the depth of field; of those, the focus started over */
+    volatile uint64_t subj[WD_SUBJ_NOSRC + 1];  /* B7: THE CHARACTER's reads at the insert: 0 a distance, else why none */
+    /* FILM-TAA: TAA-film blocks that went in (not in `inserted`, which stays FSR4's for every reader); of those, with
+     * the copy (f4_pass.comp) */
+    volatile uint64_t taa_inserted, taa_pass;
 } g_f4c;
 /* i6b: the window's log2 of the exposure / the geometric mean / the arithmetic mean, from the same read-back. The log
  * thread asks for a new window (req); the render thread starts it over when it sees the request. A figure caught
@@ -401,6 +920,661 @@ static struct
     volatile uint32_t n, seen;
 } g_f4_expw;
 static volatile uint32_t g_f4_expw_req = 0;
+/* WindyFilm step 3: the game's own exposure, where its tonemap takes it from. The upscaler's inputs +0x30 is a 1 x 1
+ * RGBA32F image (GFX10 format 77, linear, 2D: the F4u run's loader report, ps5-fsr4-lite results/mvfg-f4u-1207; its
+ * descriptor via obj +0x28 -> +0x18, the image's address also at obj +0x18). The render thread reads its one texel
+ * at each block it inserts - every pointer and the texel itself only where sceKernelQueryMemoryProtection says the
+ * bytes are mapped and CPU-readable (dcbprobe.inc's dcbp_readable), the texel after the CPU's lines are dropped (the
+ * GPU writes it) - and the 15 s line sets it beside the chain's own exposure (the same read-back) to tell what it is:
+ * an exposure (log2 r minus the chain's exposure stays put from scene to scene) or a luminance (log2 r plus the
+ * geometric mean does). Read only: nothing of the game's is written, and the film's k is still the chain's here. */
+static struct
+{
+    volatile uint64_t reads, bad_desc, unreadable, moved, base;
+    volatile uint32_t d[8]; /* the last descriptor taken */
+    volatile float last[4];
+    volatile double s[4], sd[2];
+    volatile float mn[4], mx[4], dmn[2], dmx[2];
+    volatile uint32_t n, nd, seen;
+} g_f4_gx;
+/* log2 of a normal positive float without libm: the exponent + 2 atanh((m - 1) / (m + 1)) / ln 2 (error < 3e-5) */
+static float f4_log2(float a)
+{
+    uint32_t u;
+    memcpy(&u, &a, 4);
+    const int e = (int)((u >> 23) & 255u) - 127;
+    u = (u & 0x7fffffu) | 0x3f800000u;
+    float m;
+    memcpy(&m, &u, 4);
+    const float t = (m - 1.0f) / (m + 1.0f), t2 = t * t;
+    return (float)e + 2.8853900817779268f * t * (1.0f + t2 * (1.0f / 3.0f + t2 * (0.2f + t2 * (1.0f / 7.0f))));
+}
+static void f4_game_exposure(const float *chain_v /* the chain's log2 exposure, geometric mean; null: none */)
+{
+    const uint64_t obj = g_mv_in[6]; /* +0x30 */
+    const uint64_t a1 = obj + 0x28u;
+    if (!dcbp_readable(obj, 0x30u))
+    {
+        g_f4_gx.unreadable++;
+        return;
+    }
+    const uint64_t o28 = *(const volatile uint64_t *)(uintptr_t)a1;
+    if (!dcbp_readable(o28 + 0x18u, 8u))
+    {
+        g_f4_gx.unreadable++;
+        return;
+    }
+    const uint64_t dp = *(const volatile uint64_t *)(uintptr_t)(o28 + 0x18u);
+    if (!dcbp_readable(dp, 32u))
+    {
+        g_f4_gx.unreadable++;
+        return;
+    }
+    uint32_t d[8];
+    memcpy(d, (const void *)(uintptr_t)dp, 32);
+    uint32_t w = 0, h = 0;
+    mv_desc_size(d[1], d[2], &w, &h);
+    const uint64_t base = ((uint64_t)d[0] << 8) | ((uint64_t)(d[1] & 0xffu) << 40);
+    if (((d[1] >> 20) & 0x1ffu) != 77u || w != 1u || h != 1u || ((d[3] >> 20) & 0x1fu) != 0u || (d[3] >> 28) != 9u ||
+        base == 0u)
+    {
+        g_f4_gx.bad_desc++;
+        memcpy((void *)g_f4_gx.d, d, 32);
+        return;
+    }
+    if (!dcbp_readable(base, 16u))
+    {
+        g_f4_gx.unreadable++;
+        return;
+    }
+    if (g_f4_gx.base != base)
+    {
+        g_f4_gx.moved += g_f4_gx.base != 0u;
+        g_f4_gx.base = base;
+        memcpy((void *)g_f4_gx.d, d, 32);
+    }
+    ps5vk_flush_cpu_cache((const void *)(uintptr_t)base, 16);
+    float t[4];
+    memcpy(t, (const void *)(uintptr_t)base, 16);
+    g_f4_gx.reads++;
+    memcpy((void *)g_f4_gx.last, t, 16);
+    const uint32_t rq = __atomic_load_n(&g_f4_expw_req, __ATOMIC_ACQUIRE);
+    if (g_f4_gx.seen != rq)
+    {
+        g_f4_gx.seen = rq;
+        g_f4_gx.n = g_f4_gx.nd = 0u;
+        for (int i = 0; i < 4; i++)
+            g_f4_gx.s[i] = 0.0, g_f4_gx.mn[i] = 1e9f, g_f4_gx.mx[i] = -1e9f;
+        for (int i = 0; i < 2; i++)
+            g_f4_gx.sd[i] = 0.0, g_f4_gx.dmn[i] = 1e9f, g_f4_gx.dmx[i] = -1e9f;
+    }
+    float l[4];
+    for (int i = 0; i < 4; i++)
+    {
+        const float a = t[i] < 0.0f ? -t[i] : t[i];
+        l[i] = a > 1e-30f && a < 1e30f ? f4_log2(a) : -99.0f; /* 0 or not finite: -99 (seen as such in min) */
+    }
+    g_f4_gx.n++;
+    for (int i = 0; i < 4; i++)
+    {
+        g_f4_gx.s[i] += l[i];
+        g_f4_gx.mn[i] = l[i] < g_f4_gx.mn[i] ? l[i] : g_f4_gx.mn[i];
+        g_f4_gx.mx[i] = l[i] > g_f4_gx.mx[i] ? l[i] : g_f4_gx.mx[i];
+    }
+    if (chain_v && l[0] > -90.0f)
+    {
+        const float dd[2] = {l[0] - chain_v[0], l[0] + chain_v[1]};
+        g_f4_gx.nd++;
+        for (int i = 0; i < 2; i++)
+        {
+            g_f4_gx.sd[i] += dd[i];
+            g_f4_gx.dmn[i] = dd[i] < g_f4_gx.dmn[i] ? dd[i] : g_f4_gx.dmn[i];
+            g_f4_gx.dmx[i] = dd[i] > g_f4_gx.dmx[i] ? dd[i] : g_f4_gx.dmx[i];
+        }
+    }
+}
+/* WindyFilm PROMPT-4 (12-16): k = A x r x 0.6 from the game's own tonemap (wf_a.h has the why). The status thread
+ * scans the memory around the texel for A's buffer (WF_A_TICK a second, each 64 KiB only where
+ * sceKernelQueryMemoryProtection says it is CPU-readable, at most WF_A_SWEEPS sweeps; its own query, not dcbprobe's
+ * cache, which is the render thread's). The render thread, at each block of an FSR4 chain, reads WF_A_PERBLK
+ * candidates again (16 bytes each, the CPU's lines dropped first); once one holds, A x r x 0.6 is worked out at each
+ * block. Read only: nothing of the game's is written. The status thread logs A, r and k every 5 s.
+ * PROMPT-5 (12-16, the order the PC side learned): measure first, fix after. The search and its log run with the film
+ * OFF too (step 3: the candidates at noon and at night, with no film). Fable 12-17: the PS5's constant is 0.70 (four
+ * console shots), and the film takes A's k once it is found and within WF_A_TRUST stops of the r-curve's. */
+#define WF_FLAG_AOFF "/data/ps5-fg-film-aoff" /* A by hand: bytes from the texel (decimal or 0x hex, signed); 0: A off */
+/* Fable 12-17 (FABLE-WINDYFILM-K-INDOOR-1217.md): once found, A's k is used by default while it is within
+ * WF_A_TRUST stops of the r-curve's, eased in and out over WF_A_MIXBLK blocks; the r-curve otherwise (and with
+ * /data/ps5-fg-film-anouse: the search, the lock and the log go on). /data/ps5-fg-film-ak: the constant in hundredths
+ * (30..150, default 70) */
+#define WF_FLAG_ANOUSE "/data/ps5-fg-film-anouse"
+#define WF_FLAG_AK "/data/ps5-fg-film-ak"
+#define WF_A_RESCAN_S 600u                    /* seconds after the last sweep before the near scan sweeps again */
+static volatile int g_wfa_ao_on = 0;          /* f4_film_poll: the file is there */
+static volatile int64_t g_wfa_ao = 0;         /* its value */
+static volatile int g_wfa_nouse_on = 0;       /* f4_film_poll: WF_FLAG_ANOUSE is there */
+static volatile float g_wfa_ak = WF_A_K_PS5;  /* f4_film_poll: WF_FLAG_AK / 100 */
+static struct
+{
+    uint64_t bases[4]; /* the texel's places (the render thread's) */
+    uint32_t nb, rr;   /* how many; the next candidate read */
+    /* the status thread's: the scan, one cursor per texel place (Fable 12-17: each place's window in full) */
+    int64_t cur[4];
+    uint32_t sw[4], rest, gen_seen, inited;
+    volatile uint32_t sweeps, mib, unread, dropped, rescans;
+    volatile uint32_t gen; /* the render thread's: +1 at each lost lock (the scan starts again) */
+    wf_acand c[WF_A_NCAND];
+    volatile uint32_t nc;
+    volatile int lock; /* 0 searching, 1 by offset, 2 at its address, 3 by hand (/data/ps5-fg-film-aoff) */
+    volatile int64_t loff;
+    volatile uint64_t labs;
+    volatile float A, q[4], r, k; /* the last good read */
+    volatile uint32_t ngood, bad, badrun, unlocks, locks;
+    volatile uint64_t kblocks; /* blocks whose read of A was good (film ON or OFF) */
+    volatile int using_a;      /* the last block's k had some of A's in it (w > 0) */
+    /* the render thread's, each block (film ON or OFF): the r-curve's k, A's (held at the last good A while easing
+     * out), the weight, the k the film took, A's trust */
+    volatile float kr, ka, w, kf;
+    volatile int trusted;
+    volatile uint32_t untrusted, untrun, untrust_drops;
+} g_wfa;
+static int64_t wfa_read_i64(const char *path)
+{
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    char t[40];
+    const ssize_t n = read(fd, t, sizeof(t) - 1u);
+    close(fd);
+    if (n <= 0)
+        return 0;
+    t[n] = 0;
+    char *e = nullptr;
+    const long long v = strtoll(t, &e, 0);
+    return e == t ? 0 : (int64_t)v;
+}
+/* the render thread's read of 16 bytes (dcbprobe's cache: the render thread's own) */
+static bool wfa_read(uint64_t p, float q[4])
+{
+    if (!dcbp_readable(p, 16u))
+        return false;
+    ps5vk_flush_cpu_cache((const void *)(uintptr_t)p, 16);
+    memcpy(q, (const void *)(uintptr_t)p, 16);
+    return true;
+}
+/* the status thread's: [p, p + n) mapped and CPU-readable now (no cache) */
+static bool wfa_mapped(uint64_t p, uint64_t n)
+{
+    if (!sceKernelQueryMemoryProtection || p < 0x10000ull || p + n >= 0x0000800000000000ull)
+        return false;
+    void *start = nullptr, *end = nullptr;
+    uint32_t prot = 0;
+    if (sceKernelQueryMemoryProtection((void *)(uintptr_t)p, &start, &end, &prot) != 0)
+        return false;
+    return (prot & 1u) != 0 && (uint64_t)(uintptr_t)start <= p && p + n <= (uint64_t)(uintptr_t)end;
+}
+/* Step B (B7): THE CHARACTER's distance, read on the render thread at the insert of a DOF block (wl_subject.h: the
+ * camera frame the game published for its render side, the local player's place). The game's own globals are read as
+ * they are (its writable segment: always mapped); the ped's page is asked of the kernel only when its pointer changes
+ * and once a second. Any guard that fails: 0, the focus is AUTO for that block */
+#ifdef WLS_VA_FRAMES
+static uint64_t g_wd_ped_seen = 0, g_wd_ped_t = 0;
+static bool g_wd_ped_ok = false;
+static bool f4_subject_rd(uint64_t a, void *d, size_t n)
+{
+    if (a >= GAME_BASE + WLS_VA_DATA_LO && a + n <= GAME_BASE + WLS_VA_DATA_HI)
+    {
+        memcpy(d, (const void *)(uintptr_t)a, n);
+        return true;
+    }
+    const uint64_t now = tsc();
+    if (a != g_wd_ped_seen || g_wd_ped_t == 0 || TSC_NS(g_wd_ped_t, now) > 1000000000ull)
+        g_wd_ped_ok = wfa_mapped(a, n), g_wd_ped_seen = a, g_wd_ped_t = now;
+    if (!g_wd_ped_ok)
+        return false;
+    memcpy(d, (const void *)(uintptr_t)a, n);
+    return true;
+}
+#endif
+static float f4_subject_now(void)
+{
+    int why = WD_SUBJ_NOSRC;
+    float m = 0.0f;
+#ifdef WLS_VA_FRAMES
+    if (__atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 1 && !__atomic_load_n(&g_wd_subj_off, __ATOMIC_ACQUIRE))
+    {
+        wls_seen s;
+        m = wls_metres(GAME_BASE, f4_subject_rd, &s, &why);
+    }
+#endif
+    if (why < 0 || why > WD_SUBJ_NOSRC)
+        why = WD_SUBJ_NOSRC;
+    __atomic_store_n(&g_f4c.subj[why], g_f4c.subj[why] + 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_wd_subj_mm, m > 0.0f ? (int)(m * 1000.0f + 0.5f) : 0, __ATOMIC_RELEASE);
+    return m > 0.0f ? m : 0.0f;
+}
+/* the depth's planes the camera published for this frame (wl_subject.h wls_planes) as ZA / ZB of wd_k_make: the game's
+ * near plane follows its camera (the console run 12-17: 0.05 playing, 0.15 the idle camera), so a fixed one puts every
+ * distance off by that ratio. false: none read (the build test failed, WD_FLAG_Z set, a check failed) - the plan's stay.
+ * zn: the near plane in metres (0 when none read; #21 D2: CINEMATICS ONLY's test takes it) */
+static bool f4_planes_now(float *za, float *zb, float *zn)
+{
+    *zn = 0.0f;
+#ifdef WLS_VA_FRAMES
+    float p[2];
+    if (__atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 1 && __atomic_load_n(&g_wd_zfix, __ATOMIC_ACQUIRE) == 0 &&
+        wls_planes(GAME_BASE, f4_subject_rd, p))
+    {
+        *za = p[0] / (p[1] - p[0]);
+        *zb = p[0] * p[1] / (p[1] - p[0]);
+        *zn = p[0];
+        __atomic_store_n(&g_wd_znear_um, (int)(p[0] * 1e6f + 0.5f), __ATOMIC_RELEASE);
+        return true;
+    }
+#endif
+    (void)za, (void)zb;
+    __atomic_store_n(&g_wd_znear_um, 0, __ATOMIC_RELEASE);
+    return false;
+}
+/* the status thread, a second with a film ON while A is not found: WF_A_TICK more of the window around the texel as
+ * it is now (one of its two places; the render thread's reads then try both). Fable 12-17: a cursor per place, so each
+ * place's window is swept in full; after WF_A_SWEEPS sweeps of every place, one more every WF_A_RESCAN_S seconds while
+ * A is not found (the game may make its buffer later) */
+static void wfa_scan(void)
+{
+    if (__atomic_load_n(&g_wfa.lock, __ATOMIC_ACQUIRE) != 0)
+        return;
+    const uint32_t gen = __atomic_load_n(&g_wfa.gen, __ATOMIC_ACQUIRE);
+    if (gen != g_wfa.gen_seen)
+    {
+        g_wfa.gen_seen = gen, g_wfa.rest = 0u, g_wfa.inited = 0u;
+        for (int i = 0; i < 4; i++)
+            g_wfa.sw[i] = 0u;
+    }
+    if (!g_wfa.inited)
+    {
+        g_wfa.inited = 1u;
+        for (int i = 0; i < 4; i++)
+            g_wfa.cur[i] = -WF_A_HALF;
+    }
+    const uint64_t base = g_f4_gx.base;
+    if (base == 0u)
+        return;
+    const uint32_t nb = g_wfa.nb < 4u ? g_wfa.nb : 4u;
+    uint32_t sl = 4u, mn = ~0u;
+    for (uint32_t i = 0; i < nb; i++)
+    {
+        if (g_wfa.bases[i] == base)
+            sl = i;
+        mn = g_wfa.sw[i] < mn ? g_wfa.sw[i] : mn;
+    }
+    g_wfa.sweeps = nb != 0u ? mn : 0u;
+    if (sl == 4u)
+        return; /* the render thread has not seen this place yet */
+    if (mn >= WF_A_SWEEPS)
+    {
+        if (++g_wfa.rest < WF_A_RESCAN_S)
+            return;
+        g_wfa.rest = 0u, g_wfa.rescans++;
+        for (uint32_t i = 0; i < nb; i++)
+            g_wfa.sw[i] = WF_A_SWEEPS - 1u, g_wfa.cur[i] = -WF_A_HALF;
+    }
+    if (g_wfa.sw[sl] >= WF_A_SWEEPS)
+        return; /* this place is done: the other one's turn comes at a later second */
+    for (uint32_t ch = 0; ch < WF_A_TICK / WF_A_CHUNK; ch++)
+    {
+        const int64_t o = g_wfa.cur[sl];
+        g_wfa.cur[sl] += WF_A_CHUNK;
+        if (g_wfa.cur[sl] >= WF_A_HALF)
+            g_wfa.cur[sl] = -WF_A_HALF, g_wfa.sw[sl]++;
+        if ((int64_t)base + o <= 0x10000ll || !wfa_mapped(base + (uint64_t)o, WF_A_CHUNK))
+        {
+            g_wfa.unread++;
+            continue;
+        }
+        const uint64_t p = base + (uint64_t)o;
+        ps5vk_flush_cpu_cache((const void *)(uintptr_t)p, WF_A_CHUNK);
+        for (uint32_t j = 0; j < WF_A_CHUNK / 16u; j++)
+        {
+            float q[4];
+            memcpy(q, (const void *)(uintptr_t)(p + 16ull * j), 16);
+            if (!wf_a_quad(q))
+                continue;
+            const int64_t off = o + 16ll * j;
+            const uint64_t ab = p + 16ull * j;
+            const uint32_t n = __atomic_load_n(&g_wfa.nc, __ATOMIC_ACQUIRE);
+            bool seen = false;
+            for (uint32_t i = 0; i < n && !seen; i++)
+                seen = g_wfa.c[i].off == off || g_wfa.c[i].abs == ab;
+            if (seen)
+                continue;
+            if (n >= (uint32_t)WF_A_NCAND)
+            {
+                g_wfa.dropped++;
+                continue;
+            }
+            g_wfa.c[n] = wf_acand{off, ab, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {q[0], q[1], q[2], q[3]}};
+            __atomic_store_n(&g_wfa.nc, n + 1u, __ATOMIC_RELEASE); /* the render thread reads it from now on */
+        }
+        if (ch + 1u == WF_A_TICK / WF_A_CHUNK || g_wfa.sw[sl] >= WF_A_SWEEPS)
+            break;
+    }
+    g_wfa.mib += WF_A_TICK >> 20;
+}
+/* one way's read of a candidate: kept the pattern? (and its A then) */
+static bool wfa_try(wf_acand &c, uint64_t p, uint32_t bit, bool by_off)
+{
+    float q[4];
+    const bool ok = wfa_read(p, q) && wf_a_quad(q);
+    if (by_off && ok)
+        c.ho++, c.bo |= bit;
+    else if (by_off)
+        c.mo++;
+    else if (ok)
+        c.ha++, c.ba |= bit;
+    else
+        c.ma++;
+    if (ok)
+    {
+        c.vary += c.q[0] != q[0];
+        for (int j = 0; j < 4; j++)
+            c.q[j] = q[j];
+    }
+    return ok;
+}
+/* the render thread: a found A is dropped (bad reads or untrusted in a row) - the candidates' counts and the scan start
+ * again */
+static void wfa_drop(void)
+{
+    const uint32_t n = __atomic_load_n(&g_wfa.nc, __ATOMIC_ACQUIRE);
+    for (uint32_t i = 0; i < n; i++)
+        g_wfa.c[i].ho = g_wfa.c[i].mo = g_wfa.c[i].ha = g_wfa.c[i].ma = g_wfa.c[i].bo = g_wfa.c[i].ba = 0u;
+    g_wfa.unlocks++;
+    g_wfa.untrun = 0u;
+    __atomic_add_fetch(&g_wfa.gen, 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_wfa.lock, 0, __ATOMIC_RELEASE);
+}
+/* the render thread, once a block of an FSR4 chain (film ON or OFF: PROMPT-5 step 3): A x r x the PS5's constant for
+ * this block, 0 while A is not found (the caller decides whether the film takes it) */
+static float wfa_block(void)
+{
+    const bool ao_on = __atomic_load_n(&g_wfa_ao_on, __ATOMIC_ACQUIRE) != 0;
+    const int64_t ao = __atomic_load_n(&g_wfa_ao, __ATOMIC_ACQUIRE);
+    if (ao_on && ao == 0)
+        return 0.0f; /* A off by hand */
+    const uint64_t base = g_f4_gx.base;
+    const float r = g_f4_gx.last[0];
+    if (base == 0u || !(r > 0.0f) || isinf(r))
+        return 0.0f;
+    const uint32_t bit = 1u << wf_a_base(g_wfa.bases, &g_wfa.nb, base);
+    if (ao_on && (g_wfa.lock != 3 || g_wfa.loff != ao))
+        g_wfa.loff = ao, g_wfa.badrun = 0, __atomic_store_n(&g_wfa.lock, 3, __ATOMIC_RELEASE);
+    else if (!ao_on && g_wfa.lock == 3)
+        __atomic_store_n(&g_wfa.lock, 0, __ATOMIC_RELEASE); /* the file went: back to the search */
+    if (g_wfa.lock != 0)
+    {
+        float q[4];
+        const uint64_t p = g_wfa.lock == 2 ? g_wfa.labs : base + (uint64_t)g_wfa.loff;
+        if (wfa_read(p, q) && wf_a_quad(q))
+        {
+            /* fix 1b: the read A jumps per frame with the game's pre-exposure (and arrives a block late); pre carries
+             * that part now, so the film's k takes A_base, the median of the last 31 new reads */
+            static float abuf[31];
+            static uint32_t an = 0;
+            static float alast = 0.0f;
+            if (q[0] != alast && q[0] > 0.0f && !isinf(q[0]))
+                abuf[an++ % 31u] = alast = q[0];
+            float abase = q[0];
+            if (an != 0u)
+            {
+                const uint32_t m = an < 31u ? an : 31u;
+                float t[31];
+                memcpy(t, abuf, m * sizeof(float));
+                for (uint32_t i = 1; i < m; i++)
+                    for (uint32_t j = i; j > 0 && t[j - 1] > t[j]; j--)
+                    {
+                        const float x = t[j];
+                        t[j] = t[j - 1], t[j - 1] = x;
+                    }
+                abase = t[m / 2u];
+            }
+            const float k = wf_a_k(abase, r, g_wfa_ak);
+            if (k > 0.0f)
+            {
+                g_wfa.A = q[0];
+                for (int i = 0; i < 4; i++)
+                    g_wfa.q[i] = q[i];
+                g_wfa.r = r, g_wfa.k = k, g_wfa.badrun = 0;
+                __atomic_add_fetch(&g_wfa.kblocks, 1u, __ATOMIC_RELEASE);
+                return k;
+            }
+        }
+        g_wfa.bad++;
+        if (++g_wfa.badrun >= WF_A_BADRUN && g_wfa.lock != 3)
+            wfa_drop(); /* lost (a new frame layout?) */
+        return 0.0f;
+    }
+    const uint32_t n = __atomic_load_n(&g_wfa.nc, __ATOMIC_ACQUIRE);
+    for (uint32_t t = 0; t < WF_A_PERBLK && t < n; t++)
+    {
+        wf_acand &c = g_wfa.c[g_wfa.rr++ % n];
+        if (!wf_a_pruned(c.ho, c.mo))
+            wfa_try(c, base + (uint64_t)c.off, bit, true);
+        if (!wf_a_pruned(c.ha, c.ma))
+            wfa_try(c, c.abs, bit, false);
+    }
+    int mode = 0, ng = 0;
+    const int pick = wf_a_pick(g_wfa.c, (int)n, r, &mode, &ng, g_wfa_ak);
+    g_wfa.ngood = (uint32_t)ng;
+    if (pick >= 0)
+    {
+        g_wfa.loff = g_wfa.c[pick].off, g_wfa.labs = g_wfa.c[pick].abs, g_wfa.badrun = 0, g_wfa.locks++;
+        __atomic_store_n(&g_wfa.lock, mode, __ATOMIC_RELEASE);
+    }
+    return 0.0f;
+}
+/* the status thread, every 5 s while an FSR4 chain runs, film ON or OFF (list: the candidates too, while A is not
+ * found) */
+static void wfa_log(bool list)
+{
+    const int lk = __atomic_load_n(&g_wfa.lock, __ATOMIC_ACQUIRE);
+    const float r = g_f4_gx.last[0];
+    if (lk != 0 && g_wfa.badrun == 0u && g_wfa.A > 0.0f)
+    {
+        const float A = g_wfa.A, rr = g_wfa.r, ak = g_wfa_ak;
+        const float w = g_wfa.w, kr = g_wfa.kr, ka = A * rr * ak;
+        const bool nouse = __atomic_load_n(&g_wfa_nouse_on, __ATOMIC_ACQUIRE) != 0;
+        const char *st = f4_film_word() == 0u && !f4_wfx_on() ? "found (film OFF), w"
+                         : nouse              ? "found, NOT used (" WF_FLAG_ANOUSE "), w"
+                         : !g_wfa.trusted     ? "found, NOT trusted (the r-curve's k), w"
+                         : w >= 1.0f          ? "the film takes it, w"
+                                              : "easing in, w";
+        F4L("WindyFilm A: %s %.2f | k = A x r x %.2f = %.4f, the r-curve's %.4f, log2(A's / curve's) %+.2f, untrusted %u "
+            "(run %u, dropped %u x) | A %.5g (1/A %.5g, B %.5g, 1/B %.5g) %s %+lld (%#llx), r %.5g (log2 %.2f) | blocks "
+            "%llu, bad reads %u, found %u x, lost %u x\n",
+            st, (double)w, (double)ak, (double)ka, (double)kr,
+            (double)(ka > 0.0f && kr > 0.0f ? f4_log2(ka / kr) : 0.0f), g_wfa.untrusted, g_wfa.untrun,
+            g_wfa.untrust_drops, (double)A, (double)g_wfa.q[1], (double)g_wfa.q[2], (double)g_wfa.q[3],
+            lk == 3 ? "by hand (" WF_FLAG_AOFF ") at the texel" : lk == 2 ? "at its own address, texel" : "at the texel",
+            (long long)g_wfa.loff, (unsigned long long)(lk == 2 ? g_wfa.labs : g_f4_gx.base + (uint64_t)g_wfa.loff),
+            (double)rr, (double)(rr > 0.0f ? f4_log2(rr) : -99.0f), (unsigned long long)g_wfa.kblocks, g_wfa.bad,
+            g_wfa.locks, g_wfa.unlocks);
+        return;
+    }
+    F4L("WindyFilm A: %s - scanned %u MiB, sweep %u of %u (again %u x), the texel's places %u, candidates %u (holding "
+        "%u, dropped %u), unreadable 64 KiB %u | r %.5g, w %.2f | the film takes the r-curve's k\n",
+        lk != 0 ? "found, but its read is bad now"
+                : __atomic_load_n(&g_wfa_ao_on, __ATOMIC_ACQUIRE) ? "off by hand" : "searching",
+        g_wfa.mib, g_wfa.sweeps, WF_A_SWEEPS, g_wfa.rescans, g_wfa.nb, g_wfa.nc, g_wfa.ngood, g_wfa.dropped,
+        g_wfa.unread, (double)r, (double)g_wfa.w);
+    if (!list || lk != 0)
+        return;
+    const uint32_t n = __atomic_load_n(&g_wfa.nc, __ATOMIC_ACQUIRE);
+    for (uint32_t i = 0; i < n && i < 12u; i++)
+    {
+        const wf_acand &c = g_wfa.c[i];
+        F4L("  A candidate %u: texel %+lld (%#llx): %.6g %.6g %.6g %.6g | by offset %u kept / %u not, places %x | at "
+            "its address %u / %u, places %x | A moved %u x | k at this r %.4f\n",
+            i, (long long)c.off, (unsigned long long)c.abs, (double)c.q[0], (double)c.q[1], (double)c.q[2],
+            (double)c.q[3], c.ho, c.mo, c.bo, c.ha, c.ma, c.ba, c.vary,
+            (double)wf_a_k(c.q[0], r, g_wfa_ak));
+    }
+}
+/* WindyFilm PROMPT-5 step 1 (12-16): the k meter. The PC side's order: before any fix, find at each hour the value c of
+ * the game's picture (before its tonemap) that the screen shows at 18 % of white - the right k for that hour is
+ * 0.18 / c - and judge every way of making k by those answers. The PS5 had no picture from before the tonemap; this
+ * is it. A remote shot (F4v, fsr4_f4v.inc) asks for it: the render thread sets bit 8 of word 27 for ONE block of the
+ * chain, f4_exp.comp writes that frame's 128 x 128 samples of the game's colour (their luminance) into g_f4.meter, the
+ * render thread copies them back when the slot comes round again (the block has run: the same check as word 18's),
+ * and the worker writes them beside the shot (pre.f32 + "pre=" / "acand" lines in its manifest) with what this
+ * block had: the game's exposure texel r, the chain's exposure, the film's k, A's lock and every A candidate read
+ * at that block. ps5-fsr4-lite p2/ps5/wf_kmeter.py pairs them with the frame shown. The meter's block is one or two
+ * frames after the one shown: stand still. With no FSR4 chain running (GAME TAA / OFF) there is no meter. */
+#define WF_M_SIDE 128u
+#define WF_M_N (WF_M_SIDE * WF_M_SIDE)
+#define WF_M_HDR 8u /* after the samples: f4_exp.comp's [0] 1 (written) [1] [2] the colour's size [3] the exposure [4] the
+                     * arithmetic mean [5] log2 of the geometric mean (-99: too little lit) */
+#define WF_M_BYTES ((WF_M_N + WF_M_HDR) * 4u)
+#define WF_M_WAIT_NS 1500000000ull /* the shot waits this long for the meter, at most */
+/* the flicker diagnostic's GPU ring, behind the meter's samples in the same buffer (f4_exp.comp FLK_*) */
+#define F4_FLK_N 512u
+#define F4_FLK_STRIDE 16u
+#define F4_FLK_BASE (WF_M_N + WF_M_HDR)
+#define F4_FLK_BYTES (WF_M_BYTES + F4_FLK_N * F4_FLK_STRIDE * 4u)
+static volatile int g_f4_flk = 0; /* f4_poll: F4_FLAG_FLK is there */
+static volatile int g_f4_pre_off = 0, g_f4_pre_lock = 0, g_f4_pre_measure = 0; /* f4_poll: fix 1's switches */
+static uint64_t g_f4_pre_n = 0, g_f4_pre_used = 0; /* blocks read back, and of them with pre off 1 by > 1 % */
+static volatile int g_f4_flare_off = 0, g_f4_flare_measure = 0; /* f4_poll: fx3's switches */
+static volatile int g_f4_labtile_off = 0; /* f4_poll: labtile's switch */
+static volatile int g_f4_flare_noskip = 0; /* f4_poll: flareskip's switch */
+static volatile uint32_t g_f4_fe_grid = 0; /* fx3: the worker's last plan - its grid (gw | gh << 16) | mode << 30, 0 none */
+/* the render thread's half, at each block it inserts, by the block's frame number: the game's exposure texel as read
+ * at this block (it may lag the GPU's frame: the GPU writes it), A's last good read and its lock, the reset */
+static struct
+{
+    uint32_t seq, reads, lock, flags; /* flags: 1 reset, 2 bridged, 4 the texel read at this block */
+    uint64_t call, tsc;
+    float r[4], A;
+    float fs[3]; /* fx3: the grid as read at this block (an earlier block's): sum of E, sum of clamp(g) E, the share of E
+                  * released (a > A0) */
+} g_f4_flkc[F4_FLK_N];
+enum { WFM_IDLE = 0, WFM_ASKED, WFM_ARMED, WFM_READY, WFM_LOST };
+struct wfm_cand
+{
+    int64_t off;
+    uint64_t abs;
+    float qo[4], qa[4]; /* read at the meter's block: by offset from the texel, at its own address */
+    uint8_t oko, oka;
+    uint32_t ho, mo, ha, ma, vary;
+};
+static struct
+{
+    volatile uint32_t req; /* the worker's asks (one a shot) */
+    uint32_t seen;         /* the render thread's: the last ask it took */
+    volatile int st;       /* WFM_*: the worker sets ASKED, the render thread ARMED then READY / LOST */
+    uint64_t t_ask;
+    const char *why;       /* LOST: why */
+    float l[WF_M_N + WF_M_HDR];
+    /* the render thread's, at the meter's block */
+    uint64_t seq, base;
+    float r4[4], cv[3];
+    bool have_cv;
+    uint32_t fw, nc;
+    float fkb, fka, fkf;
+    int lock, use;
+    float A;
+    int64_t loff;
+    wfm_cand c[WF_A_NCAND];
+} g_wfm;
+/* the worker (F4v, a shot armed): ask for the meter at the next block */
+static void wfm_ask(void)
+{
+    g_wfm.t_ask = tsc();
+    g_wfm.why = nullptr;
+    if (!g_f4.meter_map)
+    {
+        g_wfm.why = "no meter this session (its 64 KiB were not there)";
+        __atomic_store_n(&g_wfm.st, WFM_LOST, __ATOMIC_RELEASE);
+        return;
+    }
+    if (__atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) < 0 && __atomic_load_n(&g_f4_taa_live, __ATOMIC_ACQUIRE) < 0)
+    {
+        g_wfm.why = "no block running (no FSR4 chain, no film over the TAA): the meter is the blocks' exposure kernel";
+        __atomic_store_n(&g_wfm.st, WFM_LOST, __ATOMIC_RELEASE);
+        return;
+    }
+    __atomic_store_n(&g_wfm.st, WFM_ASKED, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&g_wfm.req, 1u, __ATOMIC_RELEASE);
+}
+/* the worker: the meter is in (READY), gone (LOST / IDLE) or waited for long enough */
+static bool wfm_settled(uint64_t now)
+{
+    const int st = __atomic_load_n(&g_wfm.st, __ATOMIC_ACQUIRE);
+    return st == WFM_READY || st == WFM_LOST || st == WFM_IDLE || TSC_NS(g_wfm.t_ask, now) > WF_M_WAIT_NS;
+}
+/* the render thread, at a block's UBO: arm the meter in it? (then its mode word takes bit 8) */
+static bool wfm_arm(f4_slot *s, const float *cv, uint32_t fw, float fkb, float fka, float fkf)
+{
+    if (!g_f4.meter_map || __atomic_load_n(&g_wfm.st, __ATOMIC_ACQUIRE) != WFM_ASKED)
+        return false;
+    const uint32_t rq = __atomic_load_n(&g_wfm.req, __ATOMIC_ACQUIRE);
+    if (rq == g_wfm.seen)
+        return false;
+    g_wfm.seen = rq;
+    float *const m = (float *)g_f4.meter_map;
+    m[WF_M_N] = 0.0f; /* f4_exp.comp writes 1 there after the samples */
+    ps5vk_flush_cpu_cache(&m[WF_M_N], 4);
+    g_wfm.seq = s->seq;
+    g_wfm.base = g_f4_gx.base;
+    for (int i = 0; i < 4; i++)
+        g_wfm.r4[i] = g_f4_gx.last[i];
+    g_wfm.have_cv = cv != nullptr;
+    for (int i = 0; i < 3; i++)
+        g_wfm.cv[i] = cv ? cv[i] : -99.0f;
+    g_wfm.fw = fw, g_wfm.fkb = fkb, g_wfm.fka = fka, g_wfm.fkf = fkf;
+    g_wfm.lock = __atomic_load_n(&g_wfa.lock, __ATOMIC_ACQUIRE);
+    g_wfm.use = __atomic_load_n(&g_wfa.using_a, __ATOMIC_ACQUIRE);
+    g_wfm.A = g_wfa.A, g_wfm.loff = g_wfa.loff;
+    /* every candidate read now, both ways (16 bytes each; up to WF_A_NCAND x 2 reads, once a shot) */
+    const uint32_t n = __atomic_load_n(&g_wfa.nc, __ATOMIC_ACQUIRE);
+    g_wfm.nc = n;
+    for (uint32_t i = 0; i < n && i < WF_A_NCAND; i++)
+    {
+        const wf_acand &c = g_wfa.c[i];
+        wfm_cand &d = g_wfm.c[i];
+        d.off = c.off, d.abs = c.abs;
+        d.ho = c.ho, d.mo = c.mo, d.ha = c.ha, d.ma = c.ma, d.vary = c.vary;
+        d.oko = g_wfm.base && wfa_read(g_wfm.base + (uint64_t)c.off, d.qo) ? 1 : 0;
+        d.oka = wfa_read(c.abs, d.qa) ? 1 : 0;
+        if (!d.oko)
+            d.qo[0] = d.qo[1] = d.qo[2] = d.qo[3] = 0.0f;
+        if (!d.oka)
+            d.qa[0] = d.qa[1] = d.qa[2] = d.qa[3] = 0.0f;
+    }
+    s->meter = true;
+    __atomic_store_n(&g_wfm.st, WFM_ARMED, __ATOMIC_RELEASE);
+    return true;
+}
+/* the render thread, when the slot of the meter's block comes round: ran = the block ran to its end and its exposure
+ * kernel wrote word 27 back */
+static void wfm_collect(bool ran)
+{
+    if (__atomic_load_n(&g_wfm.st, __ATOMIC_ACQUIRE) != WFM_ARMED)
+        return;
+    const float *const m = (const float *)g_f4.meter_map;
+    if (ran && m)
+    {
+        ps5vk_flush_cpu_cache(m, WF_M_BYTES);
+        memcpy(g_wfm.l, m, WF_M_BYTES);
+    }
+    if (!ran || !m || g_wfm.l[WF_M_N] != 1.0f)
+    {
+        g_wfm.why = !ran ? "its block had not run when its slot came round" : "the kernel did not write it";
+        __atomic_store_n(&g_wfm.st, WFM_LOST, __ATOMIC_RELEASE);
+        return;
+    }
+    __atomic_store_n(&g_wfm.st, WFM_READY, __ATOMIC_RELEASE);
+}
 static float f4_half14(uint32_t h14) /* a half float's top 14 bits (f4_exp.comp) */
 {
     const uint32_t h = h14 << 2, e = (h >> 10) & 31u, m = h & 1023u;
@@ -438,6 +1612,10 @@ static struct
 } g_f4_pub;
 /* the render thread's own */
 static uint64_t g_f4_cb = 0, g_f4_up0 = 0, g_f4_fs_ok = 0, g_f4_ctx_ok = 0, g_f4_last_call = 0;
+/* FILM-TAA 8.7, the render thread's own: the last TAA-film block's call (its reset word), and whether one went in since
+ * the last FSR4 block (then FSR4's next block starts its history over: the history image was the copy) */
+static uint64_t g_f4_taa_last_call = 0;
+static bool g_f4_taa_since = false;
 static int g_f4_taa_ts_bad = 0; /* F4f: sceAgcCbNop(8) did not move the pointer by 8 or 9: no more TAA timestamps */
 /* F4e: the jitter's phase, a log only. f4_apply_after takes the jitter from the upscaler (+0xf8, +0xfc) AFTER the
  * game's apply; if the apply moves it on (its frame counter is +0x1c8, modulo +0x1c0; the jitter comes from the table
@@ -486,6 +1664,13 @@ static inline volatile uint64_t *f4_ts_rcas(uint32_t slot)
 {
     return (volatile uint64_t *)((volatile uint8_t *)g_label + 0x1100 + F4_RING * 24u + slot * 8u);
 }
+/* Step B (9.3): the depth of field's two stamps of the block in `slot`: d0 after the first RCAS pass (or the chain's last
+ * kernel without one), d1 after D5 - 0x1200..0x127F (free since F7a moved F4s's to 0x1800; fsr4_rstat.inc is 0x1400) */
+static inline volatile uint64_t *f4_ts_dof(uint32_t slot, uint32_t which)
+{
+    return (volatile uint64_t *)((volatile uint8_t *)g_label + 0x1100 + F4_RING * 32u + slot * 16u + which * 8u);
+}
+static_assert(0x1100u + F4_RING * 48u <= 0x1400u, "the DOF stamps end before fsr4_rstat.inc's");
 
 static inline void f4_desc(uint64_t obj, uint32_t w[8])
 {
@@ -744,8 +1929,8 @@ static void f4_apply_before(uint64_t b)
         g_f4_jpend.jit[0][1] = ul_ld32(b, 0xfc);
         g_f4_jopen = 1;
     }
-    if (__atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) < 0)
-        return;
+    if (__atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) < 0 && __atomic_load_n(&g_f4_taa_live, __ATOMIC_ACQUIRE) < 0)
+        return; /* FILM-TAA: a TAA-film block needs the command buffer as an FSR4 block does */
     const uint64_t fs = dcbp_fs();
     uint64_t ctx = 0;
     if (fs == g_f4_fs_ok && fs != 0)
@@ -808,6 +1993,7 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
     if (b != MV_OBJ_FALLBACK || !mv_plausible(b) || !inputs_ok)
         return;
     const uint64_t call = g_f4c.calls + 1u;
+    const float ty_live = f4_fov_live(); /* G6: the camera's live tan (this call's inputs), 0 not live */
     if (g_f4_jopen == 1) /* F4e, the jitter's phase: the "after" half (b is the upscaler object, checked above) */
     {
         g_f4_jpend.call = call;
@@ -844,7 +2030,13 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
     }
     __atomic_store_n(&g_f4c.calls, call, __ATOMIC_RELEASE);
     const f4_inflight_scope inflight; /* F4e: from here to every way out of this function (see g_f4_inflight) */
-    const int var = __atomic_load_n(&g_f4_live_var, __ATOMIC_SEQ_CST);
+    int var = __atomic_load_n(&g_f4_live_var, __ATOMIC_SEQ_CST);
+    bool taa = false; /* FILM-TAA: a TAA-film block (FSR4's live word first; the worker never holds both) */
+    if (var < 0)
+    {
+        var = __atomic_load_n(&g_f4_taa_live, __ATOMIC_SEQ_CST);
+        taa = var >= 0;
+    }
     if (var < 0 || __atomic_load_n(&g_f4_layout, __ATOMIC_ACQUIRE) < 0)
         return;
     if (g_f4_cb == 0)
@@ -918,7 +2110,7 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
         if (__atomic_load_n(&cs.state, __ATOMIC_ACQUIRE) != F4S_READY || cs.seq != use)
             break;
         int ready = F4S_READY;
-        if (cs.var == var && memcmp(&cs.key, &K, sizeof(K)) == 0)
+        if (cs.var == var && cs.taa == taa && memcmp(&cs.key, &K, sizeof(K)) == 0)
         {
             if (__atomic_compare_exchange_n(&cs.state, &ready, F4S_CALLED, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
                 s = &cs;
@@ -987,10 +2179,12 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
          * motion vectors expect, which the network takes as a little disocclusion where things moved, far less than a
          * cut. A camera cut, a longer gap (Focus' extra pass holds the block for as long as it lasts) or the
          * diagnostic switch still start it over. f4_exp.comp starts it over too for a state of another build. */
+        /* FILM-TAA 8.7: an FSR4 block after TAA-film blocks starts its history over (not bridged); a TAA-film block's
+         * reset word (read by f4_exp.comp alone) is a cut or a gap */
         const uint64_t gap = call - g_f4_last_call;
-        const bool bridge = !cut && g_f4_last_call != 0u && gap >= 2u && gap <= F4_GAP_BRIDGE &&
-                            !__atomic_load_n(&g_f4_gapreset, __ATOMIC_ACQUIRE);
-        const bool reset = cut || (gap != 1u && !bridge);
+        const bool bridge = !s->taa && !cut && g_f4_last_call != 0u && gap >= 2u && gap <= F4_GAP_BRIDGE &&
+                            !__atomic_load_n(&g_f4_gapreset, __ATOMIC_ACQUIRE) && !g_f4_taa_since;
+        const bool reset = s->taa ? cut || call - g_f4_taa_last_call != 1u : cut || g_f4_taa_since || (gap != 1u && !bridge);
         const uint32_t jb[2] = {ul_ld32(b, 0xf8), ul_ld32(b, 0xfc)};
         float jx, jy;
         memcpy(&jx, &jb[0], 4);
@@ -1021,6 +2215,11 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
          * past it - and only for a word the CPU wrote as 0. Both are GPU-written memory: the CPU's lines are dropped
          * first, then read (as the status thread reads the marker, the fence and the timestamps); this thread flushed
          * the UBO's lines after its own write, so the read comes from memory. */
+        bool have_v = false; /* WindyFilm step 3: the chain's exposure read back here, for the game's beside it */
+        float cv[3] = {0.0f, 0.0f, 0.0f};
+        const bool m_prev = s->meter; /* WindyFilm PROMPT-5: this slot's last block had the k meter */
+        bool m_ran = false;
+        s->meter = false;
         if (s->rt_seq != 0 && s->rt_ubo == s->ubo && s->rt_build == s->build)
         {
             ps5vk_flush_cpu_cache((const void *)f4_marker(), 4);
@@ -1035,9 +2234,12 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
                 const uint32_t w27 = *(const volatile uint32_t *)(u + 108);
                 if (w27 & 0x80000000u) /* i6b: the exposure kernel wrote it (the CPU writes the mode alone) */
                 {
+                    m_ran = true;
                     g_f4c.exp_frames++;
                     g_f4c.exp_moving += (w27 >> 30) & 1u;
                     g_f4c.exp_changed += (w27 >> 29) & 1u;
+                    g_f4_pre_n++;
+                    g_f4_pre_used += (w27 >> 28) & 1u; /* fix 1: the estimate differed from 1 by more than 1 % */
                     float v[3];
                     memcpy(&v[0], (const void *)(u + 88), 4); /* log2 of the exposure (word 22) */
                     v[1] = f4_half14(w27 & 0x3fffu);         /* log2 of the geometric mean, smoothed */
@@ -1052,6 +2254,8 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
                     }
                     if (v[0] > -90.0f && v[0] < 90.0f)
                     {
+                        have_v = true;
+                        memcpy(cv, v, sizeof(cv));
                         g_f4_expw.n++;
                         for (int i = 0; i < 3; i++)
                         {
@@ -1063,31 +2267,231 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
                 }
             }
         }
+        if (m_prev)
+            wfm_collect(m_ran); /* WindyFilm PROMPT-5: the k meter's samples back (they ran with that block) */
+        f4_game_exposure(have_v ? cv : nullptr); /* WindyFilm step 3: read only, logged on the 15 s line */
         s->rt_seq = 0; /* until this block is in the game's stream */
         memcpy(u, u16, 64);
         const uint32_t ui[5] = {K.ow, K.oh, reset ? 1u : 0u, K.lw, K.lh};
         memcpy(u + 64, ui, 20);
-        const float pe[2] = {1.0f, 1.0f};
+        const float pe[2] = {WF_PRE_EXPOSURE, WF_PRE_EXPOSURE}; /* wf_k.h: f4_hal.comp takes the same 1.0 */
         memcpy(u + 84, pe, 8);
         /* F4l: byte 92 (rcas_enabled) stays 0 - the post kernel reads it and would store mu-law colour into the
          * game's image; byte 96 (rcas_sharpness) = s of the level now, read by f4_rcas.comp only (0: it stores
          * nothing, for a block built with RCAS just before the row went OFF) */
-        const float rs[2] = {0.0f, k_f4_sharp_s[f4_sharp_now()]};
+        const float rs[2] = {0.0f, s->taa ? 0.0f : k_f4_sharp_s[f4_sharp_now()]}; /* FILM-TAA 2.4: no sharpness over the TAA */
         memcpy(u + 92, rs, 8);
         /* F4u: byte 100 (the chain's kernels declare it pad and never read it) = the colour grade's word, read by
          * f4_rcas.comp only; 0 (Color OFF) is the 4 bytes F4l wrote here */
         /* 2c: bit 30 (above the grade's bits, which f4_rcas.comp masks with 0x1fffff) = the diagnostic switch that
          * turns the HDR highlight guard off; 2e: bit 29 the low-light guard */
+        /* lens Step A: bits 21-22, the lens's word (wl_lens.h wl_word: on, its half) - only in a block that has the
+         * RCAS dispatch (s->rcas: it reads binding 7); lens 12-18: and only while the Depth of field row said now at its
+         * build (s->lens) */
         const uint32_t gw = f4_grade_word() | (__atomic_load_n(&g_f4_rcashdr_off, __ATOMIC_ACQUIRE) ? 0x40000000u : 0u) |
-                            (__atomic_load_n(&g_f4_rcasdark_off, __ATOMIC_ACQUIRE) ? 0x20000000u : 0u);
+                            (__atomic_load_n(&g_f4_rcasdark_off, __ATOMIC_ACQUIRE) ? 0x20000000u : 0u) |
+                            (s->rcas && s->lens && (!s->taa || s->pass) ? f4_lens_bend_word() : 0u); /* FILM-TAA: no copy, no bend */
         memcpy(u + 100, &gw, 4);
+        /* WindyFilm: byte 112 the film word (wf_film.h wf_word; 0 = no film), 116 film_k (wf_k.h, Fable 12-16): its
+         * sign the mode - the default -2.4, the first look's auto k (every frame metered to middle grey) capped at 2.4
+         * for the night; /data/ps5-fg-film-kmax moves the cap, 0 lifts it, a negative value fixes k */
+        const uint32_t fw = f4_film_word();
+        /* WindyFilm 5a: byte 120 the grain word (0 unless this block has the template's dispatch), 124 the frame (the
+         * template's seed and offset), 128..191 the template's constants for this stock and the gauge's pitch at this
+         * output width */
+        /* WindyFilm 5b / 5c: bit 8, this block's halation / bloom passes ran (the composite reads their level 0); bit 9,
+         * its streak's (temp A); 5e: bits 12 / 13 Lab's glow / halo ran, 16..23 the bloom's ease (s->lab). G1
+         * (THIET-KE-FILMOFF-1218.md 1, 3e): with the film colour OFF too, as on the PC - a block built without an
+         * effect has its fields 0 */
+        const uint32_t gw5 = (s->grain ? s->gword : 0u) | (s->hal & 3u) << 8 | s->lab | s->mist | s->wrap; /* Wrap: bits 7, 15, 16..23 */
+        /* LENSFX: bytes 192..223, the eight floats (wx_fx.h wx_ubo) - only in a block that has the RCAS dispatch, and
+         * (lens 12-18) only while its Depth of field row said now at its build. softlens: lens softness (fxa.w) only
+         * where this block's passes made its Gaussian (s->soft) */
+        float fx[8] = {};
+        if (s->rcas && s->lens)
+        {
+            f4_fx_now(fx);
+            /* G6: natural vignetting at the camera's live tan (wd_fov.h; the worker's when not live, the row OFF or
+             * the hidden file) */
+            fx[6] = wfv_natvig(fx[6], __atomic_load_n(&g_f4_fx_tyfile, __ATOMIC_ACQUIRE) != 0, ty_live);
+        }
+        if (!s->soft)
+            fx[3] = 0.0f;
+        /* G1: k for a block with a film or with one of its effects (the same k the film would get: its effects' levels
+         * are set on L = c x k); softlens: lens softness takes it too; none: byte 116 0 as before */
+        const bool kon = wf_fx_kon(fw, gw5) || fx[3] > 0.0f;
+        const float fkb = kon ? f4_film_kbyte() : 0.0f;
+        /* PROMPT-5 steps 5-6 (12-17): k from the game's r by the measured curve (> 0 = fixed for this block), unless
+         * /data/ps5-fg-film-kmax fixes k by hand or /data/ps5-fg-film-kold asks for the old auto k; no r read yet
+         * (base 0) or a bad one: the old k. Fable 12-17 (indoors the curve is 0.75 stop low): A x r x 0.70 once A's
+         * buffer is found (wf_a.h) and trusted (within WF_A_TRUST stops of the curve), eased in and out over
+         * WF_A_MIXBLK blocks (w); /data/ps5-fg-film-anouse keeps the curve. The search, w and the log run film ON or
+         * OFF; WF_A_UNTRUSTRUN untrusted blocks in a row drop A and the search starts again */
+        const float fka = wfa_block();
+        const float rr = g_f4_gx.last[0];
+        const float kcur = g_f4_gx.base != 0u ? wf_k_curve(rr) : 0.0f;
+        const float fkr = kon && !(fkb > 0.0f) && !__atomic_load_n(&g_f4_film_kold, __ATOMIC_ACQUIRE) ? kcur : 0.0f;
+        const bool atr = fka > 0.0f && kcur > 0.0f && wf_a_trust(fka, kcur);
+        if (fka > 0.0f && kcur > 0.0f && !atr)
+        {
+            g_wfa.untrusted++;
+            if (++g_wfa.untrun >= WF_A_UNTRUSTRUN && __atomic_load_n(&g_wfa.lock, __ATOMIC_ACQUIRE) != 3)
+                g_wfa.untrust_drops++, wfa_drop();
+        }
+        else if (atr)
+            g_wfa.untrun = 0u;
+        const float wa = wf_a_mix(g_wfa.w, atr && !__atomic_load_n(&g_wfa_nouse_on, __ATOMIC_ACQUIRE));
+        /* while easing out after a bad read or a drop: the last good A at this r */
+        const float kah =
+            fka > 0.0f ? fka
+            : g_wfa.A > 0.0f ? wf_a_k(g_wfa.A, rr, g_wfa_ak)
+                             : 0.0f;
+        g_f4_film_kr = fkr, g_f4_film_krr = rr;
+        const float fkf = fkr > 0.0f ? wf_a_kmix(fkr, kah > 0.0f ? kah : fkr, wa) : fkb;
+        g_wfa.w = wa, g_wfa.kr = kcur, g_wfa.ka = kah, g_wfa.kf = fkf, g_wfa.trusted = atr ? 1 : 0;
+        __atomic_store_n(&g_wfa.using_a, fkr > 0.0f && wa > 0.0f && kah > 0.0f ? 1 : 0, __ATOMIC_RELEASE);
+        /* the halation / bloom / streak passes take the same k (wf_hpass.k, f4_hal.comp's ps.z): this block's records
+         * (G1: with the film OFF too - the composite divides by byte 116; softlens's passes are among them) */
+        if (s->hal != 0u && g_f4.halp_map)
+        {
+            uint8_t *const hb = (uint8_t *)g_f4.halp_map + (size_t)(s - g_f4_slots) * WF_HMAXPASS * WF_HPSTRIDE;
+            for (uint32_t q = 0; q < WF_HMAXPASS; q++)
+                memcpy(hb + (size_t)q * WF_HPSTRIDE + offsetof(wf_hpass, k), &fkf, 4);
+            ps5vk_flush_cpu_cache(hb, WF_HMAXPASS * WF_HPSTRIDE);
+        }
+        /* hdrsdr: bytes 224..239 (F4_HM_AT), the HDR-only trim's own four floats (wf_film.h wf_hm_vec of the word),
+         * shared with nothing - only with the film on (the trim runs inside the film's branch) and only while the output
+         * is HDR: all 0 in every SDR block */
+        const uint32_t hm = fw != 0u ? f4_hm_word_now() : 0u;
+        __atomic_store_n(&g_f4_hm_last, hm, __ATOMIC_RELEASE);
+        float hmv[4];
+        wf_hm_vec(hm, hmv);
+        memcpy(u + F4_HM_AT, hmv, 16);
+        uint32_t fk[2] = {fw, 0u};
+        memcpy(&fk[1], &fkf, 4);
+        memcpy(u + 112, fk, 8);
+        /* bytes 120, 124: gw5 above, the frame */
+        const uint32_t gf[2] = {gw5, (uint32_t)s->seq};
+        memcpy(u + 120, gf, 8);
+        if (s->taa && !s->pass) /* FILM-TAA: a TAA-film block built without the copy reads no stale one (barrel, CA, radial) */
+            fx[0] = fx[1] = fx[2] = 0.0f;
+        memcpy(u + 192, fx, 32); /* LENSFX's eight floats, read above (G6's natural vignetting, softlens's softness) */
+        /* O17: bytes 240..255 (F4_EV_AT), the live exposure's own - 2^EV at 240 (0.0 = none), zeros after; in a block
+         * that has the RCAS dispatch, film ON or OFF, whatever the Depth of field row says (LENSFX follows it, EV not) */
+        const int evx = s->rcas ? __atomic_load_n(&g_f4_ev, __ATOMIC_ACQUIRE) : 0;
+        const uint32_t ev4[4] = {wx_ev_bits(evx), 0u, 0u, 0u};
+        memcpy(u + F4_EV_AT, ev4, 16);
+        __atomic_store_n(&g_f4_ev_last, evx, __ATOMIC_RELEASE);
         /* word 26: the exposure state's tag; word 27: the exposure's mode (i6: 0 SMOOTH, 1 STEP, 2 SMOOTH F7C, 3 HOLD;
          * i6b: 4 SMOOTH i6a; f4_exp.comp, which writes its status back into word 27; both are past what the chain's
          * kernels read) */
         const int em = __atomic_load_n(&g_f4_expmode, __ATOMIC_ACQUIRE);
-        const uint32_t tail[2] = {s->build, (uint32_t)(em >= 0 && em <= 4 ? em : 0)};
+        uint32_t tail[2] = {s->build, (uint32_t)(em >= 0 && em <= 4 ? em : 0)};
+        /* WindyFilm PROMPT-5: a shot asked for the k meter - this block's exposure kernel writes its samples (bit 8 of
+         * the mode word; the kernel masks the mode with 255) */
+        if (wfm_arm(s, have_v ? cv : nullptr, fw, fw != 0u ? fkb : 0.0f, fka, fw != 0u ? fkf : 0.0f))
+            tail[1] |= 0x100u;
+        /* fix 1: the pre-exposure estimate (bit 10), fix 3's gain lock instead (bit 12) */
+        /* fx2: the estimate keeps the last frame's input samples in the meter's buffer - none (no room): no estimate */
+        if (!__atomic_load_n(&g_f4_pre_off, __ATOMIC_ACQUIRE) && g_f4.meter_map)
+            tail[1] |= 0x400u | (__atomic_load_n(&g_f4_pre_lock, __ATOMIC_ACQUIRE) ? 0x1000u : 0u) |
+                       (__atomic_load_n(&g_f4_pre_measure, __ATOMIC_ACQUIRE) ? 0u : 0x800u);
+        if (__atomic_load_n(&g_f4_flk, __ATOMIC_ACQUIRE) && g_f4.meter_map) /* the flicker diagnostic */
+        {
+            tail[1] |= 0x200u;
+            static uint64_t flk_reads = 0;
+            auto &fe = g_f4_flkc[(uint32_t)s->seq % F4_FLK_N];
+            fe.seq = (uint32_t)s->seq;
+            fe.call = call;
+            fe.tsc = tsc();
+            fe.reads = (uint32_t)g_f4_gx.reads;
+            fe.flags = (reset ? 1u : 0u) | (bridge ? 2u : 0u) | (g_f4_gx.reads != flk_reads ? 4u : 0u);
+            flk_reads = g_f4_gx.reads;
+            memcpy(fe.r, (const void *)g_f4_gx.last, 16);
+            fe.A = g_wfa.A;
+            fe.lock = (uint32_t)__atomic_load_n(&g_wfa.lock, __ATOMIC_ACQUIRE);
+            fe.fs[0] = fe.fs[1] = fe.fs[2] = -1.0f;
+            const uint32_t fg = __atomic_load_n(&g_f4_fe_grid, __ATOMIC_ACQUIRE);
+            const uint32_t gw = fg & 0x7fffu, gh = fg >> 15 & 0x7fffu;
+            if (fg && g_f4.hal_room && g_f4.hal_map && gw * gh * WF_FE_STRIDE <= WF_FE_WORDS)
+            {
+                const float *const fg_m = (const float *)g_f4.hal_map + wf_fe_off();
+                ps5vk_flush_cpu_cache((void *)fg_m, gw * gh * WF_FE_STRIDE * 4u);
+                double raw = 0.0, out = 0.0, rel = 0.0;
+                for (uint32_t j = 0; j < gw * gh; j++)
+                {
+                    const float b = fg_m[j * WF_FE_STRIDE], e = fg_m[j * WF_FE_STRIDE + 1u], a = fg_m[j * WF_FE_STRIDE + 2u];
+                    if (!(e >= 0.0f) || isinf(e) || !(b >= 0.0f) || isinf(b))
+                        continue;
+                    float g = (b + WF_FE_EPS) / (e + WF_FE_EPS);
+                    g = g < WF_FE_GMIN ? WF_FE_GMIN : g > WF_FE_GMAX ? WF_FE_GMAX : g;
+                    raw += e, out += (double)g * e, rel += a > WF_FE_A0 + 1e-3f ? e : 0.0;
+                }
+                fe.fs[0] = (float)raw, fe.fs[1] = (float)out, fe.fs[2] = raw > 0.0 ? (float)(rel / raw) : 0.0f;
+            }
+        }
         memcpy(u + 104, tail, 8);
-        ps5vk_flush_cpu_cache(u, 112);
+        /* Step B (5.4): a block with the depth of field - the first RCAS pass's copy of this UBO into slice 6 (no film,
+         * no grain, no light), this UBO for the last pass (no sharpness; the lens's bits with FLAT); the focus's live
+         * words in slice 0 (its easing at this frame time, its restart) and the film's k in slice 1 (the boost) */
+        uint64_t dof_t = 0;
+        bool dof_restart = false;
+        /* #21 D2 (THIET-KE-PCTAB-1217.md 3.3): the camera's planes - read for a block with the depth of field (its ZA,
+         * ZB below) and, while the row is CINEMATICS ONLY, for every block: the cinematic test (wd_cine.h) takes one
+         * read an insert. A block's plan is the worker's (wd_now at the build, up to 2 blocks ahead), so while the test
+         * says no the blocks have no depth of field and the planes are read here for the test alone. Any other row, or
+         * the depth of field not made, starts the test over (off) */
+        const int dof_row = g_f4.dof_ok ? __atomic_load_n(&g_wd_row, __ATOMIC_ACQUIRE) : 0;
+        /* lensview (#17, THIET-KE-LENSVIEW-1218.md 5.2): The lens's own view at CINEMATICS ONLY asks for the same test
+         * (the depth of field made or not); the menu's worker reads its state (g_wf_cine_now) */
+        int lview = 0;
+#ifdef WF_CAP_LENS
+        if ((g_wf_caps & WF_CAP_LENS) != 0u)
+            lview = __atomic_load_n(&g_wf_live_lview, __ATOMIC_ACQUIRE);
+#endif
+        const bool cine_asked = dof_row == 1 || lview == 1;
+        float za = 0.0f, zb = 0.0f, zn = 0.0f;
+        const bool planes = ((s->dof != 0u && g_f4.dofp_map) || cine_asked) && f4_planes_now(&za, &zb, &zn);
+        {
+            wd_cine cine = g_wd_cine; /* this thread alone writes it */
+            wd_cine_insert(cine, cine_asked, planes, __atomic_load_n(&g_wd_zfix, __ATOMIC_ACQUIRE) != 0, zn);
+            __atomic_store_n(&g_wd_cine.run, cine.run, __ATOMIC_RELAXED);
+            __atomic_store_n(&g_wd_cine.on, cine.on, __ATOMIC_RELEASE);
+#ifdef WF_CAP_LENS
+            __atomic_store_n(&g_wf_cine_now, cine.on != 0 ? 1 : 0, __ATOMIC_RELEASE);
+#endif
+        }
+        if (s->dof != 0u && g_f4.dofp_map)
+        {
+            uint8_t *const sl = (uint8_t *)g_f4.dofp_map + (size_t)(s - g_f4_slots) * WD_NSLICE * WD_SLICE;
+            wd_split_ubo(u, (s->dof & WD_RC1) ? sl + (size_t)WD_SLICE_RC1 * WD_SLICE : nullptr, u);
+            dof_t = tsc();
+            const float fr = wd_frate(g_wd_last_tsc ? (double)TSC_NS(g_wd_last_tsc, dof_t) * 1e-9 : 0.0, &dof_restart);
+            uint32_t c1;
+            memcpy(&c1, sl + offsetof(wd_k, c) + 4, 4);
+            c1 = (c1 & ~WD_F_RESTART) | (dof_restart ? WD_F_RESTART : 0u);
+            /* B7: THE CHARACTER's distance, metres (0: none - the focus pass is AUTO for this block) */
+            const float subj = __atomic_load_n(&g_wd_focus, __ATOMIC_ACQUIRE) == -1 ? f4_subject_now() : 0.0f;
+            memcpy(sl + offsetof(wd_k, c) + 4, &c1, 4);
+            memcpy(sl + offsetof(wd_k, f) + 4, &fr, 4);
+            memcpy(sl + offsetof(wd_k, g) + 8, &subj, 4);
+            if (planes) /* the camera's planes (read above) into every pass's slice (its ZA, ZB) */
+                for (uint32_t q = 0; q < WD_NDOF; q++)
+                {
+                    memcpy(sl + (size_t)q * WD_SLICE + offsetof(wd_k, e), &za, 4);
+                    memcpy(sl + (size_t)q * WD_SLICE + offsetof(wd_k, e) + 4, &zb, 4);
+                }
+            if (s->dof_e2 >= 0.0f) /* G6: the circles' scale at the live tan (as built when not live) into every pass */
+            {
+                const float e2 = wfv_cocs(s->dof_e2, s->dof_ty, ty_live);
+                for (uint32_t q = 0; q < WD_NDOF; q++)
+                    memcpy(sl + (size_t)q * WD_SLICE + offsetof(wd_k, e) + 8, &e2, 4);
+            }
+            memcpy(sl + WD_SLICE + offsetof(wd_k, g) + 12, &fkf, 4);
+            ps5vk_flush_cpu_cache(sl, WD_NSLICE * WD_SLICE);
+            __atomic_store_n(&g_wd_frate, (int)(fr * 10000.0f + 0.5f), __ATOMIC_RELEASE);
+        }
+        ps5vk_flush_cpu_cache(u, F4_UBO_BYTES);
         const uint32_t total = s->words + rst_n; /* 6.7: the user data put back rides behind the block */
         uint32_t *const p = sceAgcCbNop((void *)c, total);
         const int64_t delta = p ? (int64_t)(c->up - p) : -1;
@@ -1119,31 +2523,61 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
                 p[total] = F4_NOP1;
             if (__atomic_load_n(&g_f4_layout, __ATOMIC_ACQUIRE) == 0)
                 __atomic_store_n(&g_f4_layout, 1, __ATOMIC_RELEASE);
-            g_f4_last_call = call;
-            if (g_f4_jopen == 2)
-                g_f4_jpend.inserted = 1u;
+            if (s->taa) /* FILM-TAA: FSR4's history, jitter log and counts are not this block's */
+            {
+                g_f4_taa_last_call = call;
+                g_f4_taa_since = true;
+            }
+            else
+            {
+                g_f4_last_call = call;
+                g_f4_taa_since = false;
+                if (g_f4_jopen == 2)
+                    g_f4_jpend.inserted = 1u;
+                g_f4c.resets += reset;
+                g_f4c.bridged += bridge;
+                g_f4c.words = s->words;
+            }
             s->rt_seq = use;
             s->rt_w18 = reset ? 1u : 0u;
             s->rt_build = s->build;
             s->rt_ubo = s->ubo;
-            g_f4c.resets += reset;
-            g_f4c.bridged += bridge;
-            g_f4c.words = s->words;
             if (g_f4q_sh_heldrun)
             {
                 g_f4q_sh_heldrun = false;
                 if (reset)
                     __atomic_store_n(&g_f4q_sh.back_resets, g_f4q_sh.back_resets + 1u, __ATOMIC_RELEASE);
             }
-            __atomic_store_n(&g_f4c.last_seq, use, __ATOMIC_RELEASE);
-            __atomic_store_n(&g_f4c.inserted, g_f4c.inserted + 1u, __ATOMIC_RELEASE);
+            __atomic_store_n(&g_f4c.last_seq, use, __ATOMIC_RELEASE); /* both kinds: the drain waits for it */
+            if (s->taa)
+            {
+                __atomic_store_n(&g_f4c.taa_inserted, g_f4c.taa_inserted + 1u, __ATOMIC_RELEASE);
+                if (s->pass)
+                    __atomic_store_n(&g_f4c.taa_pass, g_f4c.taa_pass + 1u, __ATOMIC_RELEASE);
+            }
+            else
+                __atomic_store_n(&g_f4c.inserted, g_f4c.inserted + 1u, __ATOMIC_RELEASE);
             if (s->rcas)
                 __atomic_store_n(&g_f4c.rcas_blocks, g_f4c.rcas_blocks + 1u, __ATOMIC_RELEASE);
-            if (s->rcas && gw != 0u)
+            if (s->rcas && (gw & ~(WL_WORD_ON | WL_WORD_HALF)) != 0u) /* as before the lens's bits */
                 __atomic_store_n(&g_f4c.color_blocks, g_f4c.color_blocks + 1u, __ATOMIC_RELEASE);
+            if (s->rcas && fw != 0u)
+                __atomic_store_n(&g_f4c.film_blocks, g_f4c.film_blocks + 1u, __ATOMIC_RELEASE);
+            if (s->rcas && (gw & WL_WORD_ON) != 0u)
+                __atomic_store_n(&g_f4c.lens_blocks, g_f4c.lens_blocks + 1u, __ATOMIC_RELEASE);
+            if (s->rcas && (wx_geo(fx) || wx_vigs(fx) || wx_soft(fx)))
+                __atomic_store_n(&g_f4c.fx_blocks, g_f4c.fx_blocks + 1u, __ATOMIC_RELEASE);
+            if (s->dof != 0u && dof_t != 0u) /* Step B */
+            {
+                g_wd_last_tsc = dof_t;
+                __atomic_store_n(&g_f4c.dof_blocks, g_f4c.dof_blocks + 1u, __ATOMIC_RELEASE);
+                if (dof_restart)
+                    __atomic_store_n(&g_f4c.dof_restarts, g_f4c.dof_restarts + 1u, __ATOMIC_RELEASE);
+            }
             done = true;
             /* F4f: the TAA's own words were walked above (F4q: on every apply, before the block was taken) */
-            const bool skip = __atomic_load_n(&g_f4_skiptaa, __ATOMIC_ACQUIRE) != 0;
+            /* FILM-TAA 8.8: never under a TAA-film block - the TAA's output IS the picture */
+            const bool skip = !s->taa && __atomic_load_n(&g_f4_skiptaa, __ATOMIC_ACQUIRE) != 0;
             if (skip)
             {
                 /* SKIP (F4_FLAG_SKIP_TAA). Reached only here: our block is in the stream, right behind these words
@@ -1486,9 +2920,17 @@ static bool f4_pipeline(int k, const char *name, const uint32_t *spv, uint32_t w
         lb[i].descriptorCount = 1;
         lb[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     }
+    /* F8.4: not beside the game's own reset (upscale_live.inc ul_compile_gate). fx-crash 12-18: the gate comes before
+     * the layouts and the module too, and all of them are made inside the compile arena's scope with the pipeline, so
+     * nothing of a kernel comes from the game's own small-block heap while its reset runs (heap.cpp: that heap is nearly
+     * full and the driver does not check; fx's exp module is 40 KB where it was 20) */
+    if (const uint64_t gate_ms = ul_compile_gate(name))
+        F4L("  compile %-10s waited %llu ms for the game's reset to close (F8.4)\n", name,
+            (unsigned long long)gate_ms);
     VkDescriptorSetLayoutCreateInfo lci = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     lci.bindingCount = nb;
     lci.pBindings = lb;
+    lsfg_heap_scope(1); /* the driver's small blocks from the compile arena (heap.cpp), not the game's heap */
     VkResult r = vkCreateDescriptorSetLayout(g_f4.dev, &lci, nullptr, &g_f4.dsl[k]);
     if (r == VK_SUCCESS)
     {
@@ -1506,6 +2948,7 @@ static bool f4_pipeline(int k, const char *name, const uint32_t *spv, uint32_t w
     }
     if (r != VK_SUCCESS)
     {
+        lsfg_heap_scope(-1);
         F4L("  %s: layout/module FAILED %d\n", name, (int)r);
         return false;
     }
@@ -1517,7 +2960,6 @@ static bool f4_pipeline(int k, const char *name, const uint32_t *spv, uint32_t w
     ci.stage.pName = "main";
     ci.layout = g_f4.pl[k];
     const uint64_t t0 = tsc();
-    lsfg_heap_scope(1); /* the compiler's small blocks from the compile arena (heap.cpp), not the game's heap */
     r = vkCreateComputePipelines(g_f4.dev, VK_NULL_HANDLE, 1, &ci, nullptr, &g_f4.pipe[k]);
     lsfg_heap_scope(-1);
     const uint64_t t1 = tsc();
@@ -1525,10 +2967,16 @@ static bool f4_pipeline(int k, const char *name, const uint32_t *spv, uint32_t w
     unsigned long long a_allocs = 0, a_full = 0, a_miss_bytes = 0;
     lsfg_heap_arena_stats(&a_size, &a_used, &a_live, &a_peak, &a_allocs, &a_full);
     lsfg_heap_arena_misses(&a_miss_bytes, &a_miss_max);
-    F4L("  compile %-10s -> %d in %llu ms | arena cut %zu/%zu KiB, held %zu KiB, %llu requests without room so far "
-        "(%llu KiB)\n",
-        name, (int)r, (unsigned long long)(TSC_NS(t0, t1) / 1000000ull), a_used >> 10, a_size >> 10, a_live >> 10, a_full,
-        a_miss_bytes >> 10);
+    size_t m_peak = 0, m_asked = 0, m_ext = 0, m_ext_peak = 0, m_free = 0;
+    int m_taken = 0;
+    unsigned long long m_bad = 0;
+    lsfg_heap_arena_more(&m_peak, &m_asked, &m_ext, &m_ext_peak, &m_taken, &m_free, &m_bad);
+    /* 2026-12-17 (TLSF arena): this compile's own high (in use, headers included) and the bytes it asked for at most,
+     * the session's high water, the extensions; "requests without room" (the game's heap) keeps its words */
+    F4L("  compile %-10s -> %d in %llu ms | arena this compile %zu KiB (asked %zu), high water %zu/%zu KiB, held %zu "
+        "KiB, extensions %zu KiB (at most %zu, %d taken), %llu requests without room so far (%llu KiB)\n",
+        name, (int)r, (unsigned long long)(TSC_NS(t0, t1) / 1000000ull), m_peak >> 10, m_asked >> 10, a_used >> 10,
+        a_size >> 10, a_live >> 10, m_ext >> 10, m_ext_peak >> 10, m_taken, a_full, a_miss_bytes >> 10);
     if (r != VK_SUCCESS)
         g_f4.pipe[k] = VK_NULL_HANDLE;
     return r == VK_SUCCESS;
@@ -1561,7 +3009,7 @@ static VkDescriptorSet f4_set(int k, const f4_bind *b, uint32_t nb, uint32_t blo
     VkWriteDescriptorSet w[12] = {};
     VkDescriptorBufferInfo bi[12] = {};
     VkDescriptorImageInfo ii[12] = {};
-    const f4_variant &V = f4_var_tab[g_f4.var];
+    const f4_variant &V = f4_V(g_f4.var);
     for (uint32_t i = 0; i < nb && i < 12; i++)
     {
         w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1576,7 +3024,27 @@ static VkDescriptorSet f4_set(int k, const f4_bind *b, uint32_t nb, uint32_t blo
             if (role == F4R_SCRATCH)
                 bi[i] = {g_f4.scratch, 0, V.scratch};
             else if (role == F4R_UBO)
-                bi[i] = {g_f4.ubo[block], 0, 112};
+                bi[i] = {g_f4.ubo[block], 0, F4_UBO_BYTES};
+            else if (role == F4R_FILM && g_f4.film != VK_NULL_HANDLE)
+                bi[i] = {g_f4.film, 0, g_f4.film_ok ? WF_FILM_ROOM : 16u};
+            else if (role == F4R_GRAIN && g_f4.grain != VK_NULL_HANDLE)
+                bi[i] = {g_f4.grain, 0, g_f4.grain_a && g_f4.grain_map && g_f4.grain_ok ? WF_GTILE * WF_GTILE * 8u : 16u};
+            else if (role == F4R_HAL && g_f4_set_half && g_f4.dofh != VK_NULL_HANDLE)
+                bi[i] = {g_f4.dofh, 0, (VkDeviceSize)g_f4.dofh_words * 4u};
+            else if (role == F4R_HAL && g_f4.hal != VK_NULL_HANDLE)
+                bi[i] = {g_f4.hal, 0, g_f4.hal_room ? (VkDeviceSize)(wf_hbytes_max() + WF_FE_BYTES) : 16u};
+            else if (role == F4R_DOFK && g_f4.dofp != VK_NULL_HANDLE && g_f4_set_pass < WD_NDOF)
+                bi[i] = {g_f4.dofp, (VkDeviceSize)(block * WD_NSLICE + g_f4_set_pass) * WD_SLICE, sizeof(wd_k)};
+            else if (role == F4R_UBO2 && g_f4.dofp != VK_NULL_HANDLE)
+                bi[i] = {g_f4.dofp, (VkDeviceSize)(block * WD_NSLICE + WD_SLICE_RC1) * WD_SLICE, F4_UBO_BYTES};
+            else if (role == F4R_DOFS && g_f4.dofs != VK_NULL_HANDLE)
+                bi[i] = {g_f4.dofs, 0, 64u};
+            else if (role == F4R_LENS && g_f4.lens != VK_NULL_HANDLE)
+                bi[i] = {g_f4.lens, 0, g_f4.lens_ok ? 2u * WL_HALF_BYTES : 16u};
+            else if (role == F4R_DOFM && g_f4.dofm != VK_NULL_HANDLE)
+                bi[i] = {g_f4.dofm, 0, g_f4.dofm_ok ? WM_BYTES : 16u};
+            else if (role == F4R_HALP && g_f4.halp != VK_NULL_HANDLE && g_f4_set_pass < WF_HMAXPASS)
+                bi[i] = {g_f4.halp, (VkDeviceSize)(block * WF_HMAXPASS + g_f4_set_pass) * WF_HPSTRIDE, sizeof(wf_hpass)};
             else if (role >= F4R_W && role < F4R_W + F4_NW && g_f4.wbuf[role - F4R_W] != VK_NULL_HANDLE)
                 bi[i] = {g_f4.wbuf[role - F4R_W], 0, f4_w_tab[role - F4R_W].bytes};
             else
@@ -1616,14 +3084,43 @@ static VkDescriptorSet f4_set(int k, const f4_bind *b, uint32_t nb, uint32_t blo
     return set;
 }
 
+/* Step B: the depth of field is made this session - its menu rows are in (WF_CAP_DOF in WF_CAPS, wf_menu.h) or the
+ * test file /data/ps5-fg-dof-test was there when FSR4 was first picked. Without it nothing of it is made: no compile,
+ * no buffer, no set, the blocks as before */
+static bool f4_dof_wanted(void)
+{
+    static int w = -1;
+    if (w < 0)
+    {
+        struct stat st;
+        bool caps = false;
+#ifdef WF_CAP_DOF
+        caps = (g_wf_caps & WF_CAP_DOF) != 0u;
+#endif
+        w = caps || stat(WD_FLAG_TEST, &st) == 0 ? 1 : 0;
+    }
+    return w == 1;
+}
 /* the sets of one chain: up to 12 shared + 3 per block (pre, head / post, the exposure) = 36 */
 static VkResult f4_dpool_make(void)
 {
-    VkDescriptorPoolSize ps[5] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 96}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 32},
-                                  {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 96}, {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 128},
+    /* WindyFilm 5b: + F4_RING x WF_HMAXPASS halation sets (a UBO slice, the levels, the output image each) and the
+     * RCAS sets' binding 6 */
+    /* lens Step A: + the RCAS sets' binding 7 (the second F4_RING) */
+    /* Step B, only when the depth of field is wanted: a block's six DOF sets + the first RCAS pass's set (7 sets: 20
+     * storage buffers, 7 uniform buffers, 5 storage images, 9 sampled images) */
+    /* FILM-TAA: + f4_pass.comp's one set a chain (2 storage images, 1 sampled image) */
+    /* dofhalf: + Half's six DOF sets a block (14 storage buffers, 6 uniform buffers, 4 storage images, 7 sampled images),
+     * room only: none is made before Half is first used */
+    /* dofmap 1: + the gather's bokeh map in Quarter's and Half's sets (2 storage buffers) */
+    const uint32_t dx = f4_dof_wanted() ? F4_RING : 0u;
+    VkDescriptorPoolSize ps[5] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 128 + 8 + F4_RING * WF_HMAXPASS + 2 * F4_RING + 36 * dx},
+                                  {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 48 + F4_RING * WF_HMAXPASS + 13 * dx},
+                                  {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 96 + F4_RING * WF_HMAXPASS + 9 * dx + 2 * F4_RING + 2},
+                                  {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 128 + F4_RING * WF_HMAXPASS + 16 * dx + 2 * F4_RING + 1},
                                   {VK_DESCRIPTOR_TYPE_SAMPLER, 16}};
     VkDescriptorPoolCreateInfo dci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    dci.maxSets = 64;
+    dci.maxSets = 80 + F4_RING * WF_HMAXPASS + 13 * dx + 1; /* WindyFilm 5a: + 8 grain sets (one a block); 5b: + the halation's */
     dci.poolSizeCount = 5;
     dci.pPoolSizes = ps;
     g_f4.dpool = VK_NULL_HANDLE;
@@ -1631,13 +3128,108 @@ static VkResult f4_dpool_make(void)
 }
 /* once a session, when FSR4 is first picked: what the chains share. One step a tick (a compile each) */
 /* f4_exp.comp: the game's colour, the exposure state, the block's UBO as a storage buffer (it writes the reset word) */
-static const f4_bind k_f4_exp_b[3] = {{0, F4K_TEX, F4R_COLOR}, {1, F4K_SIMG, 0}, {2, F4K_SSBO, F4R_UBO}};
+static const f4_bind k_f4_exp_b[6] = {{0, F4K_TEX, F4R_COLOR}, {1, F4K_SIMG, 0}, {2, F4K_SSBO, F4R_UBO},
+                                      {3, F4K_SSBO, F4R_METER},  /* 3: WindyFilm PROMPT-5, the k meter */
+                                      {4, F4K_TEX, F4R_HIST},    /* 4, 5: the flicker diagnostic (read only) */
+                                      {5, F4K_SIMG, F4R_OUT}};
 /* f4_rcas.comp (F4l): the chain's history (this frame's model colour, read only), the exposure state, the game's TAA
- * output (rgb replaced, alpha kept), the block's UBO */
-static const f4_bind k_f4_rcas_b[4] = {
-    {0, F4K_TEX, F4R_HIST}, {1, F4K_TEX, F4R_EXP}, {2, F4K_SIMG, F4R_OUT}, {3, F4K_UBO, F4R_UBO}};
+ * output (rgb replaced, alpha kept), the block's UBO; WindyFilm: the film tables; lens Step A: the lens's curves */
+static const f4_bind k_f4_rcas_b[8] = {{0, F4K_TEX, F4R_HIST}, {1, F4K_TEX, F4R_EXP}, {2, F4K_SIMG, F4R_OUT},
+                                       {3, F4K_UBO, F4R_UBO}, {4, F4K_SSBO, F4R_FILM}, {5, F4K_SSBO, F4R_GRAIN},
+                                       {6, F4K_SSBO, F4R_HAL}, {7, F4K_SSBO, F4R_LENS}};
+#define F4_RCAS_NB ((uint32_t)(sizeof(k_f4_rcas_b) / sizeof(k_f4_rcas_b[0])))
+/* f4_hal.comp (WindyFilm 5b): the pass's UBO slice, the levels, the game's TAA output (FSR4's post wrote it) */
+static const f4_bind k_f4_hal_b[4] = {{0, F4K_UBO, F4R_HALP}, {1, F4K_SSBO, F4R_HAL}, {2, F4K_SIMG, F4R_OUT},
+                                      {3, F4K_TEX, F4R_EXP}}; /* 3: the exposure state, for wf_k (Fable 12-16) */
+/* f4_grain.comp (WindyFilm 5a): the block's UBO (the grain word, the frame, the template's constants), the template */
+static const f4_bind k_f4_grain_b[2] = {{0, F4K_UBO, F4R_UBO}, {1, F4K_SSBO, F4R_GRAIN}};
 /* f4_hist.comp (2b): the chain's history (read-write, in place), the exposure state (texel 0 now, texel 6 before) */
 static const f4_bind k_f4_hist_b[2] = {{0, F4K_SIMG, F4R_HIST}, {1, F4K_TEX, F4R_EXP}};
+/* f4_pass.comp (FILM-TAA): the game's TAA output (read), the exposure state, the chain's history as the copy (written) */
+static const f4_bind k_f4_pass_b[3] = {{0, F4K_SIMG, F4R_OUT}, {1, F4K_TEX, F4R_EXP}, {2, F4K_SIMG, F4R_HIST}};
+/* Step B, the depth of field (wd_dof.glsl): each dispatch's slice of constants, the levels' buffer as scratch; the
+ * first RCAS pass: RCAS's set with the block's UBO copy (slice 6) at binding 3 */
+static const f4_bind k_f4_dofa_b[7] = {{0, F4K_UBO, F4R_DOFK}, {1, F4K_SSBO, F4R_HAL}, {2, F4K_SIMG, F4R_OUT},
+                                       {3, F4K_TEX, F4R_DEPTH}, {4, F4K_TEX, F4R_EXP}, {5, F4K_SSBO, F4R_DOFS},
+                                       {6, F4K_SSBO, F4R_LENS}};
+static const f4_bind k_f4_dofp_b[2] = {{0, F4K_UBO, F4R_DOFK}, {1, F4K_SSBO, F4R_HAL}};
+/* dofmap: the gather's set is the spread's + the bokeh maps at binding 7 (g_f4.dofm; read only under WD_F_MAP) */
+static const f4_bind k_f4_dofg_b[3] = {{0, F4K_UBO, F4R_DOFK}, {1, F4K_SSBO, F4R_HAL}, {7, F4K_SSBO, F4R_DOFM}};
+static const f4_bind k_f4_dofz_b[6] = {{0, F4K_UBO, F4R_DOFK}, {1, F4K_SSBO, F4R_HAL}, {2, F4K_SIMG, F4R_OUT},
+                                       {3, F4K_TEX, F4R_DEPTH}, {4, F4K_SSBO, F4R_DOFS}, {5, F4K_SSBO, F4R_LENS}};
+static const f4_bind k_f4_rcas1_b[8] = {{0, F4K_TEX, F4R_HIST}, {1, F4K_TEX, F4R_EXP}, {2, F4K_SIMG, F4R_OUT},
+                                        {3, F4K_UBO, F4R_UBO2}, {4, F4K_SSBO, F4R_FILM}, {5, F4K_SSBO, F4R_GRAIN},
+                                        {6, F4K_SSBO, F4R_HAL}, {7, F4K_SSBO, F4R_LENS}};
+static_assert(sizeof(k_f4_rcas1_b) == sizeof(k_f4_rcas_b), "the first pass's set is RCAS's with another UBO");
+/* a DOF dispatch's pipeline (D0-D2 the same kernel by its mode) and bindings */
+static int f4_dof_pipe(uint32_t q) { return q < 3u ? F4_PIPE_DOFA : q == 3u ? F4_PIPE_DOFP : q == 4u ? F4_PIPE_DOFG : F4_PIPE_DOFZ; }
+static const f4_bind *f4_dof_binds(int pk, uint32_t *nb)
+{
+    *nb = pk == F4_PIPE_DOFA ? 7u : pk == F4_PIPE_DOFZ ? 6u : pk == F4_PIPE_DOFG ? 3u : 2u;
+    return pk == F4_PIPE_DOFA ? k_f4_dofa_b : pk == F4_PIPE_DOFZ ? k_f4_dofz_b : pk == F4_PIPE_DOFG ? k_f4_dofg_b
+                                                                                                    : k_f4_dofp_b;
+}
+/* Step B (the base step, after the lens's room, before rcas): the slices, the focus state, the four kernels - from
+ * FSR4's reservation only; any of them missing: no depth of field this session, FSR4 runs */
+static void f4_dof_make(void)
+{
+    const char *why = nullptr;
+    bool ok = g_f4.hal_room;
+    if (!ok)
+        why = "no room for its scratch (the levels' 6.6 MiB)";
+    if (ok && !f4_buffer(F4_RING * WD_NSLICE * WD_SLICE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                         &g_f4.dofp, &g_f4.dofp_a, &g_f4.dofp_map, "dof: slices", true))
+        ok = false, why = "no room for the slices", g_f4.dofp = VK_NULL_HANDLE;
+    if (ok && !f4_buffer(64u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.dofs, &g_f4.dofs_a, &g_f4.dofs_map,
+                         "dof: focus state", true))
+        ok = false, why = "no room for the focus state", g_f4.dofs = VK_NULL_HANDLE;
+    if (ok)
+    {
+        memset(g_f4.dofp_map, 0, F4_RING * WD_NSLICE * WD_SLICE);
+        ps5vk_flush_cpu_cache(g_f4.dofp_map, F4_RING * WD_NSLICE * WD_SLICE);
+        memset(g_f4.dofs_map, 0, 64u);
+        ps5vk_flush_cpu_cache(g_f4.dofs_map, 64u);
+        /* dofmap 2 (FABLE-DOFMAP-DESIGN.md 2.4): the bokeh maps' room, before the sets are made (D4's binding 7); refused:
+         * a 16-byte stand-in and round bokeh this session, the depth of field runs */
+        g_f4.dofm_ok = f4_buffer(WM_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.dofm, &g_f4.dofm_a, &g_f4.dofm_map,
+                                 "bokeh: 2 x maps", true);
+        if (g_f4.dofm_ok)
+        {
+            memset(g_f4.dofm_map, 0, WM_BYTES);
+            ps5vk_flush_cpu_cache(g_f4.dofm_map, WM_BYTES);
+        }
+        else
+            (void)f4_buffer(16u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.dofm, &g_f4.dofm_a, &g_f4.dofm_map, "bokeh: none");
+        F4L("  bokeh map: the room %s\n", g_f4.dofm_ok ? "128 KiB (two halves)"
+                                                    : "FAILED (FSR4's reservation is full) - round bokeh this session");
+    }
+    F4L("  dof: the slices %u KiB, the focus state 64 bytes; the levels' room %s\n", F4_RING * WD_NSLICE * WD_SLICE / 1024u,
+        g_f4.hal_room ? (g_f4.film_ok ? "6.6 MiB (shared with the halation)" : "6.6 MiB (for the depth of field; no film this session)")
+                      : "NOT there");
+    static const struct
+    {
+        int pipe;
+        const char *name;
+        const uint32_t *spv;
+        uint32_t words;
+    } ks[4] = {{F4_PIPE_DOFA, "dofa", f4_spv_dofa, (uint32_t)(sizeof(f4_spv_dofa) / 4u)},
+               {F4_PIPE_DOFP, "dofp", f4_spv_dofp, (uint32_t)(sizeof(f4_spv_dofp) / 4u)},
+               {F4_PIPE_DOFG, "dofg", f4_spv_dofg, (uint32_t)(sizeof(f4_spv_dofg) / 4u)},
+               {F4_PIPE_DOFZ, "dofz", f4_spv_dofz, (uint32_t)(sizeof(f4_spv_dofz) / 4u)}};
+    for (int k = 0; k < 4 && ok; k++)
+    {
+        uint32_t nb = 0;
+        const f4_bind *b = f4_dof_binds(ks[k].pipe, &nb);
+        if (!f4_pipeline(ks[k].pipe, ks[k].name, ks[k].spv, ks[k].words, b, nb))
+        {
+            ok = false, why = "a kernel did not compile";
+            F4L("dof: kernel %s did not compile - no depth of field this session\n", ks[k].name);
+        }
+    }
+    g_f4.dof_ok = ok;
+    __atomic_store_n(&g_wd_live_ok, ok ? 1 : 0, __ATOMIC_RELEASE);
+    F4L("  dof: %s%s\n", ok ? "ready" : "off: ", ok ? "" : why);
+}
 static void f4_base_step(void)
 {
     bool ok = true;
@@ -1675,17 +3267,106 @@ static void f4_base_step(void)
         static const char *const dn[4] = {"view: motion", "view: depth", "view: colour", "view: TAA output"};
         for (int i = 0; i < 4 && ok; i++)
             ok = f4_image(8, 8, df[i], i == 3, i != 3, &g_f4.dimg[i], &g_f4.dimg_a[i], &g_f4.dview[i], dn[i]);
-        ok = ok && f4_image(8, 1, VK_FORMAT_R32_SFLOAT, true, true, &g_f4.ximg, &g_f4.ximg_a, &g_f4.xview,
+        ok = ok && f4_image(16, 1, VK_FORMAT_R32_SFLOAT, true, true, &g_f4.ximg, &g_f4.ximg_a, &g_f4.xview,
                             "exposure: state");
+        /* WindyFilm PROMPT-5: the k meter's room (64 KiB, FSR4's reservation only); none: no meter this session, the
+         * exposure's binding 3 takes the block's UBO and is never written */
+        if (ok && !f4_buffer(F4_FLK_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.meter, &g_f4.meter_a,
+                             &g_f4.meter_map, "WindyFilm k meter", true))
+            g_f4.meter = VK_NULL_HANDLE, g_f4.meter_map = nullptr;
         F4L("  command pool, %u command buffers, descriptor pool, sampler, 4 raw views, exposure state: %s (%d)\n",
             F4_RING, ok ? "ok" : "FAILED", (int)r);
     }
     else if (g_f4.base_step == 1)
-        ok = f4_pipeline(F4_PIPE_EXP, "exp", f4_spv_exp, (uint32_t)(sizeof(f4_spv_exp) / 4u), k_f4_exp_b, 3);
+        ok = f4_pipeline(F4_PIPE_EXP, "exp", f4_spv_exp, (uint32_t)(sizeof(f4_spv_exp) / 4u), k_f4_exp_b, 6);
     else if (g_f4.base_step == 2)
     {
+        /* WindyFilm: the two tables' room for RCAS's binding 4 (562 KiB), only when the tables are on this console
+         * (/data/ps5-fg-film/films.json at FSR4's first pick: memory is short beside Frame gen); else 16 bytes and no
+         * film this session */
+        struct stat fst;
+        const bool have_films = stat(WF_DIR "/films.json", &fst) == 0;
+        g_f4.film_ok = have_films && f4_buffer(WF_FILM_ROOM, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.film,
+                                               &g_f4.film_a, &g_f4.film_map, "film: 2 tables");
+        if (!g_f4.film_ok)
+            (void)f4_buffer(16u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.film, &g_f4.film_a, &g_f4.film_map, "film: none");
+        else if (g_f4.film_map)
+        {
+            /* WindyFilm 5d: Even grain's three tables behind the two film tables, once (they never change) */
+            uint32_t ev[3 * WF_EVEN_N];
+            wf_even_pack(ev);
+            memcpy((uint8_t *)g_f4.film_map + WF_EVEN_AT, ev, sizeof ev);
+            ps5vk_flush_cpu_cache((uint8_t *)g_f4.film_map + WF_EVEN_AT, sizeof ev);
+        }
+        F4L("  WindyFilm: the film tables' room %s\n", g_f4.film_ok ? "562 KiB (two tables)"
+                                                   : have_films ? "FAILED - no film this session"
+                                                                : "not made: no " WF_DIR "/films.json - no film this session");
+        /* WindyFilm 5a: the grain template's room (2 MiB) and kernel, with the film's room only - from FSR4's
+         * reservation only (its 16 MiB margin), never the kernel's free memory: that stays the game's */
+        const bool groom = g_f4.film_ok && f4_buffer(WF_GTILE * WF_GTILE * 8u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                                     &g_f4.grain, &g_f4.grain_a, &g_f4.grain_map, "grain: template",
+                                                     true);
+        if (!groom)
+            (void)f4_buffer(16u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.grain, &g_f4.grain_a, &g_f4.grain_map,
+                            "grain: none");
+        g_f4.grain_ok = groom && f4_pipeline(F4_PIPE_GRAIN, "grain", f4_spv_grain, (uint32_t)(sizeof(f4_spv_grain) / 4u),
+                                             k_f4_grain_b, 2);
+        F4L("  WindyFilm: the grain template %s\n", g_f4.grain_ok ? "2 MiB, its kernel compiled"
+                                                 : !g_f4.film_ok ? "not made (no film this session)"
+                                                 : groom         ? "kernel FAILED - no grain this session"
+                                                                 : "room FAILED - no grain this session");
+        /* WindyFilm 5b: halation and bloom - the levels' room for a 4K output (6.6 MiB) and the passes' UBO slices,
+         * with the film's room only, from FSR4's reservation only (as the grain's) */
+        /* Step B: the levels' room also without a film when the depth of field is wanted (its scratch, 5.96 MiB of it
+         * at 4K); g_f4.hal_ok keeps its meaning (the room + the halation's kernel, with a film) */
+        g_f4.hal_room = (g_f4.film_ok || f4_dof_wanted()) &&
+                        f4_buffer(wf_hbytes_max() + WF_FE_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.hal,
+                                  &g_f4.hal_a, &g_f4.hal_map, "halation: levels + fx3's grid", true);
+        if (!g_f4.hal_room)
+            g_f4.hal = VK_NULL_HANDLE;
+        const bool hroom = g_f4.film_ok && g_f4.hal_room &&
+                           f4_buffer(F4_RING * WF_HMAXPASS * WF_HPSTRIDE,
+                                     VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.halp,
+                                     &g_f4.halp_a, &g_f4.halp_map, "halation: passes", true);
+        if (!hroom)
+        {
+            if (g_f4.hal == VK_NULL_HANDLE)
+                (void)f4_buffer(16u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.hal, &g_f4.hal_a, &g_f4.hal_map,
+                                "halation: none");
+        }
+        else
+        {
+            memset(g_f4.halp_map, 0, F4_RING * WF_HMAXPASS * WF_HPSTRIDE);
+            ps5vk_flush_cpu_cache(g_f4.halp_map, F4_RING * WF_HMAXPASS * WF_HPSTRIDE);
+        }
+        g_f4.hal_ok = hroom && f4_pipeline(F4_PIPE_HAL, "halation", f4_spv_hal, (uint32_t)(sizeof(f4_spv_hal) / 4u),
+                                           k_f4_hal_b, 4);
+        F4L("  WindyFilm: halation and bloom %s\n",
+            g_f4.hal_ok      ? "- the levels' room 6.6 MiB (a 4K output), its kernel compiled"
+            : !g_f4.film_ok  ? (g_f4.hal_room ? "not made (no film this session); the levels' room 6.6 MiB is there for "
+                                                 "the depth of field"
+                                               : "not made (no film this session)")
+            : hroom          ? "kernel FAILED - none this session"
+                             : "room FAILED (FSR4's reservation is full) - none this session");
+        /* lens Step A: the two halves of a lens's curves (6 KiB), from FSR4's reservation only - always, whether the
+         * lens file is there yet or not (a lens works without a film); none: 16 bytes and no lens this session */
+        g_f4.lens_ok = f4_buffer(2u * WL_HALF_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.lens, &g_f4.lens_a,
+                                 &g_f4.lens_map, "lens: 2 x curves", true);
+        if (g_f4.lens_ok)
+        {
+            memset(g_f4.lens_map, 0, 2u * WL_HALF_BYTES);
+            ps5vk_flush_cpu_cache(g_f4.lens_map, 2u * WL_HALF_BYTES);
+        }
+        else
+            (void)f4_buffer(16u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.lens, &g_f4.lens_a, &g_f4.lens_map, "lens: none");
+        F4L("  lens (Step A): the curves' room %s\n", g_f4.lens_ok ? "6 KiB (two halves)"
+                                                    : "FAILED (FSR4's reservation is full) - no lens this session");
+        /* Step B: the depth of field's four kernels compile here, before rcas (the same arena; each writes its compile
+         * line), only when it is wanted */
+        if (f4_dof_wanted())
+            f4_dof_make();
         /* F4l: RCAS. Without it FSR4 runs as F4k and the Sharpness row does nothing this session */
-        g_f4.rcas_ok = f4_pipeline(F4_PIPE_RCAS, "rcas", f4_spv_rcas, (uint32_t)(sizeof(f4_spv_rcas) / 4u), k_f4_rcas_b, 4);
+        g_f4.rcas_ok = f4_pipeline(F4_PIPE_RCAS, "rcas", f4_spv_rcas, (uint32_t)(sizeof(f4_spv_rcas) / 4u), k_f4_rcas_b, F4_RCAS_NB);
         if (!g_f4.rcas_ok)
             F4L("F4l: the RCAS kernel did not compile - Sharpness and Color do nothing this session, FSR4 runs\n");
     }
@@ -1715,6 +3396,10 @@ static void f4_variant_destroy(void)
         /* its sets go with the pool (destroy + create: the calls F1 / F2b used on the console) */
         vkDestroyDescriptorPool(g_f4.dev, g_f4.dpool, nullptr);
         g_f4.set_hist = VK_NULL_HANDLE; /* 2b: went with the pool; no block may bind it now */
+        g_f4.set_pass = VK_NULL_HANDLE; /* FILM-TAA: the same */
+        g_f4.dof_sets = false;          /* Step B: its sets too */
+        g_f4.dofh_sets = false;         /* dofhalf: Half's sets too (made again at the next chain's first use) */
+        g_f4.dofh_state = 0;
         if (f4_dpool_make() != VK_SUCCESS)
         {
             g_f4.dead = true;
@@ -1735,6 +3420,17 @@ static void f4_variant_destroy(void)
     if (g_f4.scratch)
         vmaDestroyBuffer(g_f4.va, g_f4.scratch, g_f4.scratch_a);
     g_f4.scratch = VK_NULL_HANDLE;
+    /* dofhalf: Half's scratch with the chain - but one outside the reservation on a console with the driver's pool is
+     * kept for the session (memory given back to that pool is never taken again), the next chain reuses it */
+    uint64_t dofh_room = 0;
+    if (g_f4.dofh && !(g_f4.dofh_out && f4_pool_room(&dofh_room)))
+    {
+        vmaDestroyBuffer(g_f4.va, g_f4.dofh, g_f4.dofh_a);
+        g_f4.dofh = VK_NULL_HANDLE;
+        g_f4.dofh_a = VK_NULL_HANDLE;
+        g_f4.dofh_words = 0u;
+        g_f4.dofh_out = false;
+    }
     for (int i = 0; i < F4_NW; i++)
     {
         if (g_f4.wbuf[i])
@@ -1750,7 +3446,7 @@ static void f4_variant_destroy(void)
     }
     const bool had = g_f4.var >= 0;
     if (had)
-        F4L("chain %s: freed (%.1f MiB)\n", f4_var_tab[g_f4.var].name, (double)g_f4.bytes / 1048576.0);
+        F4L("chain %s: freed (%.1f MiB)\n", f4_V(g_f4.var).name, (double)g_f4.bytes / 1048576.0);
     g_f4.bytes = 0;
     if (had)
         f4_mem_report("after a chain was freed", 0, false); /* F4c: what the game itself holds now */
@@ -1761,12 +3457,56 @@ static void f4_variant_destroy(void)
 static void f4_variant_fail(const char *why, bool mem = false)
 {
     const int v = g_f4.var;
+    if (v == F4_VAR_TAA) /* FILM-TAA */
+        F4L("chain %s: %s - no film over the game's TAA; tried once more when FSR4 is picked or %s comes and goes\n",
+            k_f4_taav.name, why, F4_FLAG_FILM_TAA_OFF);
+    else
     F4L("chain %s: %s - this size pair shows GAME TAA; tried once more only when FSR4 is picked again in the menu "
         "(GAME TAA, then FSR4)\n", f4_var_tab[v].name, why);
     if (mem)
         f4_mem_report("after the failed allocation, before the chain is freed", g_f4.last_want, true);
     f4_variant_destroy();
-    g_f4.failed[v] = true;
+    if (v == F4_VAR_TAA)
+        g_f4.taa_failed = true;
+    else
+        g_f4.failed[v] = true;
+    g_f4.sw_build = false;
+}
+/* handoff 6.3 (swfull, THIET-KE: Fable 12-17): before a live FSR4 <-> FSR4 FULL switch frees the chain in use, the
+ * compile arena must have room for the next chain's largest compile (P5h_4 p9 asks ~34 MiB on the console, its
+ * compile ~36 MiB): 64 MiB free and a free block of 1 MiB. all28's old bump arena had none left and the game exited
+ * (exit 0x8b) at p9. The compiler stack's block (lsfg_heap_room) is logged, not required. */
+static const size_t F4_SW_ARENA_NEED = (size_t)64 << 20;
+/* chain W is the other FSR4 (student <-> teacher) for chain V's size pair */
+static bool f4_other_fsr4(int w, int v)
+{
+    if (w < 0 || v < 0 || w == v || w >= F4_NVAR || v >= F4_NVAR) /* FILM-TAA: the TAA variant is no FSR4 */
+        return false;
+    const f4_variant &A = f4_var_tab[w], &B = f4_var_tab[v];
+    return A.family != B.family && A.lw == B.lw && A.lh == B.lh && A.ow == B.ow && A.oh == B.oh;
+}
+static bool f4_switch_room(int from, int to)
+{
+    size_t a_size = 0, a_used = 0, a_live = 0, a_peak = 0, m_peak = 0, m_asked = 0, m_ext = 0, m_ext_peak = 0,
+           m_free = 0, tail = 0;
+    unsigned long long a_allocs = 0, a_full = 0, m_bad = 0;
+    int m_taken = 0, chunks = 0;
+    lsfg_heap_arena_stats(&a_size, &a_used, &a_live, &a_peak, &a_allocs, &a_full);
+    lsfg_heap_arena_more(&m_peak, &m_asked, &m_ext, &m_ext_peak, &m_taken, &m_free, &m_bad);
+    const size_t room = lsfg_heap_room(&tail, &chunks);
+    const size_t free_b = a_size > a_live ? a_size - a_live : 0;
+    const bool ok = free_b >= F4_SW_ARENA_NEED && m_free >= ((size_t)1 << 20);
+    if (ok)
+        F4L("chain %s -> %s: live switch - compile arena %zu KiB free (largest %zu KiB), module heap %d chunks, largest "
+            "freed block %.1f MiB, chunk end %.1f MiB\n",
+            f4_var_tab[from].name, f4_var_tab[to].name, free_b >> 10, m_free >> 10, chunks, (double)room / 1048576.0,
+            (double)tail / 1048576.0);
+    else
+        F4L("chain %s -> %s: live switch REFUSED - compile arena %zu KiB free (largest %zu KiB), %zu KiB needed; %s "
+            "stays. Restart the game with the other FSR4 picked\n",
+            f4_var_tab[from].name, f4_var_tab[to].name, free_b >> 10, m_free >> 10, F4_SW_ARENA_NEED >> 10,
+            f4_var_tab[from].name);
+    return ok;
 }
 /* does chain V read weight buffer i */
 static bool f4_w_used(const f4_variant &V, int i)
@@ -1777,13 +3517,56 @@ static bool f4_w_used(const f4_variant &V, int i)
                 return true;
     return false;
 }
-/* one step a tick: the chain's compiles (13 or 14), the memory, the sets */
+/* FILM-TAA: f4_pass.comp, compiled at the first TAA-film use (never in the base step: FSR4-only sessions compile
+ * nothing new) and kept for the session; false when it did not compile (then no bent reads under the TAA) */
+static bool f4_pass_compile(void)
+{
+    if (g_f4.pipe[F4_PIPE_PASS] != VK_NULL_HANDLE)
+        return true;
+    static bool failed = false;
+    if (failed)
+        return false;
+    if (!f4_pipeline(F4_PIPE_PASS, "pass", f4_spv_pass, (uint32_t)(sizeof(f4_spv_pass) / 4u), k_f4_pass_b, 3))
+    {
+        failed = true;
+        F4L("FILM-TAA: the copy's kernel did not compile - no lens bend / barrel / aberration / radial blur over the "
+            "game's TAA this session (the film, grain, halation and vignettes still run)\n");
+        return false;
+    }
+    F4L("FILM-TAA: the copy's kernel compiled (f4_pass, %u bytes)\n", (unsigned)sizeof(f4_spv_pass));
+    return true;
+}
+/* one step a tick: the chain's compiles (13 or 14), the memory, the sets. FILM-TAA: the TAA variant (no kernels) -
+ * its copy's kernel, then one copy image + the UBOs, then the sets */
 static void f4_build_step(void)
 {
-    const f4_variant &V = f4_var_tab[g_f4.var];
-    if (g_f4.step == 0)
+    const bool taa = g_f4.var == F4_VAR_TAA;
+    const f4_variant &V = f4_V(g_f4.var);
+    if (taa && g_f4.step == 0 && g_f4.pipe[F4_PIPE_PASS] == VK_NULL_HANDLE)
+    {
+        (void)f4_pass_compile(); /* a step of its own (the slow one); without it the blocks have no bent reads */
+        if (g_f4.pipe[F4_PIPE_PASS] != VK_NULL_HANDLE)
+            return;
+    }
+    if (g_f4.step == 0 && !taa)
         F4L("chain %s (%s, %s): building - %d kernels, one a step; GAME TAA shows meanwhile\n", V.name,
             V.family ? "FSR4 FULL, the teacher" : "FSR4, the student", V.what, V.nk);
+    if (g_f4.step < V.nk && g_f4.sw_build)
+    {
+        /* handoff 6.3: a live switch's build stops at its first request the compile arena sent to the game's heap
+         * (GAME TAA) instead of compiling on into the game's last megabytes */
+        size_t a_size = 0, a_used = 0, a_live = 0, a_peak = 0;
+        unsigned long long a_allocs = 0, a_full = 0;
+        lsfg_heap_arena_stats(&a_size, &a_used, &a_live, &a_peak, &a_allocs, &a_full);
+        if (g_f4.step == 0)
+            g_f4.full0 = a_full;
+        else if (a_full > g_f4.full0)
+        {
+            F4L("chain %s: live switch - %llu requests without room during its compiles\n", V.name, a_full - g_f4.full0);
+            f4_variant_fail("the compile arena sent requests to the game's heap");
+            return;
+        }
+    }
     if (g_f4.step < V.nk)
     {
         const f4_kern &K = V.k[g_f4.step];
@@ -1799,23 +3582,26 @@ static void f4_build_step(void)
     {
         /* F4n: a 4K chain after Frame gen gave its store: history + reprojected there, the rest in the reserved block,
          * nothing outside the two */
-        const VmaPool fgp = V.oh == 2160u ? g_f4n_split_pool : VK_NULL_HANDLE;
-        const bool split = fgp != VK_NULL_HANDLE;
-        bool ok = f4_image(V.ow, V.oh, VK_FORMAT_R16G16B16A16_SFLOAT, true, true, &g_f4.vimg[0], &g_f4.vimg_a[0],
-                           &g_f4.vview[0], "history", fgp, split);
-        ok = ok && f4_image(V.ow, V.oh, VK_FORMAT_R16G16B16A16_SFLOAT, true, true, &g_f4.vimg[1], &g_f4.vimg_a[1],
-                            &g_f4.vview[1], "reprojected", fgp, split);
-        ok = ok && f4_image(V.ow, V.oh, VK_FORMAT_R8G8B8A8_UNORM, true, true, &g_f4.vimg[2], &g_f4.vimg_a[2],
-                            &g_f4.vview[2], "recurrent", VK_NULL_HANDLE, split);
+        /* FILM-TAA 7: the TAA variant - the copy alone (rgba16f at the output), inside FSR4's reservation only */
+        const VmaPool fgp = !taa && V.oh == 2160u ? g_f4n_split_pool : VK_NULL_HANDLE;
+        const bool split = taa || fgp != VK_NULL_HANDLE;
+        bool ok = taa ? f4_image(g_f4.taa_ow, g_f4.taa_oh, VK_FORMAT_R16G16B16A16_SFLOAT, true, true, &g_f4.vimg[0],
+                                 &g_f4.vimg_a[0], &g_f4.vview[0], "film copy", VK_NULL_HANDLE, true)
+                      : f4_image(V.ow, V.oh, VK_FORMAT_R16G16B16A16_SFLOAT, true, true, &g_f4.vimg[0], &g_f4.vimg_a[0],
+                                 &g_f4.vview[0], "history", fgp, split);
+        ok = ok && (taa || f4_image(V.ow, V.oh, VK_FORMAT_R16G16B16A16_SFLOAT, true, true, &g_f4.vimg[1], &g_f4.vimg_a[1],
+                                    &g_f4.vview[1], "reprojected", fgp, split));
+        ok = ok && (taa || f4_image(V.ow, V.oh, VK_FORMAT_R8G8B8A8_UNORM, true, true, &g_f4.vimg[2], &g_f4.vimg_a[2],
+                                    &g_f4.vview[2], "recurrent", VK_NULL_HANDLE, split));
         void *m = nullptr;
-        ok = ok && f4_buffer(V.scratch, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.scratch, &g_f4.scratch_a, &m, "scratch",
-                             split);
-        if (ok)
+        ok = ok && (taa || f4_buffer(V.scratch, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.scratch, &g_f4.scratch_a, &m,
+                                     "scratch", split));
+        if (ok && !taa)
         {
             memset(m, 0, V.scratch);
             ps5vk_flush_cpu_cache(m, V.scratch);
         }
-        for (int i = 0; i < F4_NW && ok; i++)
+        for (int i = 0; i < F4_NW && ok && !taa; i++)
         {
             if (!f4_w_used(V, i))
                 continue; /* the other family's */
@@ -1829,12 +3615,12 @@ static void f4_build_step(void)
         }
         for (uint32_t i = 0; i < F4_RING && ok; i++)
         {
-            ok = f4_buffer(112, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &g_f4.ubo[i],
-                           &g_f4.ubo_a[i], &g_f4.ubo_map[i], "ubo", split);
+            ok = f4_buffer(F4_UBO_BYTES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                           &g_f4.ubo[i], &g_f4.ubo_a[i], &g_f4.ubo_map[i], "ubo", split);
             if (ok)
             {
-                memset(g_f4.ubo_map[i], 0, 112);
-                ps5vk_flush_cpu_cache(g_f4.ubo_map[i], 112);
+                memset(g_f4.ubo_map[i], 0, F4_UBO_BYTES);
+                ps5vk_flush_cpu_cache(g_f4.ubo_map[i], F4_UBO_BYTES);
             }
         }
         if (!ok)
@@ -1853,8 +3639,9 @@ static void f4_build_step(void)
         ok = (g_f4.set_mid[k] = f4_set(k, V.k[k].b, V.k[k].nb, 0)) != VK_NULL_HANDLE;
     for (uint32_t i = 0; i < F4_RING && ok; i++)
     {
-        g_f4.set_slot[i][0] = f4_set(0, V.k[0].b, V.k[0].nb, i);
-        g_f4.set_slot[i][1] = f4_set(V.nk - 1, V.k[V.nk - 1].b, V.k[V.nk - 1].nb, i);
+        /* FILM-TAA: the TAA variant has no chain - only the exposure's set and the last passes' */
+        g_f4.set_slot[i][0] = taa ? VK_NULL_HANDLE : f4_set(0, V.k[0].b, V.k[0].nb, i);
+        g_f4.set_slot[i][1] = taa ? VK_NULL_HANDLE : f4_set(V.nk - 1, V.k[V.nk - 1].b, V.k[V.nk - 1].nb, i);
         /* the exposure (F4f, one kernel): the game's colour through its raw view (as the step-1 kernel's set read it
          * up to F4e), the state, this block's UBO as a storage buffer (written directly) */
         VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -1864,40 +3651,123 @@ static void f4_build_step(void)
         VkDescriptorSet sb = VK_NULL_HANDLE;
         if (vkAllocateDescriptorSets(g_f4.dev, &ai, &sb) == VK_SUCCESS)
         {
-            VkDescriptorImageInfo ii[2] = {{VK_NULL_HANDLE, g_f4.dview[2], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                                           {VK_NULL_HANDLE, g_f4.xview, VK_IMAGE_LAYOUT_GENERAL}};
-            VkDescriptorBufferInfo bi = {g_f4.ubo[i], 0, 112};
-            VkWriteDescriptorSet w[3] = {};
-            for (int j = 0; j < 3; j++)
+            VkDescriptorImageInfo ii[4] = {{VK_NULL_HANDLE, g_f4.dview[2], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                           {VK_NULL_HANDLE, g_f4.xview, VK_IMAGE_LAYOUT_GENERAL},
+                                           /* the flicker diagnostic: the chain's history, the game's TAA output */
+                                           {VK_NULL_HANDLE, g_f4.vview[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                           {VK_NULL_HANDLE, g_f4.dview[3], VK_IMAGE_LAYOUT_GENERAL}};
+            /* binding 3 (WindyFilm PROMPT-5): the k meter, or this block's UBO when there is none (never written then:
+             * the CPU only sets the meter's bit with the meter there) */
+            VkDescriptorBufferInfo bi[2] = {{g_f4.ubo[i], 0, F4_UBO_BYTES},
+                                            g_f4.meter ? VkDescriptorBufferInfo{g_f4.meter, 0, F4_FLK_BYTES}
+                                                       : VkDescriptorBufferInfo{g_f4.ubo[i], 0, F4_UBO_BYTES}};
+            VkWriteDescriptorSet w[6] = {};
+            for (int j = 0; j < 6; j++)
             {
                 w[j].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
                 w[j].dstSet = sb;
                 w[j].dstBinding = (uint32_t)j;
                 w[j].descriptorCount = 1;
-                w[j].descriptorType = j == 0   ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
-                                      : j == 1 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
-                                               : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                w[j].descriptorType = j == 0 || j == 4 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+                                      : j == 1 || j == 5 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                                         : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
                 if (j < 2)
                     w[j].pImageInfo = &ii[j];
+                else if (j >= 4)
+                    w[j].pImageInfo = &ii[j - 2];
                 else
-                    w[j].pBufferInfo = &bi;
+                    w[j].pBufferInfo = &bi[j - 2];
             }
-            vkUpdateDescriptorSets(g_f4.dev, 3, w, 0, nullptr);
+            vkUpdateDescriptorSets(g_f4.dev, 6, w, 0, nullptr);
         }
         g_f4.set_slot[i][2] = sb;
-        ok = g_f4.set_slot[i][0] && g_f4.set_slot[i][1] && sb;
+        ok = (taa || (g_f4.set_slot[i][0] && g_f4.set_slot[i][1])) && sb;
     }
     /* F4l: RCAS's set per block (history, exposure, the game's output, this block's UBO); 8 more of the pool's 64 */
     for (uint32_t i = 0; i < F4_RING && ok && g_f4.rcas_ok; i++)
-        if ((g_f4.set_slot[i][3] = f4_set(F4_PIPE_RCAS, k_f4_rcas_b, 4, i)) == VK_NULL_HANDLE)
+        if ((g_f4.set_slot[i][3] = f4_set(F4_PIPE_RCAS, k_f4_rcas_b, F4_RCAS_NB, i)) == VK_NULL_HANDLE)
         {
             g_f4.rcas_ok = false;
             F4L("F4l: the RCAS sets could not be made - Sharpness and Color do nothing this session, FSR4 runs\n");
         }
+    /* WindyFilm 5a: the grain template's set per block (its UBO); without them no grain this chain */
+    for (uint32_t i = 0; i < F4_RING; i++)
+        g_f4.set_slot[i][4] = VK_NULL_HANDLE;
+    for (uint32_t i = 0; i < F4_RING && ok && g_f4.rcas_ok && g_f4.grain_ok; i++)
+        if ((g_f4.set_slot[i][4] = f4_set(F4_PIPE_GRAIN, k_f4_grain_b, 2, i)) == VK_NULL_HANDLE)
+        {
+            for (uint32_t j = 0; j < F4_RING; j++)
+                g_f4.set_slot[j][4] = VK_NULL_HANDLE;
+            F4L("WindyFilm: the grain sets could not be made - no grain this chain\n");
+            break;
+        }
+    /* WindyFilm 5b: the halation passes' sets per block (each its own UBO slice); without them none this chain */
+    for (uint32_t i = 0; i < F4_RING; i++)
+        for (uint32_t q = 0; q < WF_HMAXPASS; q++)
+            g_f4.set_hal[i][q] = VK_NULL_HANDLE;
+    for (uint32_t i = 0; i < F4_RING && ok && g_f4.rcas_ok && g_f4.hal_ok; i++)
+    {
+        bool all = true;
+        for (uint32_t q = 0; q < WF_HMAXPASS && all; q++)
+        {
+            g_f4_set_pass = q;
+            all = (g_f4.set_hal[i][q] = f4_set(F4_PIPE_HAL, k_f4_hal_b, 4, i)) != VK_NULL_HANDLE;
+        }
+        if (!all)
+        {
+            for (uint32_t j = 0; j < F4_RING; j++)
+                for (uint32_t q = 0; q < WF_HMAXPASS; q++)
+                    g_f4.set_hal[j][q] = VK_NULL_HANDLE;
+            F4L("WindyFilm: the halation sets could not be made - no halation / bloom this chain\n");
+            break;
+        }
+    }
+    /* Step B: the depth of field's sets per block (six dispatches, each its own slice) and the first RCAS pass's (the
+     * block's UBO copy); without them no depth of field this chain */
+    for (uint32_t i = 0; i < F4_RING; i++)
+    {
+        for (uint32_t q = 0; q < WD_NDOF; q++)
+            g_f4.set_dof[i][q] = VK_NULL_HANDLE;
+        g_f4.set_rc1[i] = VK_NULL_HANDLE;
+    }
+    g_f4.dof_sets = false;
+    if (ok && g_f4.dof_ok)
+    {
+        bool all = true;
+        for (uint32_t i = 0; i < F4_RING && all; i++)
+        {
+            for (uint32_t q = 0; q < WD_NDOF && all; q++)
+            {
+                g_f4_set_pass = q;
+                uint32_t nb = 0;
+                const int pk = f4_dof_pipe(q);
+                const f4_bind *b = f4_dof_binds(pk, &nb);
+                all = (g_f4.set_dof[i][q] = f4_set(pk, b, nb, i)) != VK_NULL_HANDLE;
+            }
+            if (all && g_f4.rcas_ok)
+                all = (g_f4.set_rc1[i] = f4_set(F4_PIPE_RCAS, k_f4_rcas1_b, F4_RCAS_NB, i)) != VK_NULL_HANDLE;
+        }
+        if (!all)
+        {
+            for (uint32_t i = 0; i < F4_RING; i++)
+            {
+                for (uint32_t q = 0; q < WD_NDOF; q++)
+                    g_f4.set_dof[i][q] = VK_NULL_HANDLE;
+                g_f4.set_rc1[i] = VK_NULL_HANDLE;
+            }
+            F4L("dof: the sets could not be made - no depth of field this chain\n");
+        }
+        else
+            g_f4.dof_sets = true;
+    }
+    g_f4_set_pass = 0;
     /* 2b: the history's rescale, one set for the chain (the pool was made again for it: no set of an older chain) */
-    g_f4.set_hist = ok && g_f4.hist_ok ? f4_set(F4_PIPE_HIST, k_f4_hist_b, 2, 0) : VK_NULL_HANDLE;
-    if (ok && g_f4.hist_ok && g_f4.set_hist == VK_NULL_HANDLE)
+    g_f4.set_hist = ok && g_f4.hist_ok && !taa ? f4_set(F4_PIPE_HIST, k_f4_hist_b, 2, 0) : VK_NULL_HANDLE;
+    if (ok && g_f4.hist_ok && !taa && g_f4.set_hist == VK_NULL_HANDLE)
         F4L("2b: the history's rescale set could not be made - this chain's history keeps its exposure\n");
+    /* FILM-TAA: the copy's set (its kernel compiled: the TAA variant's first step, or an earlier TAA-film use) */
+    g_f4.set_pass = ok && g_f4.pipe[F4_PIPE_PASS] != VK_NULL_HANDLE ? f4_set(F4_PIPE_PASS, k_f4_pass_b, 3, 0)
+                                                                    : VK_NULL_HANDLE;
     if (!ok)
     {
         f4_variant_fail("a descriptor set could not be made");
@@ -1911,9 +3781,16 @@ static void f4_build_step(void)
     g_f4.next_call = 0;
     g_f4.said_first = false;
     g_f4.phase = F4P_READY;
+    g_f4.sw_build = false;
     g_f4c.rebuilds++;
     __atomic_store_n(&g_f4_jlog_req, g_f4_jlog_req + 1u, __ATOMIC_RELEASE); /* F4e: the jitter's phase, 12 calls */
     __atomic_store_n(&g_f4_cen_req, g_f4_cen_req + 1u, __ATOMIC_RELEASE);   /* F4f: the TAA's census, 8 frames */
+    if (taa)
+        F4L("chain %s (%s): READY, build %u - %.1f MiB of its own (the copy at %ux%u, %u UBOs), copy kernel %s; the "
+            "film goes straight into the game's TAA image\n",
+            V.name, V.what, g_f4.build_id, (double)g_f4.bytes / 1048576.0, g_f4.taa_ow, g_f4.taa_oh, F4_RING,
+            g_f4.set_pass != VK_NULL_HANDLE ? "in" : "NOT in (no bent reads)");
+    else
     F4L("chain %s (%s): READY, build %u - %.1f MiB of its own (history, reprojected, recurrent, scratch, weights, %u "
         "UBOs); the output goes straight into the game's TAA image%s\n",
         V.name, V.what, g_f4.build_id, (double)g_f4.bytes / 1048576.0, F4_RING,
@@ -1929,10 +3806,12 @@ static void f4_build_step(void)
 
 /* the descriptors a block may be built for: what F2b measured (formats 71 / 22 / 29 / 71, the render and output
  * sizes), and an output image the chain can store into as it is - uncompressed, laid out as the 1440p one */
-static bool f4_key_ok(const f4_key &K, const f4_variant &V)
+/* FILM-TAA 2.7: the key's images as a block needs them, at the key's own sizes (formats, each descriptor's size, the
+ * output uncompressed and not the colour) - f4_key_ok without the variant's sizes */
+static bool f4_key_shape_ok(const f4_key &K)
 {
     static const uint32_t want_fmt[4] = {71u, 22u, 29u, 71u};
-    bool ok = K.lw == V.lw && K.lh == V.lh && K.ow == V.ow && K.oh == V.oh;
+    bool ok = true;
     for (int i = 0; i < 4 && ok; i++)
     {
         const uint32_t *w = K.w[i];
@@ -1945,6 +3824,15 @@ static bool f4_key_ok(const f4_key &K, const f4_variant &V)
     /* F4m: at render = output the TAA could write in place - then its output is our colour input too: no block */
     return ok && K.w[3][3] == 0x91b00facu && K.w[3][6] == 0u && K.w[3][7] == 0u &&
            !(K.w[3][0] == K.w[0][0] && (K.w[3][1] & 0xffu) == (K.w[0][1] & 0xffu));
+}
+static bool f4_key_ok(const f4_key &K, const f4_variant &V)
+{
+    return K.lw == V.lw && K.lh == V.lh && K.ow == V.ow && K.oh == V.oh && f4_key_shape_ok(K);
+}
+/* FILM-TAA: a key the TAA variant takes - its shape, its output size, a render no larger than the output */
+static bool f4_key_taa_ok(const f4_key &K)
+{
+    return K.ow == g_f4.taa_ow && K.oh == g_f4.taa_oh && K.lw <= K.ow && K.lh <= K.oh && f4_key_shape_ok(K);
 }
 /* the descriptors the apply call `target` will most likely bring: the last ones, or - if the game alternates between
  * two sets of images - the ones of two calls before */
@@ -1963,12 +3851,14 @@ static bool f4_is_barrier(const uint32_t *w)
     return w[0] == 0xc0064900u && w[1] == 0x0000c52du && w[2] == 0x20000000u && w[8] == 0xc0079300u &&
            (w[9] | 0x100u) == 0x06000115u && w[10] == w[3] && w[11] == w[4] && w[12] == w[5] && w[13] == 0u;
 }
-/* block `seq` for the images of K: recorded, turned into words, its barriers moved to our own fence */
-static bool f4_build_slot(uint64_t seq, const f4_key &K)
+/* block `seq` for the images of K: recorded, turned into words, its barriers moved to our own fence. FILM-TAA: taa = a
+ * TAA-film block (FABLE-FILM-TAA-DESIGN.md 10, step 4) - no chain and no hist, EXP, [PASS], then the FSR4 block's tail;
+ * with taa false every expression below is the one before */
+static bool f4_build_slot(uint64_t seq, const f4_key &K, bool taa)
 {
     const uint32_t i = (uint32_t)(seq % F4_RING);
     f4_slot &s = g_f4_slots[i];
-    const f4_variant &V = f4_var_tab[g_f4.var];
+    const f4_variant &V = f4_V(g_f4.var);
     __atomic_store_n(&s.state, F4S_NONE, __ATOMIC_RELEASE);
     ps5vk_ps5_set_raw_view(g_f4.dview[0], K.w[2]);
     ps5vk_ps5_set_raw_view(g_f4.dview[1], K.w[1]);
@@ -1978,16 +3868,164 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     if (vkResetCommandBuffer(cmd, 0) != VK_SUCCESS || vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS)
         return false;
-    /* F4l: + the last dispatch (F4u: RCAS and / or the colour grade) while the Sharpness or the Color row is not OFF
-     * (a block with both OFF is F4k's, word for word) */
-    const bool rcas = g_f4.rcas_ok && (f4_sharp_now() != 0 || f4_color_now() != 0);
+    /* F4l: + the last dispatch (F4u: RCAS and / or the colour grade; WindyFilm: and / or the film) while the
+     * Sharpness or the Color row is not OFF or a film is in (a block with all three OFF is F4k's, word for word) */
+    /* lens Step A: and / or the lens; LENSFX: and / or a vignette, aberration, barrel or radial blur */
+    /* lens 12-18 (wd_dof.h wd_lens_gate): both follow the Depth of field row - while it says no (OFF, or CINEMATICS
+     * ONLY with no cinematic camera) the block has neither; the render thread writes them only where s.lens is set */
+    const bool cine = __atomic_load_n(&g_wd_cine.on, __ATOMIC_ACQUIRE) != 0;
+    float fxq[8];
+    f4_fx_now(fxq);
+    uint32_t lword = wd_lens_gate(g_wd_rows.row, cine, f4_lens_word(), fxq);
+    /* trioplan 4: the last pass's part of it - 0 for a lens whose curves are flat (the depth of field keeps lword) */
+    uint32_t bword = lword != 0u ? f4_lens_bend_word() : 0u;
+    const bool lens_now = wd_now(g_wd_rows.row, cine);
+    const bool evq = f4_ev_on(); /* O17: the live exposure asks the RCAS pass too (its last step) */
+    /* G1: the film's effects alone ask for the pass only where this block can run one (its grain / halation sets; the
+     * same tests as `grain` / `hword` below): else a full-size dispatch that adds nothing (COST-FILMOFF-1218.md 3.4) */
+    const bool wfx_blk = (g_f4.grain_ok && g_f4.set_slot[i][4] != VK_NULL_HANDLE && f4_grain_word() != 0u) ||
+                         (g_f4.hal_ok && g_f4.set_hal[i][0] != VK_NULL_HANDLE && f4_hal_word() != 0u);
+    /* FILM-TAA 2.4: the Sharpness row is FSR4's own RCAS - never over the game's TAA (v1) */
+    const bool sharp_on = !taa && f4_sharp_now() != 0;
+    /* FILM-TAA 2.2: a TAA-film block's bent reads (the lens, barrel / CA / radial blur) read the copy f4_pass.comp
+     * makes; without its pipeline or set the block has none of them (the vignettes and the lens's light stay) */
+    bool pass = false;
+    if (taa)
+    {
+        pass = wd_taa_pass(g_f4.rcas_ok, bword != 0u, wx_geo(fxq));
+        if (pass && (g_f4.set_pass == VK_NULL_HANDLE || g_f4.pipe[F4_PIPE_PASS] == VK_NULL_HANDLE))
+        {
+            pass = false;
+            lword = bword = 0u;
+            fxq[0] = fxq[1] = fxq[2] = 0.0f;
+        }
+    }
+    /* softlens (Fable cost review 12-19, trim 2): lens softness asks for the pass only where its Gaussian can be made -
+     * the halation kernel and this chain's set, no mist in the word (the PC's `else if`): else a full-size dispatch
+     * that adds nothing */
+    const bool softblk = wx_soft(fxq) && g_f4.hal_ok && g_f4.set_hal[i][0] != VK_NULL_HANDLE && wf_mist_of(f4_hal_word()) == 0;
+    const bool rc_one = g_f4.rcas_ok && (sharp_on || f4_color_now() != 0 || f4_film_word() != 0u ||
+                                         wfx_blk || bword != 0u || wx_geo(fxq) || wx_vigs(fxq) || evq || softblk);
+    /* Step B (B6, THIET-KE-DOF-B-1217.md 3.2, 5.1): the depth of field in this block - made this session, its row says
+     * now, a quarter of the output fits the levels' room, this chain's sets. Then the block may have two RCAS passes:
+     * the first (sharpness, colour, the lens's bend) in front of the six DOF dispatches, the last (the film, the
+     * halation, the grain, the lens's light) behind the halation */
+    /* #21 D2: CINEMATICS ONLY says now while the render thread's cinematic test (wd_cine.h) is on */
+    wd_layout dl = {};
+    const bool dof_row = g_f4.dof_ok && lens_now;
+    /* dofhalf: Half when the row asks for it and its scratch and sets are made (f4_dof_poll), else Quarter */
+    const bool half = dof_row && g_f4.dofh_sets && g_f4.set_dofh[i][0] != VK_NULL_HANDLE &&
+                      wd_quality_half(g_wd_rows.qual, g_wd_model) && wd_layout_at(K.ow, K.oh, g_f4.dofh_words, &dl, 2u);
+    const bool dof_fit = half || (dof_row && wd_layout_at(K.ow, K.oh, wf_hbytes_max() / 4u, &dl));
+    if (dof_row)
+        __atomic_store_n(&g_wd_half_now,
+                         half ? 1 : g_f4.dofh_state < 0 && wd_quality_half(g_wd_rows.qual, g_wd_model) ? -1 : 0,
+                         __ATOMIC_RELEASE);
+    const bool dof_sets = dof_fit && g_f4.dof_sets && g_f4.set_dof[i][0] != VK_NULL_HANDLE;
+    const uint32_t dof = dof_sets ? wd_plan({true, g_f4.rcas_ok && g_f4.set_rc1[i] != VK_NULL_HANDLE, sharp_on,
+                                             f4_color_now() != 0, bword != 0u, f4_film_word() != 0u || wfx_blk,
+                                             wx_geo(fxq), wx_vigs(fxq), evq, softblk})
+                                  : 0u;
+    {
+        static int said = 0; /* 0 off, 1 on, 2 the quarter does not fit, 3 no sets, 4 CINEMATICS ONLY waiting (D2) */
+        const int now = dof ? 1 : !dof_row ? (g_f4.dof_ok && g_wd_rows.row == 1 ? 4 : 0) : !dof_fit ? 2 : 3;
+        if (now != said)
+        {
+            const double zn = (double)__atomic_load_n(&g_wd_znear_um, __ATOMIC_ACQUIRE) * 1e-6; /* the last insert's */
+            if (now == 0)
+                F4L("dof: OFF (the blocks from now on)\n");
+            else if (now == 4) /* D2: the test's flips, each once (the ON line below is said at a change of its numbers) */
+                F4L("dof: CINEMATICS ONLY - waiting for a cinematic camera, near %.3f: none (the blocks from now on)\n", zn);
+            else if (now == 1 && g_wd_rows.row == 1)
+                F4L("dof: CINEMATICS ONLY - a cinematic camera, near %.3f: on (the blocks from now on)\n", zn);
+            else if (now == 2)
+                F4L("dof: the row is on, but a quarter of %ux%u does not fit the levels' room (%u words) - none at this "
+                    "output\n", K.ow, K.oh, wf_hbytes_max() / 4u);
+            else if (now == 3)
+                F4L("dof: the row is on, but this chain has no DOF sets - none\n");
+            said = now; /* ON is said below with its numbers, at every change */
+        }
+    }
+    const bool rcas = dof ? (dof & (WD_RC1 | WD_RC2)) != 0u : rc_one; /* the block has an RCAS dispatch (one or two) */
+    const bool last = dof ? (dof & WD_RC2) != 0u : rc_one; /* the RCAS pass that reads the halation, the template, the film */
+    /* WindyFilm 5a: + the grain template right before it, with Grain not OFF (G1: film ON or OFF); 5d: Even and Lab
+     * add their grain in the last dispatch with no template (gtile false) */
+    const bool grain = last && g_f4.grain_ok && g_f4.set_slot[i][4] != VK_NULL_HANDLE && f4_grain_word() != 0u;
+    /* labtile (perf 12-20): Lab's too where its lattice's period divides the template (wf_glab_period: 4K at 35 mm is
+     * 256 cells of 2 px) - the same dispatch bakes this frame's noise and the last one reads a texel a pixel; else
+     * (another width or gauge, the switch) per pixel in the last dispatch as before */
+    const bool labtile = grain && wf_gkind(f4_grain_word()) == WF_GKIND_LAB &&
+                         !__atomic_load_n(&g_f4_labtile_off, __ATOMIC_ACQUIRE) &&
+                         wf_glab_period(wf_glab_at((int)(f4_grain_word() >> 5 & 3u), K.ow)) != 0u;
+    const bool gtile = grain && (wf_gkind(f4_grain_word()) == WF_GKIND_TONE || labtile);
+    /* WindyFilm 5b: + the halation / bloom passes in front of the grain's, film ON or OFF (G1) with Halation or
+     * Bloom not OFF (the worker alone builds blocks: one plan, static) */
+    static wf_hplan hp;
+    const bool hset = last && g_f4.hal_ok && g_f4.set_hal[i][0] != VK_NULL_HANDLE;
+    const uint32_t hword = hset ? f4_hal_word() : 0u;
+    /* softlens (THIET-KE-SOFTLENS-1218.md 3.1): lens softness's Gaussian in the mist's place, with or without a film;
+     * never with a mist in the word (the PC's `else if`) */
+    const bool softq = hset && wx_soft(fxq) && wf_mist_of(hword) == 0;
+    /* fx3: the streak's energy steadied (2 on, 1 measured only, 0 off); its grid past the levels (wf_fe_off) */
+    const int flare = __atomic_load_n(&g_f4_flare_off, __ATOMIC_ACQUIRE)       ? 0
+                      : __atomic_load_n(&g_f4_flare_measure, __ATOMIC_ACQUIRE) ? 1
+                                                                               : 2;
+    const int nhal = (hword != 0u || softq) &&
+                             wf_hplan_make(K.ow, K.oh, hword, f4_fx_stock(), __atomic_load_n(&g_f4_grain_gauge, __ATOMIC_ACQUIRE),
+                                           f4_film_kbyte(), wf_hbytes_max() / 4u + WF_FE_WORDS, &hp, flare, wf_fe_off(), softq)
+                         ? (int)hp.npass
+                         : 0;
+    __atomic_store_n(&g_f4_fe_grid, nhal && hp.fmode ? (hp.fgw | hp.fgh << 15 | hp.fmode << 30) : 0u, __ATOMIC_RELEASE);
+    /* flareskip: the switch takes the grid from the copies' pass (wf_hal.h: upwh 0 = no copy skipped) */
+    if (nhal && __atomic_load_n(&g_f4_flare_noskip, __ATOMIC_ACQUIRE))
+        for (uint32_t q = 0; q < hp.npass; q++)
+            if (hp.p[q].mode == 10u)
+                hp.p[q].up = hp.p[q].upwh = 0u;
+    {
+        static uint32_t said_fm = 99u;
+        const uint32_t fm = nhal ? hp.fmode : 0u;
+        if (fm != said_fm && nhal && (hp.ran & 2u))
+        {
+            said_fm = fm;
+            F4L("WindyFilm: block %llu: fx3, the streak's energy steadied: %s (grid %ux%u nodes, A0 %.2f, release %.2f..%.2f)\n",
+                (unsigned long long)seq,
+                fm == 2u ? "ON" : fm == 1u ? "measured only (" F4_FLAG_FLARE_MEASURE ")" : flare == 0 ? "OFF (" F4_FLAG_FLARE_OFF ")" : "OFF (no room)",
+                hp.fgw, hp.fgh, (double)WF_FE_A0, (double)WF_FE_MLO, (double)WF_FE_MHI);
+        }
+    }
     /* 2b: + the history's rescale right after the exposure (f4_hist.comp leaves at once while the exposure stands) */
-    const bool hist = g_f4.set_hist != VK_NULL_HANDLE && !__atomic_load_n(&g_f4_hist_off, __ATOMIC_ACQUIRE);
-    const int pre_n = hist ? 2 : 1; /* the dispatches in front of the chain's first kernel */
-    const int ndisp = V.nk + pre_n + (rcas ? 1 : 0); /* F4f: one exposure dispatch; every dispatch ends with its barrier */
+    const bool hist = !taa && g_f4.set_hist != VK_NULL_HANDLE && !__atomic_load_n(&g_f4_hist_off, __ATOMIC_ACQUIRE);
+    /* Step B (B1): the dispatches as a list (wd_dof.h wd_order: exposure, [hist], the chain, halation x nhal, [the
+     * template], [RCAS]); every dispatch ends with its barrier, so the list's length is the barrier count */
+    wd_step steps[WD_MAXSTEPS];
+    wd_plan_in pin = {taa ? 0 : V.nk, hist, rcas, gtile, nhal, dof};
+    pin.taa = taa ? (pass ? 2 : 1) : 0; /* FILM-TAA: EXP, [PASS], the tail */
+    const int ndisp = wd_order(pin, steps);
+    if (ndisp <= 0)
+        return false;
     for (int d = 0; d < ndisp; d++)
     {
-        if (rcas && d == ndisp - 1)
+        const wd_step st = steps[d];
+        if (st.kind == WD_S_HAL)
+        {
+            const uint32_t q = st.q;
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[F4_PIPE_HAL]);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[F4_PIPE_HAL], 0, 1, &g_f4.set_hal[i][q], 0,
+                                    nullptr);
+            uint32_t gx, gy;
+            wf_hgroups(hp.p[q], &gx, &gy);
+            vkCmdDispatch(cmd, gx, gy, 1);
+            continue;
+        }
+        if (st.kind == WD_S_GTILE)
+        {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[F4_PIPE_GRAIN]);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[F4_PIPE_GRAIN], 0, 1,
+                                    &g_f4.set_slot[i][4], 0, nullptr);
+            vkCmdDispatch(cmd, WF_GTILE / 8u, WF_GTILE / 8u, 1);
+            continue;
+        }
+        if (st.kind == WD_S_RCAS)
         {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[F4_PIPE_RCAS]);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[F4_PIPE_RCAS], 0, 1,
@@ -1995,7 +4033,35 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
             vkCmdDispatch(cmd, (K.ow + 7u) / 8u, (K.oh + 7u) / 8u, 1);
             continue;
         }
-        if (hist && d == 1)
+        if (st.kind == WD_S_RC1) /* Step B: the first RCAS pass, its UBO the block's slice 6 (no film, grain or light) */
+        {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[F4_PIPE_RCAS]);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[F4_PIPE_RCAS], 0, 1, &g_f4.set_rc1[i], 0,
+                                    nullptr);
+            vkCmdDispatch(cmd, (K.ow + 7u) / 8u, (K.oh + 7u) / 8u, 1);
+            continue;
+        }
+        if (st.kind == WD_S_DOF) /* Step B: D0 the focus (one group), D1 the circles, D2 the tiles, D3 the spread, D4 the
+                                  * gather (a quarter), D5 back to full size; 8 x 8 groups */
+        {
+            const int pk = f4_dof_pipe(st.q);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[pk]);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[pk], 0, 1,
+                                    half ? &g_f4.set_dofh[i][st.q] : &g_f4.set_dof[i][st.q], 0, nullptr);
+            const uint32_t tw = st.q == 0u ? 8u : st.q == 2u ? dl.TW : st.q == 5u ? K.ow : dl.W4;
+            const uint32_t th = st.q == 0u ? 8u : st.q == 2u ? dl.TH : st.q == 5u ? K.oh : dl.H4;
+            vkCmdDispatch(cmd, (tw + 7u) / 8u, (th + 7u) / 8u, 1);
+            continue;
+        }
+        if (st.kind == WD_S_PASS) /* FILM-TAA: the TAA output into the copy, one invocation a texel */
+        {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[F4_PIPE_PASS]);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[F4_PIPE_PASS], 0, 1, &g_f4.set_pass, 0,
+                                    nullptr);
+            vkCmdDispatch(cmd, (K.ow + 7u) / 8u, (K.oh + 7u) / 8u, 1);
+            continue;
+        }
+        if (st.kind == WD_S_HIST)
         {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[F4_PIPE_HIST]);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[F4_PIPE_HIST], 0, 1, &g_f4.set_hist, 0,
@@ -2004,14 +4070,15 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
             continue;
         }
         /* the exposure first (the chain's pre and head read it), then the chain in order */
-        const int k = d == 0 ? F4_PIPE_EXP : d - pre_n;
-        const VkDescriptorSet set = d == 0          ? g_f4.set_slot[i][2]
+        const bool ex = st.kind == WD_S_EXP;
+        const int k = ex ? F4_PIPE_EXP : (int)st.q;
+        const VkDescriptorSet set = ex              ? g_f4.set_slot[i][2]
                                     : k == 0        ? g_f4.set_slot[i][0]
                                     : k == V.nk - 1 ? g_f4.set_slot[i][1]
                                                     : g_f4.set_mid[k];
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pipe[k]);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_f4.pl[k], 0, 1, &set, 0, nullptr);
-        if (d == 0)
+        if (ex)
             vkCmdDispatch(cmd, 1, 1, 1); /* one workgroup: f4_exp.comp */
         else
             vkCmdDispatch(cmd, V.k[k].gx, V.k[k].gy, 1);
@@ -2020,7 +4087,8 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
         return false;
     uint32_t *const body = s.buf + F4_HEAD;
     const bool ts = !g_f4_nots;
-    const uint32_t mid = rcas && ts ? 8u : 0u; /* F4l: room for the timestamp in front of the RCAS dispatch */
+    /* F4l: room for the timestamp in front of the RCAS dispatch; Step B: + d0 and d1 (9.3) */
+    const uint32_t mid = ts ? (rcas ? 8u : 0u) + (dof ? 16u : 0u) : 0u;
     uint32_t n = ps5vk_ps5_build_inline(cmd, body, F4_MAX_WORDS - F4_HEAD - F4_TAIL - mid, nullptr, 0,
                                          (uint32_t *)f4_marker(), (uint32_t)seq);
     if (n == 0)
@@ -2035,6 +4103,12 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
     const uint64_t fence = (uint64_t)(uintptr_t)f4_fence();
     const uint32_t v0 = ++g_f4.fence_val;
     uint32_t found = 0, w9 = 0, w16 = 0, q_rcas = 0;
+    /* B1: the barriers up to the chain's last kernel (FILM-TAA: up to PASS, else the exposure - wd_chain_end) */
+    const uint32_t m_at = wd_chain_end(steps, ndisp);
+    /* Step B: d0 after the first RCAS pass (the chain's last kernel without one), d1 after D5 */
+    const uint32_t d0_at = dof ? ((dof & WD_RC1) ? wd_after(steps, ndisp, WD_S_RC1) : m_at) : 0u;
+    const uint32_t d1_at = dof ? wd_after(steps, ndisp, WD_S_DOF) : 0u;
+    uint32_t q_d0 = 0, q_d1 = 0;
     for (uint32_t p = 0; p + 17u <= n;)
     {
         if (!f4_is_barrier(body + p))
@@ -2054,8 +4128,15 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
         b[5] = b[12] = v;
         found++;
         p += 17u;
-        if (rcas && found == (uint32_t)ndisp - 1u)
-            q_rcas = p; /* F4l: right after the chain's last kernel's barrier - the RCAS dispatch's packets follow */
+        if (rcas && found == m_at)
+            q_rcas = p; /* F4l: right after the chain's last kernel's barrier - the RCAS dispatch's packets follow
+                         * (WindyFilm 5a / 5b: the halation passes', the grain template's, then RCAS's: the stamp times
+                         * them all). B1: the place from the list - before it the count took any grain off, so with
+                         * Even / Lab grain (no template dispatch) the stamp sat one barrier early, inside the chain */
+        if (dof && found == d0_at)
+            q_d0 = p;
+        if (dof && found == d1_at)
+            q_d1 = p;
     }
     if (found != (uint32_t)ndisp)
     {
@@ -2071,11 +4152,10 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
     /* F4l: a timestamp between the chain's last kernel (its barrier waits for it: the stamp is when it is done) and
      * the RCAS dispatch; the block is copied whole into the game's buffer, so a packet between two whole packets is
      * safe (the barriers above hold their fence's address and value, nothing points inside the block) */
-    if (mid && q_rcas > 0 && q_rcas < n)
-    {
-        memmove(body + q_rcas + 8u, body + q_rcas, (size_t)(n - q_rcas) * 4u);
-        const uint64_t at = (uint64_t)(uintptr_t)f4_ts_rcas(i);
-        uint32_t *const q = body + q_rcas;
+    const auto put_ts = [&](uint32_t w, volatile uint64_t *where) {
+        memmove(body + w + 8u, body + w, (size_t)(n - w) * 4u);
+        const uint64_t at = (uint64_t)(uintptr_t)where;
+        uint32_t *const q = body + w;
         q[0] = k_f4_ts_packet[0];
         q[1] = k_f4_ts_packet[1];
         q[2] = k_f4_ts_packet[2];
@@ -2083,7 +4163,18 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
         q[4] = (uint32_t)(at >> 32);
         q[5] = q[6] = q[7] = 0u;
         n += 8u;
+    };
+    /* Step B: d1 then d0, from the back so the places in front stay right (d1 may be the end: D5 the last dispatch);
+     * with no first pass d0 and the RCAS stamp share a place: d0 goes in first, so the RCAS stamp lands in front of it */
+    if (mid && dof && q_d0 > 0 && q_d1 > q_d0 && q_d1 <= n)
+    {
+        put_ts(q_d1, f4_ts_dof(i, 1));
+        put_ts(q_d0, f4_ts_dof(i, 0));
     }
+    else
+        q_d0 = q_d1 = 0;
+    if (mid && q_rcas > 0 && q_rcas < n)
+        put_ts(q_rcas, f4_ts_rcas(i));
     else
         q_rcas = 0;
     /* in front: a timestamp, then a barrier - all the game recorded before this (its TAA) is done and in memory */
@@ -2125,14 +4216,260 @@ static bool f4_build_slot(uint64_t seq, const f4_key &K)
     s.ubo = g_f4.ubo_map[i];
     s.seq = seq;
     s.rcas = rcas;
+    s.grain = grain;
+    s.dof = dof;
+    s.lens = lens_now;
+    s.dof_e2 = -1.0f, s.dof_ty = 0.0f; /* G6: no DOF slices built - the render thread leaves them */
+    s.taa = taa;
+    s.pass = pass;
+    if (taa)
+    {
+        /* FILM-TAA cost review (FABLE-FILM-TAA-COST.md "do now" 2): one worker line per change of a TAA-film block's
+         * plan - what the GPU runs (the 15 s stamps time it). FSR4 blocks never come here */
+        static uint32_t said_plan = 0xffffffffu;
+        const uint32_t plan = (uint32_t)ndisp | (pass ? 1u : 0u) << 7 | (uint32_t)(nhal & 31) << 8 | (gtile ? 1u : 0u) << 13 |
+                              (dof & 0xffu) << 14 | (rcas ? 1u : 0u) << 22 | (K.oh & 0x1fffu) << 23;
+        if (plan != said_plan)
+        {
+            said_plan = plan;
+            F4L("FILM-TAA plan: %d dispatches, copy %s, halation %d, grain template %s, DOF 0x%x, last pass %s, at "
+                "%ux%u\n",
+                ndisp, pass ? "yes" : "no", nhal, gtile ? "yes" : "no", (unsigned)dof, rcas ? "yes" : "no", K.ow, K.oh);
+        }
+    }
+    if (dof && g_f4.dofp_map)
+    {
+        /* Step B: the six dispatches' constants into this block's slices (wd_dof.h wd_k_make; f4_dofa's mode in c.x);
+         * the render thread adds the live words at the insert */
+        const wd_rows &r = g_wd_rows;
+        wd_k_in in = {};
+        in.W = K.ow, in.H = K.oh, in.RW = K.lw, in.RH = K.lh;
+        in.scale_pct = (uint32_t)r.scale, in.stop_row = (uint32_t)r.stop;
+        in.lens = lword != 0u;
+        in.lens_own = (float)__atomic_load_n(&g_f4_lens_own, __ATOMIC_ACQUIRE) * 1e-3f;
+        const int lh = __atomic_load_n(&g_f4_lens_half, __ATOMIC_ACQUIRE); /* once: the curves' and the map's half */
+        in.lens_base = lh ? 384u : 0u;
+        in.map = in.lens && g_f4.dofm_ok && r.map != 0 &&
+                 ((__atomic_load_n(&g_f4_lens_mapbits, __ATOMIC_ACQUIRE) >> lh) & 1) != 0; /* dofmap 2: WD_F_MAP */
+        in.squeeze = in.lens ? (float)__atomic_load_n(&g_f4_lens_ana, __ATOMIC_ACQUIRE) * 0.01f : 1.0f;
+        in.tan_y = (float)r.tany * 1e-3f, in.znear = r.zn, in.zfar = r.zf, in.not_inverted = r.inv == 0;
+        in.reads = (uint32_t)r.reads, in.boostat_pct = (uint32_t)r.boostat;
+        /* trioplan 3: the row's boost, at least the lens's own (0 for the owner's lenses: the row's as before) */
+        in.boost_pct = wd_boost_pct(r.boost, in.lens ? __atomic_load_n(&g_f4_lens_boost, __ATOMIC_ACQUIRE) : 0);
+        in.focus_cm = r.focus, in.tint = r.tint != 0;
+        wd_k k;
+        wd_k_make(in, dl, &k);
+        uint8_t *const base = (uint8_t *)g_f4.dofp_map + (size_t)i * WD_NSLICE * WD_SLICE;
+        for (uint32_t q = 0; q < WD_NDOF; q++)
+        {
+            k.c[0] = q < 3u ? q : 0u; /* f4_dofa: 0 the focus, 1 the circles, 2 the tiles; the others read no mode */
+            memcpy(base + (size_t)q * WD_SLICE, &k, sizeof(k));
+        }
+        ps5vk_flush_cpu_cache(base, WD_NDOF * WD_SLICE);
+        s.dof_e2 = k.e[2];                   /* G6: COCS as built; the render thread rescales it to the live tan */
+        s.dof_ty = r.tany ? 0.0f : WD_TAN_Y; /* ... unless the hidden file gave the tan (it wins) */
+        static int said_key[16];
+        static bool said_any = false;
+        const int key[16] = {(int)dof, (int)K.ow, (int)K.oh, r.row, r.scale, r.stop, r.focus, (int)in.boost_pct, r.boostat,
+                             r.reads, r.tany, (int)(r.zn * 1000.0f), (int)r.zf,
+                             r.inv | r.tint << 1 | (in.lens ? 4 : 0) | (half ? 8 : 0) | (in.map ? 16 : 0),
+                             nhal, (int)(in.lens_own * 1000.0f)};
+        if (!said_any || memcmp(key, said_key, sizeof(key)) != 0)
+        {
+            said_any = true;
+            memcpy(said_key, key, sizeof(key));
+            char fs[48];
+            if (r.focus == 0)
+                snprintf(fs, sizeof(fs), "AUTO");
+            else if (r.focus == -1)
+                snprintf(fs, sizeof(fs), "THE CHARACTER (%s)", __atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 1
+                                                                     ? "read at each insert, AUTO when not found"
+                                                                     : "no source this build: AUTO");
+            else
+                snprintf(fs, sizeof(fs), "%.2f m (fixed)", (double)r.focus * 0.01);
+            F4L("dof: ON - output %ux%u, a %s %ux%u, %u of %u words | stop f/%.2f (%s), scale %.2f, COCS %.4f, "
+                "largest circle %.1f, reads %d (cap %u) | focus %s | planes %.3g / %.6g %s, tan_y %.3f%s | passes: "
+                "first RCAS %s, last RCAS %s, halation %d | lens %s, bokeh: %s, debug tint %s\n",
+                K.ow, K.oh, half ? "half" : "quarter", dl.W4, dl.H4, dl.words,
+                half ? g_f4.dofh_words : wf_hbytes_max() / 4u, (double)wd_stop(in.stop_row, in.lens, in.lens_own),
+                r.stop == 0 ? "as the lens" : "the row", (double)r.scale * 0.01, (double)k.e[2], (double)k.e[3], r.reads,
+                k.c[2], fs, (double)(r.zn > 0.0f ? r.zn : WD_ZNEAR), (double)(r.zf > 0.0f ? r.zf : WD_ZFAR),
+                r.inv ? "inverted" : "NOT inverted", (double)(r.tany ? (float)r.tany * 1e-3f : WD_TAN_Y),
+                r.tany ? " (the hidden file)" : " (COCS x (it / the live tan)^2 at each insert: the fov: line)",
+                (dof & WD_RC1) ? "yes" : "no", (dof & WD_RC2) ? "yes" : "no", nhal,
+                in.lens ? "yes (its edge blur, the depth read where it bends)" : "no",
+                in.map                               ? "the lens's map"
+                : !in.lens                           ? "round"
+                : !g_f4.dofm_ok                      ? "round (no room for the map this session)"
+                : r.map == 0                         ? "round (" WD_FLAG_MAP " 0)"
+                                                     : "round (the lens has no map)",
+                r.tint ? "ON" : "off");
+        }
+    }
+    /* WindyFilm 5a: the template's constants for this block (this stock, the gauge's pitch at this output width) into
+     * its UBO here on the worker - the render thread only writes the word (apply flushes all F4_UBO_BYTES) */
+    s.gword = grain ? f4_grain_word() : 0u;
+    /* WindyFilm 5b: the halation passes' UBO slices for this block (the render thread only sets the word's bit 8) */
+    s.hal = nhal ? hp.ran : 0u;
+    s.lab = nhal ? wf_hlab_word(hp) : 0u;
+    /* Wrap's strength x 32: FILM3's Halation strength row (0.25..3 -> 8..96; 1 = 32, the PC's default), its K_WRAP */
+    s.wrap = nhal ? wf_hwrap_word(hp, (uint32_t)(32.0f * wf_hstr_of(hword) + 0.5f)) : 0u;
+    {
+        /* FILM3: the mist - ran, K x 100, Black */
+        const int mi = wf_mist_of(hword);
+        s.mist = nhal && (hp.ran & 16u) ? 0x4000u | (uint32_t)(wf_mist_k(mi) * 100.0f + 0.5f) << 24 | (mi > 4 ? 0x80000000u : 0u)
+                                        : 0u;
+        static uint32_t said_nw = 0;
+        if ((hword >> 20 & 1u) && !(hp.ran & 64u) && K.ow != said_nw) /* an output wider than 6 553 px, or no room */
+        {
+            said_nw = K.ow;
+            F4L("WindyFilm: Halation WRAP NOT made at %ux%u: its blur (sigma %.1f px) is over 6 texels at 1/8, or its "
+                "passes do not fit\n",
+                K.ow, K.oh, (double)hp.wsig);
+        }
+    }
+    s.soft = nhal && (hp.ran & 128u); /* softlens: the render thread writes fxa.w only then */
+    if (nhal && g_f4.halp_map)
+    {
+        uint8_t *const base = (uint8_t *)g_f4.halp_map + (size_t)i * WF_HMAXPASS * WF_HPSTRIDE;
+        for (int q = 0; q < nhal; q++)
+            memcpy(base + (size_t)q * WF_HPSTRIDE, &hp.p[q], sizeof(wf_hpass));
+        ps5vk_flush_cpu_cache(base, WF_HMAXPASS * WF_HPSTRIDE);
+        static uint32_t said_hw = 0, said_ow = 0;
+        if (hword != said_hw || K.ow != said_ow)
+        {
+            said_hw = hword, said_ow = K.ow;
+            char at[96];
+            int o = 0;
+            for (int b = 0; b < 7; b++)
+                o += snprintf(at + o, sizeof(at) - (size_t)o, " %d", hp.lv[b]);
+            if (hword == 0u) /* softlens: lens softness's passes alone - its own line below */
+                ;
+            else if (hp.ran & 64u) /* Halation Wrap (LENSFX 7.2): its mask's level and blur */
+                F4L("WindyFilm: block %llu: halation %s (%s), streak %s: %d passes at %ux%u; the mask blurred at 1/%u, "
+                    "sigma %.1f px (%.2f texels), strength x %u / 32%s - their time is in the last dispatch's\n",
+                    (unsigned long long)seq, WF_HAL_NAMES[wf_hhal_of(hword)],
+                    WF_GAUGE_NAMES[__atomic_load_n(&g_f4_grain_gauge, __ATOMIC_ACQUIRE) & 3],
+                    WL_STREAK_NAMES[wf_hstreak_of(hword)], nhal, K.ow, K.oh, 4u << hp.wlv, (double)hp.wsig,
+                    (double)(hp.wsig / (float)(4u << hp.wlv)), s.wrap >> 16 & 255u,
+                    (hword >> 4 & 3u) && !(hp.ran & 2u) ? " (the streak NOT made: the output too small)" : "");
+            else if (hp.ran & 12u) /* 5e: Lab's stage - its own levels */
+            {
+                o = 0;
+                for (int b = 0; b < hp.lbn && b < 6; b++)
+                    o += snprintf(at + o, sizeof(at) - (size_t)o, " L%d %.2f", hp.llv[b], (double)hp.lsig[b]);
+                F4L("WindyFilm: block %llu: Lab - halation %s %d %% + bloom %s (%s, %s), streak %s: %d passes at %ux%u; the "
+                    "bloom's blurs%s (to 1/%u, ease %.3f), the halo near L%d %.2f, far L%d %.2f (-2 none)%s - their time is "
+                    "in the last dispatch's\n",
+                    (unsigned long long)seq, WF_HAL_NAMES[wf_hhal_of(hword)], WF_HSTR_PCT[wf_hstr_idx(hword)],
+                    WF_BLOOM_NAMES[f4_bloom_of(hword)], WF_GSTOCK_NAMES[f4_fx_stock()],
+                    WF_GAUGE_NAMES[__atomic_load_n(&g_f4_grain_gauge, __ATOMIC_ACQUIRE) & 3],
+                    WL_STREAK_NAMES[wf_hstreak_of(hword)], nhal, K.ow, K.oh, hp.lbn ? at : " none", 4u << hp.ltop,
+                    (double)hp.lease, hp.lnear, (double)hp.lsn, hp.lfar, (double)hp.lsf,
+                    (hword >> 4 & 3u) && !(hp.ran & 2u) ? " (the streak NOT made: the output too small)" : "");
+            }
+            else
+            F4L("WindyFilm: block %llu: halation %s %d %% + bloom %s (%s, %s), streak %s %s %d %%: %d passes at %ux%u, levels "
+                "1/4..1/%u, the bases at levels%s (-1 the drive itself, -2 none), the streak's %u levels%s%s - their time "
+                "is in the last dispatch's\n",
+                (unsigned long long)seq, WF_HAL_NAMES[wf_hhal_of(hword)], WF_HSTR_PCT[wf_hstr_idx(hword)],
+                WF_BLOOM_NAMES[f4_bloom_of(hword)], WF_GSTOCK_NAMES[f4_fx_stock()],
+                WF_GAUGE_NAMES[__atomic_load_n(&g_f4_grain_gauge, __ATOMIC_ACQUIRE) & 3], WL_STREAK_NAMES[wf_hstreak_of(hword)],
+                WL_SCOL_NAMES[(hword >> 6 & 3u) < WL_NSCOL ? (hword >> 6 & 3u) : 0u],
+                WF_SSTR_PCT[(hword >> 8 & 7u) < WF_NSSTR ? (hword >> 8 & 7u) : WF_SSTR_DEF], nhal, K.ow, K.oh, 4u << hp.top,
+                at, hp.sn, (hp.ran & 32u) ? ", the flare's 4 copies" : "",
+                (hword >> 4 & 3u) && !(hp.ran & 2u) ? " (NOT made: the output too small)" : "");
+            if (wf_mist_of(hword) != 0) /* FILM3: the mist's own line */
+            {
+                char ml[64];
+                int mo = 0;
+                for (int b = 0; b < hp.mn && b < 3; b++)
+                    mo += snprintf(ml + mo, sizeof(ml) - (size_t)mo, " L%d %.2f", hp.mlv[b], (double)hp.msig[b]);
+                F4L("WindyFilm: block %llu: mist %s (K %.2f)%s: its Gaussians at%s, to 1/%u; %d passes in all\n",
+                    (unsigned long long)seq, f4_mist_name(wf_mist_of(hword)), (double)wf_mist_k(wf_mist_of(hword)),
+                    (hp.ran & 16u) ? "" : " NOT made (no room in temp B or past WF_HMAXPASS)", hp.mn ? ml : " none",
+                    4u << hp.mtop, nhal);
+            }
+        }
+    }
+    {
+        /* softlens: lens softness's own line, at a change of its state (or of the output's width while made) */
+        static int said_sf = 0;
+        static uint32_t said_sw = 0;
+        const int sf = !wx_soft(fxq) || !last ? 0 : !hset ? 4 : wf_mist_of(hword) != 0 ? 3 : s.soft ? 1 : 2;
+        if (sf != said_sf || (sf == 1 && K.ow != said_sw))
+        {
+            said_sf = sf, said_sw = K.ow;
+            if (sf == 1)
+                F4L("lens softness: block %llu: %.2f, its Gaussian at L1 %.2f texels (sigma %.1f px at %ux%u), 3 passes of "
+                    "%d - its time is in the last dispatch's\n",
+                    (unsigned long long)seq, (double)fxq[3], (double)hp.ssig, (double)(WF_SOFT_SIGMA * (float)K.ow), K.ow,
+                    K.oh, nhal);
+            else if (sf == 2)
+                F4L("lens softness: block %llu: NOT made (no room in temp B or past WF_HMAXPASS)\n", (unsigned long long)seq);
+            else if (sf == 3)
+                F4L("lens softness: block %llu: not with the mist (the mist runs in its place, as on the PC)\n",
+                    (unsigned long long)seq);
+            else if (sf == 4)
+                F4L("lens softness: block %llu: none - no levels' room or halation kernel this session (the film pack)\n",
+                    (unsigned long long)seq);
+            else
+                F4L("lens softness: OFF (the blocks from now on)\n");
+        }
+    }
+    if (s.gword != 0u && s.ubo && wf_gkind(s.gword) == WF_GKIND_TONE)
+    {
+        const wf_gtemplate gt = wf_gtemplate_at((int)(s.gword >> 2 & 3u), wf_gpitch((int)(s.gword >> 5 & 3u), K.ow));
+        memcpy((uint8_t *)s.ubo + 128, &gt, sizeof(gt));
+    }
+    else if (s.gword != 0u && s.ubo && wf_gkind(s.gword) == WF_GKIND_LAB)
+    {
+        /* WindyFilm 5d: Lab's numbers at this gauge and output width (wf_grain.h wf_glab_at; the template's bytes) */
+        /* labtile: with this block's template dispatch (gtile: its plan above) the period and the baked flag in the nt
+         * word - f4_grain.comp bakes the noise, f4_rcas.comp reads it; without, the numbers as before */
+        const wf_glab gl0 = wf_glab_at((int)(s.gword >> 5 & 3u), K.ow);
+        const wf_glab gl = labtile && gtile ? wf_glab_baked(gl0) : gl0;
+        memcpy((uint8_t *)s.ubo + 128, &gl, sizeof(gl));
+        static uint32_t said_lw = 0, said_lg = 0, said_lt = 0xffffffffu;
+        if (K.ow != said_lw || (s.gword >> 5 & 3u) != said_lg || (gl.nt & WF_GLAB_BAKED) != said_lt)
+        {
+            said_lw = K.ow, said_lg = s.gword >> 5 & 3u, said_lt = gl.nt & WF_GLAB_BAKED;
+            F4L("WindyFilm: Lab grain at %ux%u, %s: cell %.3f px, %.2f levels a unit, clump taps %u (%.4f %.4f %.4f %.4f), "
+                "zones %u/%u/%u %%, chroma %u %%%s; noise %s\n",
+                K.ow, K.oh, WF_GAUGE_NAMES[said_lg], gl.cell, gl.amount, (gl.nt & WF_GLAB_NT) + 1u, gl.taps[0], gl.taps[1],
+                gl.taps[2], gl.taps[3], gl.zones & 255u, gl.zones >> 8 & 255u, gl.zones >> 16 & 255u, gl.zones >> 24,
+                gl0.nt > 1u || gl0.cell < 2.0f * (float)gl0.nt ? " - the clump cut to 3 taps (labbake's kernel)" : "",
+                (gl.nt & WF_GLAB_BAKED) ? "baked into the template once a frame (labtile)"
+                : __atomic_load_n(&g_f4_labtile_off, __ATOMIC_ACQUIRE) ? "per pixel (" F4_FLAG_LABTILE_OFF ")"
+                : wf_glab_period(gl0) == 0u ? "per pixel (its period does not divide the template)"
+                                            : "per pixel (no template dispatch in this block)");
+        }
+    }
+    else if (s.gword != 0u && s.ubo && (s.gword & WF_GHL_BIT) != 0u)
+    {
+        /* film_grain_highlights (Even words only carry the flag): the fade at byte 128 (wf_grain.glsl gx0.x) */
+        const float fade = wf_ghl_fade(__atomic_load_n(&g_f4_grain_hl, __ATOMIC_ACQUIRE));
+        memcpy((uint8_t *)s.ubo + 128, &fade, sizeof(fade));
+    }
     __atomic_store_n(&s.state, F4S_READY, __ATOMIC_RELEASE);
+    static bool said_dofb = false;
+    if (dof && !said_dofb)
+    {
+        said_dofb = true;
+        F4L("block %llu: %u words (%d dispatches, %u barriers), DOF yes: first RCAS %s, D1 %u x %u groups, D2 %u x %u, D5 "
+            "%u x %u, halation %d, last RCAS %s; stamps %s\n",
+            (unsigned long long)seq, s.words, ndisp, found + 1u, (dof & WD_RC1) ? "yes" : "no", (dl.W4 + 7u) / 8u,
+            (dl.H4 + 7u) / 8u, (dl.TW + 7u) / 8u, (dl.TH + 7u) / 8u, (K.ow + 7u) / 8u, (K.oh + 7u) / 8u, nhal,
+            (dof & WD_RC2) ? "yes" : "no", q_d1 ? "d0 and d1 in" : "off");
+    }
     if (rcas && !g_f4.said_rcas)
     {
         g_f4.said_rcas = true;
         F4L("block %llu: %u words (%d dispatches, %u barriers), RCAS yes: %u x %u groups, reads the history %ux%u, "
-            "timestamp %s (sharpness %s, color %s)\n",
+            "timestamp %s (sharpness %s, color %s, film %d, lens %d)\n",
             (unsigned long long)seq, s.words, ndisp, found + 1u, (K.ow + 7u) / 8u, (K.oh + 7u) / 8u, K.ow, K.oh,
-            q_rcas ? "in front of it" : "off", k_f4_sharp_name[f4_sharp_now()], k_f4_color_name[f4_color_now()]);
+            q_rcas ? "in front of it" : "off", k_f4_sharp_name[f4_sharp_now()], k_f4_color_name[f4_color_now()],
+            __atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_lens_on, __ATOMIC_ACQUIRE));
     }
     if (!g_f4.said_first)
     {
@@ -2155,7 +4492,9 @@ static void f4_fill(uint64_t call, const f4_key &K0)
         f4_key K;
         f4_predict(call, target, &K);
         (void)K0;
-        if (!f4_key_ok(K, f4_var_tab[g_f4.var]))
+        /* FILM-TAA: TAA-film blocks while the worker says so (a lent FSR4 chain or the TAA variant) */
+        const bool taa = __atomic_load_n(&g_f4_taa_live, __ATOMIC_ACQUIRE) >= 0;
+        if (!(g_f4.var == F4_VAR_TAA ? f4_key_taa_ok(K) : f4_key_ok(K, f4_var_tab[g_f4.var])))
         {
             g_f4c.key_bad++;
             if (!g_f4.said_key)
@@ -2164,7 +4503,7 @@ static void f4_fill(uint64_t call, const f4_key &K0)
                 static const char *const nm[4] = {"colour", "depth", "motion", "TAA out"};
                 F4L("the game's images are not what the chain %s is made for (render %ux%u output %ux%u) - no block "
                     "(said once):\n",
-                    f4_var_tab[g_f4.var].name, K.lw, K.lh, K.ow, K.oh);
+                    f4_V(g_f4.var).name, K.lw, K.lh, K.ow, K.oh);
                 for (int i = 0; i < 4; i++)
                     F4L("    %-7s fmt %u | %08x %08x %08x %08x %08x %08x %08x %08x\n", nm[i], (K.w[i][1] >> 20) & 0x1ffu,
                         K.w[i][0], K.w[i][1], K.w[i][2], K.w[i][3], K.w[i][4], K.w[i][5], K.w[i][6], K.w[i][7]);
@@ -2172,7 +4511,7 @@ static void f4_fill(uint64_t call, const f4_key &K0)
             return;
         }
         const uint64_t seq = built + 1u;
-        if (!f4_build_slot(seq, K))
+        if (!f4_build_slot(seq, K, taa))
         {
             g_f4c.build_fails++;
             return;
@@ -2792,8 +5131,9 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
                     "MOTION in its place");
         return;
     }
-    /* 1. the launch render must fit MOTION's ring, or be the game's own 1440p (its Render row then offers 1080P / 720P:
-     *    a larger render is never snapshotted - fg_render_size - so those frames go out real) */
+    /* 1. the launch render must fit MOTION's ring, or be the game's own 1440p (option C: pass 0 takes a 2560x1440
+     *    render down to the ring - fg_render_size, fg_down.h - so it generates at its own render; the Render row's
+     *    1080P / 720P go in as they are) */
     uint32_t z[4] = {0u, 0u, 0u, 0u};
     if (mv_plausible(MV_OBJ_FALLBACK))
         for (int i = 0; i < 4; i++)
@@ -2812,7 +5152,7 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     if (!fits && !quality)
     {
         f4fg_refuse("this launch renders %u x %u, above MOTION's %u x %u ring beside FSR4 - Launch resolution PERF 1080P or "
-                    "PERF 720P (or QUALITY 1440P with the Render row at 1080P / 720P)",
+                    "PERF 720P, or QUALITY 1440P",
                     z[0], z[1], FG_RW, FG_RH);
         return;
     }
@@ -3020,10 +5360,11 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
         f4_mem_report("after F4i's Frame gen pool", 0, true);
         return;
     }
-    F4L("F4i: Frame gen READY - MOTION x2 beside FSR4 (render up to %ux%u -> 4K display buffers): pool %.1f MiB, %.1f MiB "
-        "of it used by %u allocations; one generated frame a real frame (Mode 30->60 / 60->120; none in 40->120 / "
+    F4L("F4i: Frame gen READY - MOTION x2 beside FSR4 (render up to %ux%u%s -> 4K display buffers): pool %.1f MiB, %.1f "
+        "MiB of it used by %u allocations; one generated frame a real frame (Mode 30->60 / 60->120; none in 40->120 / "
         "UNLOCKED / OFF)%s\n",
-        FG_RW, FG_RH, (double)need / 1048576.0, (double)st.statistics.allocationBytes / 1048576.0,
+        FG_RW, FG_RH, FG_DOWNSNAP ? "; up to 2560x1440 taken down to that ring at the snapshot" : "",
+        (double)need / 1048576.0, (double)st.statistics.allocationBytes / 1048576.0,
         st.statistics.allocationCount,
         diet ? "; F4q diet store: the current frame read from the game's display buffer, the previous one in P" : "");
     if (x4)
@@ -4314,8 +6655,1058 @@ static void f4_defer(VkDevice device, VmaAllocator allocator, uint32_t qf)
          (double)g_f4.pool_bytes / 1048576.0, F4_WEIGHTS, F4_TEACHER, rc);
 }
 /* twice a second, with the other switches */
+/* WindyFilm (the worker, from f4_poll): the film row's files; a film asked for and not in yet is read from
+ * /data/ps5-fg-film/ straight into the half of g_f4.film not in use, checked there (wf_film.h), flushed, and only then
+ * flipped in. A film that fails is said once and not tried again until the row changes; the one before stays */
+static bool f4_film_read(int fd, void *p, size_t n)
+{
+    uint8_t *q = (uint8_t *)p;
+    errno = 0;
+    while (n)
+    {
+        const ssize_t r = read(fd, q, n);
+        if (r <= 0)
+            return false;
+        q += r, n -= (size_t)r;
+    }
+    return true;
+}
+/* hdrsdr: the trim's files -> g_f4_hm_word (the worker's poll, live); one F4L line per change */
+static void f4_hm_poll(void)
+{
+    const auto rd = [](const char *path, int def) { return sw_on(path) ? f4r_read_int(path, def) : def; };
+    const bool off = sw_on(WF_FLAG_HM_OFF);
+    const int g = rd(WF_FLAG_HM_G, 0), gm = rd(WF_FLAG_HM_GAM, 100), sp = rd(WF_FLAG_HM_SAT, 100);
+    const uint32_t u = off ? 0u : wf_hm_word(g, gm, sp); /* a block carries it at 224 as wf_hm_vec's floats */
+    __atomic_store_n(&g_f4_hm_word, u, __ATOMIC_RELEASE);
+    static uint32_t said = ~0u;
+    static int said_off = -1;
+    if (u != said || (int)off != said_off)
+    {
+        float gg = 1.0f, gam = 1.0f, s = 1.0f;
+        if (u)
+            wf_hm_read(u, &gg, &gam, &s);
+        if (said != ~0u || u != 0u || off)
+            F4L("hdrsdr: HDR trim %s (asked gain %+d/100 stop, gamma %d %%, saturation %d %%): gain %+.3f stop, "
+                "gamma %.3f, saturation %.3f, word %#x; applied only while the output is HDR (SDR untouched)\n",
+                off ? "OFF (/data/ps5-fg-hdrmatch-off)" : u ? "ON" : "neutral (none)", g, gm, sp, (double)log2f(gg),
+                (double)gam, (double)s, u);
+        said = u, said_off = off;
+    }
+}
+static char g_f4_film_json[32768];
+static wf_entry g_f4_film_list[WF_ID_MAX];
+static void f4_film_poll(void)
+{
+    /* the WINDYFILM page's picks (wf_menu.h) once the menu has them; before that, the files it keeps them in - only the
+     * film and its strength while the files are older than WF_FILES_VER (Fable 12-16, 3g: the rows saved under step
+     * 4c's meaning start over at the first look's; the menu's wf_load rewrites them and the version) */
+    const bool menu = __atomic_load_n(&g_wf_live_seq, __ATOMIC_ACQUIRE) != 0;
+    wf_files ff{WF_FILES_VER, 0, 100, 0, WF_CON_PCT_DEF, WF_HDR_PCT_DEF, 0, WF_GAUGE_DEF, 0, 0, 0, WF_SSTR_DEF, 0};
+    if (!menu)
+    {
+        const auto rd = [](const char *path, int def) { return sw_on(path) ? f4r_read_int(path, def) : def; };
+        ff = wf_files_start(wf_files{rd(WF_FLAG_VER, 0), rd(WF_FLAG_ID, 0), rd(WF_FLAG_STR, 100), rd(WF_FLAG_EI, 0),
+                                     rd(WF_FLAG_CON, WF_CON_PCT_DEF), rd(WF_FLAG_HDR, WF_HDR_PCT_DEF),
+                                     rd(WF_FLAG_GRAIN, 0), rd(WF_FLAG_GAUGE, WF_GAUGE_DEF), rd(WF_FLAG_HAL, 0),
+                                     rd(WF_FLAG_BLOOM, 0), rd(WF_FLAG_STREAK, 0), rd(WF_FLAG_SSTR, WF_SSTR_DEF),
+                                     rd(WF_FLAG_SCOL, 0)});
+    }
+    {
+        static int said_ao = -1;
+        static int64_t said_aov = 0;
+        const bool on = sw_on(WF_FLAG_AOFF);
+        const int64_t v = on ? wfa_read_i64(WF_FLAG_AOFF) : 0;
+        __atomic_store_n(&g_wfa_ao, v, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_wfa_ao_on, on ? 1 : 0, __ATOMIC_RELEASE);
+        if ((on ? 1 : 0) != said_ao || v != said_aov)
+        {
+            if (said_ao != -1 || on)
+                F4L("WindyFilm A: %s\n", !on ? "found by the search (" WF_FLAG_AOFF " gone)"
+                                    : v == 0 ? "off by hand (" WF_FLAG_AOFF " 0): the old k"
+                                             : "by hand at the texel's offset in " WF_FLAG_AOFF);
+            said_ao = on ? 1 : 0, said_aov = v;
+        }
+        /* Fable 12-17: A's k is used once found and trusted, unless WF_FLAG_ANOUSE; WF_FLAG_AK trims its constant */
+        static int said_nouse = -1, said_ak = -1;
+        const int nouse = sw_on(WF_FLAG_ANOUSE) ? 1 : 0;
+        __atomic_store_n(&g_wfa_nouse_on, nouse, __ATOMIC_RELEASE);
+        if (nouse != said_nouse)
+        {
+            if (said_nouse != -1 || nouse)
+                F4L("WindyFilm A: %s\n", nouse ? "searched and logged, NOT used (" WF_FLAG_ANOUSE "): the r-curve's k"
+                                               : "used once found and trusted (no " WF_FLAG_ANOUSE ")");
+            said_nouse = nouse;
+        }
+        int akh = sw_on(WF_FLAG_AK) ? f4r_read_int(WF_FLAG_AK, 70) : 70;
+        akh = akh < 30 ? 30 : akh > 150 ? 150 : akh;
+        g_wfa_ak = (float)akh / 100.0f;
+        if (akh != said_ak)
+        {
+            if (said_ak != -1 || akh != 70)
+                F4L("WindyFilm A: k = A x r x %.2f (" WF_FLAG_AK " %d)\n", (double)akh / 100.0, akh);
+            said_ak = akh;
+        }
+    }
+    {
+        static int said_km = -100000;
+        const int km = wf_kmax_clamp(sw_on(WF_FLAG_KMAX) ? f4r_read_int(WF_FLAG_KMAX, WF_KMAX_DEF) : WF_KMAX_DEF);
+        __atomic_store_n(&g_f4_film_kmax, km, __ATOMIC_RELEASE);
+        if (km != said_km)
+        {
+            if (said_km != -100000 || km != WF_KMAX_DEF)
+                F4L("WindyFilm: k %s (" WF_FLAG_KMAX " %d)\n",
+                    km > 0 ? "AUTO, capped" : km == 0 ? "AUTO, no cap (the first look as it was)" : "FIXED", km);
+            said_km = km;
+        }
+        static int said_ko = -1;
+        const int ko = sw_on(WF_FLAG_KOLD) ? 1 : 0;
+        __atomic_store_n(&g_f4_film_kold, ko, __ATOMIC_RELEASE);
+        if (ko != said_ko)
+        {
+            if (said_ko != -1 || ko)
+                F4L("WindyFilm: k %s\n", ko ? "the old AUTO (" WF_FLAG_KOLD " is there): the chain's own metering"
+                                            : "from the game's r by the measured curve (PROMPT-5; no " WF_FLAG_KOLD ")");
+            said_ko = ko;
+        }
+    }
+    const int want = menu ? __atomic_load_n(&g_wf_live_id, __ATOMIC_ACQUIRE)
+                          : ff.id;
+    const int str = menu ? __atomic_load_n(&g_wf_live_str, __ATOMIC_ACQUIRE)
+                         : ff.str;
+    const int ei = menu ? __atomic_load_n(&g_wf_live_ei, __ATOMIC_ACQUIRE)
+                        : ff.ei;
+    const int con = menu ? __atomic_load_n(&g_wf_live_con, __ATOMIC_ACQUIRE)
+                         : ff.con;
+    const int hdr = menu ? __atomic_load_n(&g_wf_live_hdr, __ATOMIC_ACQUIRE)
+                         : ff.hdr;
+    const int gl = menu ? __atomic_load_n(&g_wf_live_grain, __ATOMIC_ACQUIRE)
+                        : ff.grain;
+    const int gg = menu ? __atomic_load_n(&g_wf_live_gauge, __ATOMIC_ACQUIRE)
+                        : ff.gauge;
+    const int hl = menu ? __atomic_load_n(&g_wf_live_hal, __ATOMIC_ACQUIRE)
+                        : ff.hal;
+    const int bl = menu ? __atomic_load_n(&g_wf_live_bloom, __ATOMIC_ACQUIRE)
+                        : ff.bloom;
+    const int sk = menu ? __atomic_load_n(&g_wf_live_streak, __ATOMIC_ACQUIRE)
+                        : ff.streak;
+    const int sc = menu ? __atomic_load_n(&g_wf_live_scol, __ATOMIC_ACQUIRE)
+                        : ff.scol;
+    const int ss = menu ? __atomic_load_n(&g_wf_live_sstr, __ATOMIC_ACQUIRE)
+                        : ff.sstr;
+    /* FILM3: the halation's strength - the menu's row once it has published (with WF_CAP_HALSTR), its file before */
+    const int hst = f4_halstr_idx(menu && (g_wf_caps & WF_CAP_HALSTR) != 0u ? __atomic_load_n(&g_wf_live_halstr, __ATOMIC_ACQUIRE)
+                                  : sw_on(WF_FLAG_HALSTR)                  ? f4r_read_int(WF_FLAG_HALSTR, 100)
+                                                                           : 100);
+    /* FILM3: the mist filter - the menu's row once it has published (with WF_CAP_MIST), its file before */
+    const int mst = menu && (g_wf_caps & WF_CAP_MIST) != 0u ? __atomic_load_n(&g_wf_live_mist, __ATOMIC_ACQUIRE)
+                    : sw_on(WF_FLAG_MIST)                   ? f4r_read_int(WF_FLAG_MIST, 0)
+                                                            : 0;
+    {
+        static int said_m = -1;
+        const int m9 = mst < 0 || mst >= WF_NMIST ? 0 : mst;
+        __atomic_store_n(&g_f4_mist, m9, __ATOMIC_RELEASE);
+        if (m9 != said_m)
+        {
+            if (said_m >= 0 || m9 != 0)
+                F4L("WindyFilm: the mist filter %s (" WF_FLAG_MIST " %d)%s\n", f4_mist_name(m9), mst,
+                    !g_f4.hal_ok && m9 ? " - none this session (no room or no kernel: see the build lines)" : "");
+            said_m = m9;
+        }
+    }
+    {
+        static int said_h = -1, said_hs = -1;
+        const int h4 = (int)wf_hword(hl, bl, sk, sc, ss);
+        __atomic_store_n(&g_f4_halstr, hst, __ATOMIC_RELEASE);
+        if (hst != said_hs)
+        {
+            if (said_hs >= 0 || hst != WF_HSTR_DEF)
+                F4L("WindyFilm: the halation's strength %d %% (" WF_FLAG_HALSTR ")\n", WF_HSTR_PCT[hst]);
+            said_hs = hst;
+        }
+        __atomic_store_n(&g_f4_hal_lvl, wf_hhal_of((uint32_t)h4), __ATOMIC_RELEASE); /* 3: Wrap (bit 20) */
+        __atomic_store_n(&g_f4_bloom_lvl, f4_bloom_of((uint32_t)h4), __ATOMIC_RELEASE);
+        __atomic_store_n(&g_f4_streak_lvl, wf_hstreak_of((uint32_t)h4), __ATOMIC_RELEASE); /* 4: the flare (bit 19) */
+        __atomic_store_n(&g_f4_scol, (h4 >> 4 & 3) ? h4 >> 6 & 3 : 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_f4_sstr, (h4 >> 4 & 3) ? h4 >> 8 & 7 : WF_SSTR_DEF, __ATOMIC_RELEASE);
+        if (h4 != said_h)
+        {
+            if (said_h >= 0 || h4 != 0)
+                F4L("WindyFilm: the rows ask halation %s, bloom %s, streak %s%s%s\n", WF_HAL_NAMES[wf_hhal_of((uint32_t)h4)],
+                    WF_BLOOM_NAMES[f4_bloom_of((uint32_t)h4)], WL_STREAK_NAMES[wf_hstreak_of((uint32_t)h4)],
+                    (h4 & 3) == 3 || (h4 >> 11 & 1) ? " (Lab: a row not LAB is OFF, as on the PC)"
+                    : (h4 >> 20 & 1)                ? " (Wrap: no bloom with it, as on the PC)"
+                                                    : "",
+                    !g_f4.hal_ok ? " - none this session (no room or no kernel: see the build lines)" : "");
+            said_h = h4;
+        }
+    }
+    {
+        /* film_grain_highlights - Even grains only, 0 Kept */
+        static int said_hl = -1;
+        /* the menu's row once it has published (with WF_CAP_GRAINHL), its file before */
+        static_assert(WFX_NGHL == WF_NGHL, "wf_menu.h's Even grain in highlights row and wf_grain.h agree");
+        const int hr = menu && (g_wf_caps & WF_CAP_GRAINHL) != 0u ? __atomic_load_n(&g_wf_live_grainhl, __ATOMIC_ACQUIRE)
+                       : sw_on(WFX_GHL_FILE)                       ? f4r_read_int(WFX_GHL_FILE, 0)
+                                                                   : 0;
+        const int h5 = hr < 0 || hr >= WF_NGHL ? 0 : hr;
+        __atomic_store_n(&g_f4_grain_hl, h5, __ATOMIC_RELEASE);
+        if (h5 != said_hl)
+        {
+            if (said_hl >= 0 || h5 != 0)
+                F4L("WindyFilm: Even grain in highlights %s (" WFX_GHL_FILE " %d)\n",
+                    h5 ? (h5 == 1 ? "25 %" : h5 == 2 ? "50 %" : h5 == 3 ? "75 %" : "100 %") : "kept", hr);
+            said_hl = h5;
+        }
+    }
+    {
+        static int said_g = -1;
+        const int g3 = (gl < 0 ? 0 : gl > WF_GROW_MAX ? WF_GROW_MAX : gl) | (gg & 3) << 4; /* the stock: the film's (set at
+                                                                                          * its load) */
+        __atomic_store_n(&g_f4_grain_lvl, g3 & 7, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_f4_grain_gauge, g3 >> 4 & 3, __ATOMIC_RELEASE);
+        if (g3 != said_g)
+        {
+            if (said_g >= 0 || (g3 & 7) != 0)
+                F4L("WindyFilm: the rows ask grain %s, %s (the stock: %s, the film's or Neg 400 without one)%s\n", WF_GRAIN_NAMES[g3 & 7],
+                    WF_GAUGE_NAMES[g3 >> 4 & 3],
+                    WF_GSTOCK_NAMES[f4_fx_stock()],
+                    !g_f4.grain_ok ? " - no grain this session (no template: see the build lines)" : "");
+            said_g = g3;
+        }
+    }
+    /* FILM3: the colour input - the menu's row once it has published (with WF_CAP_INPUT), its file before; Neutral only
+     * for films, not cans */
+    const int inp_row = (menu && (g_wf_caps & WF_CAP_INPUT) != 0u ? __atomic_load_n(&g_wf_live_input, __ATOMIC_ACQUIRE)
+                         : sw_on(WF_FLAG_INPUT)                ? f4r_read_int(WF_FLAG_INPUT, 0)
+                                                               : 0) == 1
+                            ? 1
+                            : 0;
+    const int inp = want > 0 && want <= WF_ID_FILMS ? inp_row : 0;
+    const int st = str < 0 ? 0 : str > 100 ? 100 : str, e = ei < WF_EI_MIN ? WF_EI_MIN : ei > WF_EI_MAX ? WF_EI_MAX : ei;
+    const int cn = con < WF_CON_MIN ? WF_CON_MIN : con > 100 ? 100 : con;
+    const int hd = hdr < WF_HDR_MIN ? WF_HDR_MIN : hdr > 100 ? 100 : hdr;
+    static int said_want = -1, said_str = -1, said_ei = -100, said_con = -1, said_hdr = -1, said_inp = -1, failed = 0;
+    static int no_n33 = 0; /* the film whose .n33 was not usable at the last Neutral ask (it runs on its .f33) */
+    static uint64_t left_t = 0; /* when a half was last left (a flip or OFF) */
+    __atomic_store_n(&g_f4_film_str, st, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_film_ei, e, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_film_con, cn, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_film_hdr, hd, __ATOMIC_RELEASE);
+    const int cur = __atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE), cur_inp = __atomic_load_n(&g_f4_film_input, __ATOMIC_ACQUIRE);
+    if (inp_row != said_inp)
+    {
+        if (said_inp >= 0 || inp_row)
+            F4L("WindyFilm: the row asks colour input %s (" WF_FLAG_INPUT ")%s\n", inp_row ? "NEUTRAL" : "SRGB",
+                inp_row && want > WF_ID_FILMS ? " - this film is a Film LUT can: SRGB" : "");
+        said_inp = inp_row;
+        failed = 0, no_n33 = 0;
+    }
+    if (want != said_want || st != said_str || e != said_ei || cn != said_con || hd != said_hdr)
+    {
+        if (said_want >= 0 || want > 0)
+            F4L("WindyFilm: the row asks film %d, strength %d %%, contrast %d %%, HDR contrast %d %%, LUT EI %+d%s\n", want,
+                st, cn, hd, e, want > 0 ? "" : " (no film)");
+        said_want = want, said_str = st, said_ei = e, said_con = cn, said_hdr = hd;
+        failed = 0; /* the row changed: a film that failed may be tried again */
+    }
+    if (want <= 0 || want > WF_ID_MAX)
+    {
+        if (cur != 0)
+        {
+            __atomic_store_n(&g_f4_film_id, 0, __ATOMIC_RELEASE);
+            left_t = tsc();
+            F4L("WindyFilm: film OFF (the blocks from now on)\n");
+        }
+        return;
+    }
+    /* the table wanted: the film and its input (a Neutral ask whose .n33 was not usable runs the .f33, once said) */
+    const int tin = inp && no_n33 != want ? 1 : 0;
+    if (want == cur && cur_inp == tin)
+    {
+        __atomic_store_n(&g_wf_live_input_ok, inp ? (cur_inp ? 1 : 0) : -1, __ATOMIC_RELEASE);
+        return; /* in already */
+    }
+    if (want == failed || g_f4.film == VK_NULL_HANDLE)
+        return; /* failed already, or FSR4's shared part (the tables' room) is not made yet */
+    char why[128] = "";
+    const wf_entry *en = nullptr;
+    const int h = 1 - __atomic_load_n(&g_f4_film_half, __ATOMIC_ACQUIRE);
+    const uint64_t t0 = tsc();
+    if (!g_f4.film_ok)
+        snprintf(why, sizeof why, "no room for the tables this session (none made: films.json was not there when FSR4 "
+                                  "was first picked, or the room failed - see the build lines)");
+    else if (left_t && TSC_NS(left_t, t0) < WF_FLIP_NS)
+        return; /* the half not in use was left less than WF_FLIP_NS ago: a block in flight may still read it */
+    else
+    {
+        const int fd = open(WF_DIR "/films.json", O_RDONLY);
+        ssize_t n = 0;
+        if (fd >= 0)
+        {
+            for (ssize_t r; n < (ssize_t)sizeof(g_f4_film_json) &&
+                            (r = read(fd, g_f4_film_json + n, sizeof(g_f4_film_json) - (size_t)n)) > 0;)
+                n += r;
+            close(fd);
+        }
+        const int m = n > 0 ? wf_list_parse(g_f4_film_json, (size_t)n, g_f4_film_list, WF_ID_MAX) : 0;
+        for (int i = 0; i < m && !en; i++)
+            if (g_f4_film_list[i].id == want)
+                en = &g_f4_film_list[i];
+        if (fd < 0)
+            snprintf(why, sizeof why, "no " WF_DIR "/films.json");
+        else if (!en)
+            snprintf(why, sizeof why, "film %d is not in films.json (%d films read of %lld bytes)", want, m, (long long)n);
+    }
+    if (!why[0])
+    {
+        char path[96];
+        snprintf(path, sizeof path, WF_DIR "/%s", en->file);
+        const size_t pl = strlen(path);
+        if (tin && pl > 3) /* FILM3 3: the Neutral table beside the .f33: NN-CODE.n33 */
+            memcpy(path + pl - 3, "n33", 3);
+        int fd = open(path, O_RDONLY), got_in = -1;
+        if (tin && fd < 0) /* no .n33 for this film: its .f33, said once, the row's help says so */
+        {
+            F4L("WindyFilm: film %d has no %s: the sRGB input's table (.f33) is used\n", want, path);
+            no_n33 = want;
+            memcpy(path + pl - 3, "f33", 3);
+            fd = open(path, O_RDONLY);
+        }
+        const int need_in = tin && no_n33 != want ? 1 : 0;
+        uint8_t head[WF_HEAD], more = 0;
+        uint8_t *const dst = (uint8_t *)g_f4.film_map + (size_t)h * WF_NODES * 8u;
+        const char *bad = nullptr;
+        if (fd < 0)
+            bad = "the file is not there";
+        else if (!f4_film_read(fd, head, WF_HEAD) || (bad = wf_f33_head_check(head, &got_in)) != nullptr)
+            bad = bad ? bad : "shorter than its header";
+        else if (got_in != need_in)
+            bad = need_in ? "its CAP is the sRGB input's, not the Neutral one's" : "its CAP is the Neutral input's";
+        else if (!f4_film_read(fd, dst, WF_NODES * 8u))
+            bad = errno == EFAULT ? "read into the tables' room refused (EFAULT)" : "shorter than 287512 bytes";
+        else if (read(fd, &more, 1) != 0)
+            bad = "longer than 287512 bytes";
+        else
+            bad = wf_f33_nodes_check(dst);
+        if (fd >= 0)
+            close(fd);
+        if (bad)
+            snprintf(why, sizeof why, "%s: %s", path, bad);
+        else
+            ps5vk_flush_cpu_cache(dst, WF_NODES * 8u);
+    }
+    if (why[0] && tin && no_n33 != want)
+    { /* a damaged .n33: the film on its .f33 at the next poll, said */
+        F4L("WindyFilm: film %d's Neutral table NOT loaded: %s - the sRGB input's table (.f33) next\n", want, why);
+        no_n33 = want;
+        return;
+    }
+    if (why[0])
+    {
+        failed = want;
+        F4L("WindyFilm: film %d NOT loaded: %s - %s\n", want, why, cur > 0 ? "the film before stays" : "no film");
+        return;
+    }
+    __atomic_store_n(&g_f4_film_bias, en->ei, __ATOMIC_RELEASE); /* a block between these stores: one frame's EI off */
+    __atomic_store_n(&g_f4_film_mono, en->mono ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_grain_stock, wf_film_stock(*en), __ATOMIC_RELEASE); /* the grain's and halation's stock */
+    __atomic_store_n(&g_f4_film_half, h, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_film_id, want, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_film_input, tin && no_n33 != want ? 1 : 0, __ATOMIC_RELEASE); /* a block between: one frame's cap */
+    __atomic_store_n(&g_wf_live_input_ok, inp ? (tin && no_n33 != want ? 1 : 0) : -1, __ATOMIC_RELEASE);
+    left_t = tsc();
+    F4L("WindyFilm: film %d \"%s\" (%s%s%s) in half %d, read and checked in %.1f ms; strength %d %%, contrast %d %%, LUT "
+        "EI %+d + the film's own %+d; k %s%s %.2f (byte 116 %.2f: the first look's auto k, every frame metered to "
+        "middle grey; Fable 12-16); stock %s (the grain's and halation's) - %s\n",
+        want, en->name, en->file, en->mono ? ", black and white" : "",
+        __atomic_load_n(&g_f4_film_input, __ATOMIC_ACQUIRE) ? ", NEUTRAL input: its .n33" : "", h,
+        (double)TSC_NS(t0, left_t) / 1e6, st, cn, e,
+        en->ei,
+        f4_film_kbyte() <= 0.0f && !__atomic_load_n(&g_f4_film_kold, __ATOMIC_ACQUIRE)
+            ? "from the game's r by the measured curve (PROMPT-5), with no r "
+            : "",
+        f4_film_kbyte() > 0.0f ? "FIXED" : f4_film_kbyte() < 0.0f ? "AUTO, capped at" : "AUTO, no cap",
+        (double)fabsf(f4_film_kbyte()), (double)f4_film_kbyte(), WF_GSTOCK_NAMES[wf_film_stock(*en) & 3],
+        __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) >= 0 ? "in the blocks from now on"
+                                                                : "no FSR4 chain is live: nothing is filmed yet");
+}
+/* lens Step A (the worker, from f4_poll, twice a second): the lens rows' files - /data/ps5-fg-lens-id (the number in
+ * list.tsv; <= 0 OFF), -ana (100 none), -amt (100 %) - read at every poll; once the menu publishes the lens
+ * (WF_CAP_LENS in WF_CAPS, wf_menu.h), its pick in place of the id file. A lens asked for and not in is read from
+ * /data/ps5-fg-lens/windylens.wld (its own record and map only, wl_lens.h wl_mini_read), baked on the worker
+ * (wlg_bake: a few thousand powf) straight into the half of g_f4.lens not in use, flushed, and only then flipped in, as
+ * f4_film_poll does with the films. Baked again when the lens, the amount, the anamorphic, the picture's shape or (G4,
+ * lensstop-1218) the Aperture row changes: the lens stops down with it as on the PC (wl_lens.h wl_fstop). A lens
+ * that fails is said once and not tried again until the rows change (or, for a missing file, until the file is there;
+ * for a file refused as a whole, until its size or time changes); the one before stays.
+ * The menu's g_wl_live_ok (wf_menu.h: 0 greys every lens row "No lens file") is 0 only while the file is missing or
+ * refused as a whole; one lens that fails (not in the file, a value not finite) leaves it 1, so another can be picked */
+/* lensdmem-1218 (region trade, FABLE-LENSDMEM-DESIGN.md): the read and the bake's scratch - wlg_bake's whole table
+ * (134 KiB; before it, the reader's room to skip) and the lens's own record and map (40 KiB) - on the worker's stack,
+ * not in .bss (171 KiB of the module's region). Only the 3 KiB of curves in dst and the lens's own stop outlive the
+ * call. noinline: the 171 KiB frame stays here, not under every poll of poll_live_switches. ONLY on frame_worker,
+ * whose stack is the 8 MiB g_worker_stack (lsfg_test.cpp); the other threads' stacks are 64-512 KiB. Returns
+ * wl_mini_read's / wl_bake_curves's reason, nullptr when baked; *bytes the file's lens bytes (wl_why_whole_file) */
+static_assert(WLG_BYTES + WL_MINI_MAX <= 256u * 1024u, "the lens scratch on the worker's 8 MiB stack stays small");
+/* trioplan 2: extra - the file is WL_XFILE (lens want.lens is its record want.lens - WL_X_BASE + 1), whose record's +80
+ * is the map's kind (*kind; 0 for windylens.wld); trioplan 3: +84 its own Bokeh boost (*boost; 0 for windylens.wld) */
+static __attribute__((noinline)) const char *f4_lens_read_bake(int fd, uint64_t size, const wl_key &want,
+                                                                 uint32_t *dst, uint32_t *mdst, bool *mapped, float *own,
+                                                                 float *vtan, bool extra, uint32_t *kind, float *boost)
+{
+    uint32_t bake[WLG_WORDS]; /* wlg_bake sets all of it before use; the skip only writes it */
+    uint8_t mini[WL_MINI_MAX]; /* wl_mini_read writes every byte it reports */
+    /* forward only: a skip reads into the bake's room, which is free until the bake */
+    const auto rdf = [fd, &bake](void *p, size_t n) -> bool {
+        if (p)
+            return f4_film_read(fd, p, n);
+        while (n)
+        {
+            const size_t c = n < sizeof(bake) ? n : sizeof(bake);
+            if (!f4_film_read(fd, bake, c))
+                return false;
+            n -= c;
+        }
+        return true;
+    };
+    uint64_t bytes = 0;
+    const char *bad = wl_mini_read(rdf, size, wl_x_rec(want.lens, extra), mini, &bytes);
+    if (bad)
+        return bad;
+    bad = wl_bake_curves(mini, bytes, 1u, want, bake, dst); /* a value of this lens not finite: this lens only */
+    if (!bad)
+    {
+        /* dofmap 2: the map read with the record (wl_mini_read: the file's last WL_MAP_BYTES) into the bokeh half, with
+         * the curves just baked (box, sides, gain, opening); mdst null: no room this session. trioplan 2: an extra
+         * lens's map by its record's kind (a modelled map: the light rule); the map's lens word stays the lens number */
+        *kind = extra ? wl_x_kind(mini + 16) : 0u;
+        *boost = extra ? wl_x_boost(mini + 16) : 0.0f;
+        *mapped = mdst && wl_map_pack(mini + bytes - WL_MAP_BYTES, dst, (uint32_t)want.lens, mdst, *kind);
+        wlg_file wf;
+        const uint8_t *const l = wlg_open(wf, mini, bytes) ? wlg_lens(wf, 1u) : nullptr;
+        *own = l ? wlg_f(l + 40) : 0.0f;
+        /* lensview: its own view's tangent (wl_view.h: the focal length in its name, its crop +44, the anamorphic) */
+        *vtan = l ? wlv_tan(wlv_focal_mm((const char *)l, 40), wlg_f(l + 44), want.ana) : 0.0f;
+    }
+    return bad;
+}
+/* g_f4_lens_amt / g_f4_lens_ana: with g_f4_lens_own above (Step B reads them at the build) */
+static void f4_lens_poll(void)
+{
+    const auto rd = [](const char *path, int def) { return sw_on(path) ? f4r_read_int(path, def) : def; };
+    int id = 0, ana_raw = WL_ANA_DEF, amt_raw = WL_AMT_DEF;
+    bool live = false; /* the menu's rows (WF_CAP_LENS): its pick, not the files (it writes them itself) */
+#ifdef WF_CAP_LENS
+    if ((g_wf_caps & WF_CAP_LENS) != 0u && __atomic_load_n(&g_wf_live_seq, __ATOMIC_ACQUIRE) != 0)
+    {
+        live = true;
+        id = __atomic_load_n(&g_wf_live_lens, __ATOMIC_ACQUIRE);
+        ana_raw = __atomic_load_n(&g_wf_live_ana, __ATOMIC_ACQUIRE);
+        amt_raw = __atomic_load_n(&g_wf_live_amt, __ATOMIC_ACQUIRE);
+    }
+#endif
+    if (!live)
+        id = rd(WL_FLAG_ID, 0), ana_raw = rd(WL_FLAG_ANA, WL_ANA_DEF), amt_raw = rd(WL_FLAG_AMT, WL_AMT_DEF);
+    const int ana = wl_ana_clamp(ana_raw), amt = wl_amt_clamp(amt_raw);
+    /* the file as a whole: there (the switch cache), refused (at this size and time) - windylens.wld's only (trioplan 2:
+     * the extra lenses' file never greys the owner's lens rows) */
+    static bool whole_bad = false;
+    static int64_t bad_size = -1, bad_mtime = 0;
+    const bool there = sw_on(WL_FILE);
+    if (whole_bad && there)
+    {
+        struct stat st;
+        if (stat(WL_FILE, &st) == 0 && ((int64_t)st.st_size != bad_size || (int64_t)st.st_mtime != bad_mtime))
+            whole_bad = false; /* another file: tried again below (failed is cleared there) */
+    }
+    const auto publish = [&]() {
+#ifdef WF_CAP_LENS
+        __atomic_store_n(&g_wl_live_ok, there && !whole_bad ? 1 : 0, __ATOMIC_RELEASE);
+#endif
+    };
+    const auto publish_view = [](uint32_t packed) { /* lensview: the lens in use's own view (wl_view.h wlv_pack) */
+#ifdef WF_CAP_LENS
+        __atomic_store_n(&g_wl_live_view, packed, __ATOMIC_RELEASE);
+#else
+        (void)packed;
+#endif
+    };
+    publish();
+    static uint32_t asp = 1777u, wide = 3840u; /* the live chain's output; 16:9 4K before any */
+    const int lvar = __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE);
+    const int var = lvar >= 0 ? lvar : __atomic_load_n(&g_f4_taa_live, __ATOMIC_ACQUIRE); /* FILM-TAA: or its blocks' */
+    if (var >= 0 && var < F4_NVAR)
+        asp = wl_asp(f4_var_tab[var].ow, f4_var_tab[var].oh), wide = f4_var_tab[var].ow;
+    else if (var == F4_VAR_TAA && g_f4.taa_ow && g_f4.taa_oh)
+        asp = wl_asp(g_f4.taa_ow, g_f4.taa_oh), wide = g_f4.taa_ow;
+    /* G4: the Aperture row as the worker holds it (f4_dof_poll runs first; 0 AS THE LENS, and with no DOF) */
+    const wl_key want{id > 0 ? id : 0, amt, ana, asp, g_wd_rows.stop};
+    char ap[24];
+    if (want.stop > 0)
+        snprintf(ap, sizeof(ap), "f/%.2f", (double)wl_fstop(want.stop));
+    else
+        snprintf(ap, sizeof(ap), "as the lens");
+    static wl_key said{-1, 0, 0, 0, 0}, cur{0, 0, 0, 0, 0}, failed{-1, 0, 0, 0, 0};
+    static bool failed_nofile = false, failed_whole = false;
+    static uint64_t left_t = 0; /* when a half was last left (a flip or OFF) */
+    if (!wl_key_eq(want, said))
+    {
+        if (said.lens >= 0 || want.lens > 0)
+            F4L("lens: the rows ask lens %d, amount %d %%, anamorphic %.2fx, picture %.3f:1, aperture %s%s\n",
+                want.lens, amt, (double)ana * 0.01, (double)asp * 1e-3, ap, want.lens > 0 ? "" : " (no lens)");
+        said = want;
+    }
+    const int on = __atomic_load_n(&g_f4_lens_on, __ATOMIC_ACQUIRE);
+    if (want.lens <= 0)
+    {
+        if (on != 0)
+        {
+            __atomic_store_n(&g_f4_lens_on, 0, __ATOMIC_RELEASE);
+            left_t = tsc();
+            F4L("lens: OFF (the blocks from now on)\n");
+        }
+        publish_view(0u);
+        return;
+    }
+    if (on > 0 && wl_key_eq(want, cur))
+        return; /* in already */
+    if (wl_key_eq(want, failed) && !(failed_nofile && there) && !(failed_whole && !whole_bad))
+        return; /* failed already: the rows have not changed, the missing file has not come, the refused one not changed */
+    if (g_f4.lens == VK_NULL_HANDLE)
+        return; /* FSR4's shared part (the curves' room) is not made yet */
+    const uint64_t t0 = tsc();
+    if (g_f4.lens_ok && left_t && TSC_NS(left_t, t0) < WF_FLIP_NS)
+        return; /* the half not in use was left less than WF_FLIP_NS ago: a block in flight may still read it */
+    const int h = 1 - __atomic_load_n(&g_f4_lens_half, __ATOMIC_ACQUIRE);
+    uint32_t *const dst = g_f4.lens_ok ? (uint32_t *)g_f4.lens_map + (size_t)h * WL_HALF_WORDS : nullptr;
+    /* dofmap 2: the bokeh map's half h, not in use either (the same flip); its bit off until it is written */
+    uint32_t *const mdst = g_f4.dofm_ok ? (uint32_t *)g_f4.dofm_map + (size_t)h * WM_HALF_WORDS : nullptr;
+    bool mapped = false;
+    /* trioplan 2: a number from WL_X_BASE on is the extra lenses' file's while that file is there (else windylens.wld's,
+     * refused there as before); its failure is this lens's only (never `whole`), tried again when the rows change */
+    const bool extra = want.lens >= WL_X_BASE && sw_on(WL_XFILE);
+    const char *const lf = extra ? WL_XFILE : WL_FILE;
+    uint32_t kind = 0u;
+    float lboost = 0.0f; /* trioplan 3: its own Bokeh boost */
+    __atomic_and_fetch(&g_f4_lens_mapbits, ~(1 << h), __ATOMIC_ACQ_REL);
+    __atomic_and_fetch(&g_f4_lens_flatbits, ~(1 << h), __ATOMIC_ACQ_REL); /* trioplan 4 */
+    char why[160] = "";
+    bool nofile = false, whole = false;
+    float own = 0.0f; /* Step B: the lens's own widest stop (its record's byte 40) */
+    float vtan = 0.0f; /* lensview: its own view's tangent (wl_view.h: the focal length in its name, its crop +44) */
+    if (!dst)
+        snprintf(why, sizeof why, "no room for the curves this session (see the build lines)");
+    else
+    {
+        struct stat st;
+        const int fd = stat(lf, &st) == 0 ? open(lf, O_RDONLY) : -1;
+        if (fd < 0)
+        {
+            nofile = !extra;
+            snprintf(why, sizeof why, extra ? "no " WL_XFILE " (it went: put extra.wld, xlist.tsv, xshort.tsv back)"
+                                            : "no " WL_FILE " (copy windylens.wld and list.tsv into " WL_DIR "/)");
+        }
+        else
+        {
+            const char *bad =
+                f4_lens_read_bake(fd, (uint64_t)st.st_size, want, dst, mdst, &mapped, &own, &vtan, extra, &kind, &lboost);
+            close(fd);
+            if (!extra && wl_why_whole_file(bad)) /* the file, not this lens: the menu greys its lens rows until it changes */
+            {
+                whole = true;
+                bad_size = (int64_t)st.st_size, bad_mtime = (int64_t)st.st_mtime;
+            }
+            if (bad)
+                snprintf(why, sizeof why, "%s, lens %d: %s", lf, want.lens, bad);
+            else
+            {
+                ps5vk_flush_cpu_cache(dst, WL_HALF_BYTES);
+                if (mdst)
+                    ps5vk_flush_cpu_cache(mdst, WM_HALF_BYTES); /* written either way (a refused map: zeros) */
+            }
+        }
+    }
+    if (!extra)
+        whole_bad = whole;
+    publish();
+    if (why[0])
+    {
+        failed = want, failed_nofile = nofile, failed_whole = whole;
+        F4L("lens: lens %d NOT in: %s%s - %s\n", want.lens, why, whole ? " (the whole file refused)" : "",
+            on > 0 ? "the lens before stays" : "no lens");
+        return;
+    }
+    failed = wl_key{-1, 0, 0, 0, 0}, failed_nofile = false, failed_whole = false;
+    __atomic_store_n(&g_f4_lens_amt, amt, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_lens_ana, ana, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_lens_own, own > 0.5f && own < 64.0f ? (int)(own * 1000.0f + 0.5f) : 500, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_lens_boost, (int)(lboost * 100.0f + 0.5f), __ATOMIC_RELEASE); /* trioplan 3 */
+    if (mapped)
+        __atomic_or_fetch(&g_f4_lens_mapbits, 1 << h, __ATOMIC_ACQ_REL); /* dofmap 2: before the flip */
+    const bool flat = wl_curves_flat(dst); /* trioplan 4: before the flip too */
+    if (flat)
+        __atomic_or_fetch(&g_f4_lens_flatbits, 1 << h, __ATOMIC_ACQ_REL);
+    __atomic_store_n(&g_f4_lens_half, h, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_lens_on, want.lens, __ATOMIC_RELEASE);
+    publish_view(wlv_pack(want.lens, vtan));
+    cur = want;
+    left_t = tsc();
+    const wl_figs fg = wl_figures(dst, asp, wide);
+    char vw[96];
+    if (wlv_pct(vtan) > 0)
+        snprintf(vw, sizeof vw, ", its own view %.2f deg (%d %% of the game's)",
+                 2.0 * atan((double)vtan) * 180.0 / 3.14159265358979, wlv_pct(vtan));
+    else
+        snprintf(vw, sizeof vw, ", no focal length in its name: no view of its own");
+    F4L("lens: lens %d in half %d (amount %d %%, anamorphic %.2fx, picture %.3f:1), read and baked in %.1f ms; at the "
+        "corner %.0f %% of the light, the distortion moves it %.1f px, the colour spreads %.1f px (at %u wide), the "
+        "middle x %.3f%s - %s\n",
+        want.lens, h, amt, (double)ana * 0.01, (double)asp * 1e-3, (double)TSC_NS(t0, left_t) / 1e6,
+        (double)fg.light * 100.0, (double)fg.shift_px, (double)fg.fringe_px, wide, fg.scale > 0.f ? 1.0 / (double)fg.scale : 0.0,
+        vw,
+        __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) >= 0 ? "in the blocks from now on"
+                                                                : "no FSR4 chain is live: nothing is bent yet");
+    /* G4: the opening read back from the table baked (row 130 texel 2 a), its own line (lensview adds words above) */
+    F4L("lens: lens %d at aperture %s: opening %.3f (edge blur x it, fall-off light^it; 1.000 wide open)\n",
+        want.lens, ap, (double)wl_cv(dst, 2, 130, 3));
+    /* dofmap 2: its bokeh map, from the header packed (wl_lens.h WM_W_*) */
+    if (mapped)
+    {
+        float hw[9];
+        memcpy(hw, mdst, sizeof(hw));
+        F4L("lens: lens %d bokeh map yes (box %.1f x %.1f texels at %.1f %.1f, gain %.3f, reach %.2f) in half %d%s%s\n",
+            want.lens, (double)(2.0f * hw[WM_W_BOX + 2]), (double)(2.0f * hw[WM_W_BOX + 3]), (double)hw[WM_W_BOX],
+            (double)hw[WM_W_BOX + 1], (double)hw[WM_W_GAIN], (double)hw[WM_W_REACH], h,
+            (kind & WM_KIND_LIGHT) ? ", a light map (" WL_XFILE ")" : extra ? " (" WL_XFILE ")" : "",
+            (kind & WM_KIND_ROUND) ? ", round" : "");
+    }
+    else
+        F4L("lens: lens %d bokeh map no (%s): round bokeh\n", want.lens,
+            mdst ? "empty" : g_f4.dofm != VK_NULL_HANDLE ? "no room this session" : "no depth of field this session");
+    if (flat)
+        F4L("lens: lens %d's curves change no pixel: no last-pass work for it (its bend word 0; the depth of field keeps "
+            "its map)\n",
+            want.lens);
+    if (lboost > 0.0f) /* trioplan 3 */
+        F4L("lens: lens %d's own Bokeh boost %.2f: the depth of field's boost is at least it (the row's when higher, the "
+            "row's threshold)\n",
+            want.lens, (double)lboost);
+}
+/* LENSFX (the worker, from f4_poll, twice a second; THIET-KE-LENSFX-1217.md 1.3): the five rows' files (wx_fx.h WX_FILE_*,
+ * x 100; absent 0 = OFF) and the hidden tan_y file, into the eight floats of g_f4_fx (wx_ubo); once the menu publishes
+ * (WF_CAP_VIG / WF_CAP_GEO in WF_CAPS, wf_menu.h), its rows in place of their files and the Field of view row's percent.
+ * Said at every change */
+static void f4_fx_poll(void)
+{
+    const auto rd = [](const char *path) { return sw_on(path) ? f4r_read_int(path, 0) : 0; };
+    int fov = 100; /* the Field of view row's percent (100: OFF, or the view code not in) */
+    bool vlive = false, glive = false;
+#ifdef WF_CAP_VIG
+    if (__atomic_load_n(&g_wf_live_seq, __ATOMIC_ACQUIRE) != 0)
+    {
+        vlive = (g_wf_caps & WF_CAP_VIG) != 0u, glive = (g_wf_caps & WF_CAP_GEO) != 0u;
+        fov = __atomic_load_n(&g_wf_live_fovpct, __ATOMIC_ACQUIRE);
+    }
+#endif
+    wx_rows raw = {};
+#ifdef WF_CAP_VIG
+    if (vlive)
+        raw.vig = __atomic_load_n(&g_wf_live_xvig, __ATOMIC_ACQUIRE),
+        raw.natvig = __atomic_load_n(&g_wf_live_xnatvig, __ATOMIC_ACQUIRE);
+    if (glive)
+        raw.ca = __atomic_load_n(&g_wf_live_xca, __ATOMIC_ACQUIRE),
+        raw.radial = __atomic_load_n(&g_wf_live_xradial, __ATOMIC_ACQUIRE),
+        raw.distort = __atomic_load_n(&g_wf_live_xdistort, __ATOMIC_ACQUIRE);
+#endif
+    if (!vlive)
+        raw.vig = rd(WX_FILE_VIG), raw.natvig = rd(WX_FILE_NATVIG);
+    if (!glive)
+        raw.ca = rd(WX_FILE_CA), raw.radial = rd(WX_FILE_RADIAL), raw.distort = rd(WX_FILE_DISTORT);
+    bool slive = false; /* softlens: the menu's Lens softness once it publishes (WF_CAP_SOFT), else its file */
+#ifdef WF_CAP_SOFT
+    if (__atomic_load_n(&g_wf_live_seq, __ATOMIC_ACQUIRE) != 0 && (g_wf_caps & WF_CAP_SOFT) != 0u)
+        slive = true, raw.soft = __atomic_load_n(&g_wf_live_xsoft, __ATOMIC_ACQUIRE);
+#endif
+    if (!slive)
+        raw.soft = rd(WX_FILE_SOFT);
+    const wx_rows r = wx_clamp(raw);
+    const int tf = rd(WX_FILE_TANY);
+    const float ty = wx_tany(tf, fov);
+    const bool tyfile = tf >= WX_TANY_MIN && tf <= WX_TANY_MAX; /* wx_tany took the file's */
+    float f[8];
+    wx_ubo(r, ty, f);
+    static wx_rows said = {};
+    static int said_tf = 0, said_fov = 100;
+    static bool once = false;
+    const bool tany_moved = r.natvig > 0 && (tf != said_tf || fov != said_fov);
+    if (!once || !wx_rows_eq(r, said) || tany_moved)
+    {
+        if (once || wx_geo(f) || wx_vigs(f) || wx_soft(f))
+        {
+            char fv[96];
+            if (tyfile)
+                snprintf(fv, sizeof fv, "%s", WX_FILE_TANY);
+            else if (fov == 100) /* G6: the render thread puts the live tan in its place (the fov: line) */
+                snprintf(fv, sizeof fv, "the camera's live tan at each insert; when not live, FOV row OFF");
+            else
+                snprintf(fv, sizeof fv, "the camera's live tan at each insert; when not live, FOV row %d %%", fov);
+            F4L("lens fx: vignette %.2f, natural %.2f (tan_y %.3f, %s), aberration %.2f %%, barrel %.2f, radial %.2f%s, "
+                "softness %.2f%s - %s\n",
+                (double)r.vig * 0.01, (double)r.natvig * 0.01, (double)ty, fv, (double)r.ca * 0.01,
+                (double)r.distort * 0.01, (double)r.radial * 0.01,
+                r.radial > 0 && r.ca > 0 ? " (the radial blur takes the aberration's place)" : "", (double)r.soft * 0.01,
+                r.soft > 0 && !g_f4.hal_ok ? " (softness: none this session - no levels' room or halation kernel)" : "",
+                __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) >= 0 ? "in the blocks from now on"
+                                                                        : "no FSR4 chain is live: nothing yet");
+        }
+        said = r, said_tf = tf, said_fov = fov, once = true;
+    }
+    __atomic_store_n(&g_f4_fx_tyfile, tyfile ? 1 : 0, __ATOMIC_RELEASE);
+    for (int i = 0; i < 8; i++)
+    {
+        uint32_t b;
+        memcpy(&b, &f[i], 4);
+        __atomic_store_n(&g_f4_fx[i], b, __ATOMIC_RELEASE);
+    }
+}
+/* O17 (the worker, from f4_poll, twice a second; THIET-KE-EV-1218.md 6): the live exposure from its file (wx_fx.h
+ * WX_FILE_EV, hundredths of a stop; absent 0 = none); once the menu publishes (WF_CAP_EV in WF_CAPS, wf_menu.h), its
+ * row in place of the file. Said at every change */
+static void f4_ev_poll(void)
+{
+    int x = 0;
+    bool live = false;
+#ifdef WF_CAP_EV
+    if (__atomic_load_n(&g_wf_live_seq, __ATOMIC_ACQUIRE) != 0 && (g_wf_caps & WF_CAP_EV) != 0u)
+        live = true, x = __atomic_load_n(&g_wf_live_ev, __ATOMIC_ACQUIRE);
+#endif
+    if (!live)
+        x = sw_on(WX_FILE_EV) ? f4r_read_int(WX_FILE_EV, 0) : 0;
+    x = wx_ev_clamp(x);
+    static int said = 0;
+    if (x != said)
+    {
+        F4L("ev: live exposure %+.2f EV (x %.4f, %s) - %s\n", (double)x * 0.01, exp2((double)x * 0.01),
+            live ? "the menu's row" : WX_FILE_EV,
+            __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) < 0 ? "no FSR4 chain is live: nothing yet"
+            : !g_f4.rcas_ok                                         ? "no RCAS pass in this chain: not applied"
+                                                                    : "in the blocks from now on");
+        said = x;
+    }
+    __atomic_store_n(&g_f4_ev, x, __ATOMIC_RELEASE);
+}
+/* Step B (the worker, from f4_poll, twice a second, only when the depth of field is made this session): the rows' files
+ * and the hidden switches; the blocks built from then on take them (the build says a change once) */
+/* dofhalf (FABLE-DOFHALF-DESIGN.md 3): Half's scratch and its six sets a block, by the worker at first use (every VMA
+ * call of F4 is the worker's). Where from, in order: a console with the driver's pool (a Pro) - one dedicated buffer of
+ * a 4K output's size outside the reservation when the pool keeps F4FG_HEADROOM after it (kept for the session);
+ * else inside FSR4's reservation, this chain's size (never past it); else the kernel's free memory, dedicated, only
+ * with F4FG_HEADROOM left for the game. None: refused, Quarter runs. No clear: D1-D3 write every word D4 / D5 read */
+static void f4_dofh_make(uint32_t ow, uint32_t oh)
+{
+    wd_layout l4, lc;
+    if (!wd_layout_at(3840u, 2160u, 0xffffffffu, &l4, 2u) || !wd_layout_at(ow, oh, 0xffffffffu, &lc, 2u))
+    {
+        g_f4.dofh_state = -1;
+        return;
+    }
+    const char *from = "kept";
+    if (g_f4.dofh != VK_NULL_HANDLE && g_f4.dofh_words < lc.words)
+    {
+        vmaDestroyBuffer(g_f4.va, g_f4.dofh, g_f4.dofh_a); /* a smaller one (another output): made again */
+        g_f4.dofh = VK_NULL_HANDLE;
+        g_f4.dofh_a = VK_NULL_HANDLE;
+        g_f4.dofh_words = 0u;
+        g_f4.dofh_out = false;
+    }
+    uint64_t room = 0, big = 0, sum = 0;
+    const bool pro_pool = f4_pool_room(&room);
+    if (g_f4.dofh == VK_NULL_HANDLE)
+    {
+        VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        VmaAllocationCreateInfo aci = {};
+        aci.usage = VMA_MEMORY_USAGE_CPU_TO_GPU; /* the driver's one memory type */
+        VmaAllocationInfo info = {};
+        VkResult r = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        const uint64_t b4 = (uint64_t)l4.words * 4u, bc = (uint64_t)lc.words * 4u;
+        const uint64_t bo = b4 > bc ? b4 : bc;
+        if (pro_pool && room >= bo + F4FG_HEADROOM)
+        {
+            bci.size = bo;
+            aci.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+            r = vmaCreateBuffer(g_f4.va, &bci, &aci, &g_f4.dofh, &g_f4.dofh_a, &info);
+            if (r == VK_SUCCESS)
+                g_f4.dofh_words = (uint32_t)(bo / 4u), g_f4.dofh_out = true, from = "the driver's pool (kept)";
+        }
+        if (r != VK_SUCCESS && g_f4.pool != VK_NULL_HANDLE)
+        {
+            bci.size = bc;
+            aci.flags = VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
+            aci.pool = g_f4.pool;
+            r = vmaCreateBuffer(g_f4.va, &bci, &aci, &g_f4.dofh, &g_f4.dofh_a, &info);
+            aci.pool = VK_NULL_HANDLE;
+            if (r == VK_SUCCESS)
+                g_f4.dofh_words = lc.words, g_f4.dofh_out = false, from = "FSR4's reservation";
+        }
+        if (r != VK_SUCCESS && !pro_pool)
+        {
+            f4fg_free(&big, &sum);
+            if (big >= bc && sum >= bc + F4FG_HEADROOM)
+            {
+                bci.size = bc;
+                aci.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+                r = vmaCreateBuffer(g_f4.va, &bci, &aci, &g_f4.dofh, &g_f4.dofh_a, &info);
+                if (r == VK_SUCCESS)
+                    g_f4.dofh_words = lc.words, g_f4.dofh_out = true, from = "the kernel's free memory";
+            }
+        }
+        if (r != VK_SUCCESS)
+        {
+            g_f4.dofh = VK_NULL_HANDLE;
+            g_f4.dofh_a = VK_NULL_HANDLE;
+            g_f4.dofh_words = 0u;
+            g_f4.dofh_state = -1;
+            if (!pro_pool)
+                f4fg_free(&big, &sum);
+            F4L("dof half: no memory for %.2f MiB (driver's pool %s %.1f MiB, kernel largest %.1f / free %.1f MiB, %.0f MiB "
+                "kept for the game) - QUARTER runs; tried again with the next chain or when the row comes back to "
+                "HALF\n",
+                (double)bc / 1048576.0, pro_pool ? "room" : "none,", (double)room / 1048576.0, (double)big / 1048576.0,
+                (double)sum / 1048576.0, (double)F4FG_HEADROOM / 1048576.0);
+            return;
+        }
+    }
+    bool all = true;
+    g_f4_set_half = true;
+    for (uint32_t i = 0; i < F4_RING && all; i++)
+        for (uint32_t q = 0; q < WD_NDOF && all; q++)
+        {
+            g_f4_set_pass = q;
+            uint32_t nb = 0;
+            const int pk = f4_dof_pipe(q);
+            const f4_bind *b = f4_dof_binds(pk, &nb);
+            all = (g_f4.set_dofh[i][q] = f4_set(pk, b, nb, i)) != VK_NULL_HANDLE;
+        }
+    g_f4_set_half = false;
+    g_f4_set_pass = 0;
+    if (!all)
+    {
+        for (uint32_t i = 0; i < F4_RING; i++)
+            for (uint32_t q = 0; q < WD_NDOF; q++)
+                g_f4.set_dofh[i][q] = VK_NULL_HANDLE;
+        g_f4.dofh_state = -1;
+        F4L("dof half: the sets could not be made - QUARTER runs this chain\n");
+        return;
+    }
+    g_f4.dofh_sets = true;
+    g_f4.dofh_state = 1;
+    F4L("dof half: ready - %u words (%.2f MiB) from %s, for a %ux%u output (a half %ux%u)\n", g_f4.dofh_words,
+        (double)g_f4.dofh_words * 4.0 / 1048576.0, from, ow, oh, lc.W4, lc.H4);
+}
+static void f4_dof_poll(void)
+{
+    if (!f4_dof_wanted())
+        return;
+    const auto rd = [](const char *path, int def) { return sw_on(path) ? f4r_read_int(path, def) : def; };
+    const auto cl = [](int v, int lo, int hi, int def) { return v < lo || v > hi ? def : v; };
+    wd_rows r = g_wd_rows;
+    /* B8: once the menu has its picks (WF_CAP_DOF), its six rows as it published them; the files before that */
+    const bool menu = (g_wf_caps & WF_CAP_DOF) != 0u && __atomic_load_n(&g_wf_live_seq, __ATOMIC_ACQUIRE) != 0;
+    const auto lv = [](volatile int &v) { return __atomic_load_n(&v, __ATOMIC_ACQUIRE); };
+    r.row = cl(menu ? lv(g_wf_live_dof) : rd(WD_FLAG_ROW, 0), 0, 2, 0);
+    const int sc = menu ? lv(g_wf_live_dscale) : rd(WD_FLAG_SCALE, 100), st = menu ? lv(g_wf_live_dstop) : rd(WD_FLAG_STOP, 0),
+              fo = menu ? lv(g_wf_live_dfocus) : rd(WD_FLAG_FOCUS, 0), bo = menu ? lv(g_wf_live_dboost) : rd(WD_FLAG_BOOST, 0);
+    r.scale = sc == 0 ? 0 : cl(sc, 50, 600, 100);
+    r.stop = st == 0 ? 0 : cl(st, 70, 1600, 140);
+    r.focus = fo == -1 ? -1 : cl(fo, 100, 5000, 0);
+    r.boost = bo == 0 ? 0 : cl(bo, 100, 600, 0);
+    r.boostat = cl(menu ? lv(g_wf_live_dboostat) : rd(WD_FLAG_BOOSTAT, 30), 10, 200, 30);
+    r.reads = (int)wd_reads((uint32_t)cl(rd(WD_FLAG_READS, 64), 0, 1000, 64));
+    r.tany = cl(rd(WD_FLAG_TANY, 0), 10, 50000, 0);
+    r.tint = sw_on(WD_FLAG_TINT) ? 1 : 0;
+    r.qual = cl(menu ? lv(g_wf_live_dqual) : rd(WD_FLAG_QUAL, WD_Q_QUARTER), 0, 2, WD_Q_QUARTER); /* dofhalf */
+    r.map = rd(WD_FLAG_MAP, 1) != 0 ? 1 : 0;                                                      /* dofmap */
+    r.zn = 0.0f, r.zf = 0.0f, r.inv = 1;
+    if (sw_on(WD_FLAG_Z))
+    {
+        char t[64];
+        const int fd = open(WD_FLAG_Z, O_RDONLY);
+        const ssize_t n = fd >= 0 ? read(fd, t, sizeof(t) - 1u) : -1;
+        if (fd >= 0)
+            close(fd);
+        float zn = 0.0f, zf = 0.0f;
+        int inv = 1;
+        if (n > 0)
+        {
+            t[n] = 0;
+            if (sscanf(t, "%f %f %d", &zn, &zf, &inv) >= 2 && zn > 0.0f && zf > 2.0f * zn && zf < 1e7f)
+                r.zn = zn, r.zf = zf, r.inv = inv != 0 ? 1 : 0;
+        }
+    }
+    g_wd_rows = r;
+    /* dofhalf: the console once; Half's scratch at first use - a chain READY with its DOF sets, the row not OFF, Half
+     * asked. A refusal stays until the next chain or until the row leaves Half */
+    if (g_wd_model < 0)
+        g_wd_model = wd_model_of(sceKernelGetDirectMemorySize());
+    const bool want_half = wd_quality_half(r.qual, g_wd_model);
+    if (!want_half && g_f4.dofh_state < 0)
+        g_f4.dofh_state = 0;
+    if (!want_half)
+        __atomic_store_n(&g_wd_half_now, 0, __ATOMIC_RELEASE);
+    if (want_half && r.row != 0 && g_f4.dofh_state == 0 && g_f4.phase == F4P_READY && g_f4.dof_sets)
+        f4_dofh_make(f4_var_tab[g_f4.var].ow, f4_var_tab[g_f4.var].oh);
+    __atomic_store_n(&g_wd_zfix, r.zn > 0.0f ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_wd_row, r.row, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_wd_focus, r.focus, __ATOMIC_RELEASE);
+    /* B7: THE CHARACTER's source - the build test once a session (four marks in the eboot's read-only data), its off
+     * switch, the probe once a DOF block went in (/data/ps5-fg-dof-probe, then renamed .done) */
+    __atomic_store_n(&g_wd_subj_off, sw_on(WD_FLAG_SUBJOFF) ? 1 : 0, __ATOMIC_RELEASE);
+#ifdef WLS_VA_FRAMES
+    const auto rdw = [](uint64_t a, void *d, size_t n) -> bool {
+        if (!wfa_mapped(a, n))
+            return false;
+        memcpy(d, (const void *)(uintptr_t)a, n);
+        return true;
+    };
+    if (__atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) < 0)
+    {
+        const int k = wls_marks_ok(GAME_BASE, rdw);
+        __atomic_store_n(&g_wd_subj_ok, k == WLS_NMARKS ? 1 : 0, __ATOMIC_RELEASE);
+        if (k == WLS_NMARKS)
+            F4L("dof: THE CHARACTER's source: this game build (%d of %d marks)\n", k, WLS_NMARKS);
+        else
+            F4L("dof: the character's source is not for this game build (%d of %d marks) - THE CHARACTER is AUTO\n", k,
+                WLS_NMARKS);
+    }
+    if (sw_on(WD_FLAG_PROBE) && __atomic_load_n(&g_f4c.dof_blocks, __ATOMIC_ACQUIRE) != 0)
+    {
+        const int hits = wls_probe(GAME_BASE, rdw, [](const char *fmt, auto... a) { F4L(fmt, a...); });
+        const int rc = rename(WD_FLAG_PROBE, WD_FLAG_PROBE ".done");
+        F4L("dof probe: done (%d triples), %s\n", hits, rc == 0 ? WD_FLAG_PROBE " renamed .done" : "could NOT rename the file");
+    }
+    /* D0, the cinematic probe: read only (no picture change), on the worker after a frame's work, one write a sample */
+    static int cine_n = 0;
+    static uint64_t cine_t0 = 0, cine_next = 0;
+    if (__atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 1 && sw_on(WD_FLAG_CINE))
+    {
+        const uint64_t now = tsc();
+        if (cine_n == 0 && cine_t0 == 0)
+        {
+            cine_t0 = cine_next = now;
+            F4L("cine probe: on - one sample a second to " WD_CINE_LOG ", at most %d\n", WD_CINE_MAX);
+        }
+        if (now >= cine_next)
+        {
+            static char buf[WLS_CINE_CAP];
+            const unsigned ds = (unsigned)(TSC_NS(cine_t0, now) / 100000000ull);
+            const size_t len = wls_cine_sample(GAME_BASE, rdw, ds, buf, sizeof buf);
+            const int fd = open(WD_CINE_LOG, O_WRONLY | O_CREAT | O_APPEND, 0777);
+            if (fd >= 0)
+            {
+                (void)!write(fd, buf, len);
+                close(fd);
+            }
+            cine_next = now + NS_TO_TSC(1000000000ull);
+            if (++cine_n >= WD_CINE_MAX)
+            {
+                const int rc = rename(WD_FLAG_CINE, WD_FLAG_CINE ".done");
+                F4L("cine probe: %d samples, done; %s\n", cine_n,
+                    rc == 0 ? WD_FLAG_CINE " renamed .done" : "could NOT rename the file");
+                cine_n = 0, cine_t0 = 0;
+            }
+        }
+    }
+    else if (cine_t0 != 0)
+    {
+        F4L("cine probe: off after %d samples\n", cine_n);
+        cine_n = 0, cine_t0 = 0;
+    }
+#else
+    if (__atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) < 0)
+    {
+        __atomic_store_n(&g_wd_subj_ok, 0, __ATOMIC_RELEASE);
+        F4L("dof: the character's source is not in this build - THE CHARACTER is AUTO\n");
+    }
+#endif
+}
+/* the flicker diagnostic's dump: both rings, oldest first, one line a frame (the worker; the render thread may be
+ * writing the newest entries meanwhile - a torn line is one frame, the seq columns tell). fx-crash 3: written in 4 KiB
+ * chunks from the worker's stack (f4_chunkw.h) - the same bytes as the 201 KiB static buffer it had, which made the
+ * payload module's region 47424 KiB and more (the Frame gen ON launch crash: every pass <= 47152) */
+static void f4_flk_dump(void)
+{
+    const float *const m = (const float *)g_f4.meter_map;
+    const int fd = open(F4_FLK_OUT, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (fd < 0)
+        return;
+    f4_chunkw w = {};
+    w.fd = fd;
+    f4cw_put(&w, "# flk: seq | gpu: ok in_mean in_lg taa_mean taa_lg ours_prev_mean ours_prev_lg ev_before "
+                 "ev_after in_w pre_g pre_q pre pre_n | cpu: seq call tsc_us flags reads r0 r1 r2 r3 A lock "
+                 "strk_raw strk_out strk_rel\n");
+    if (!m)
+        f4cw_put(&w, "# no meter buffer this session: no GPU ring\n");
+    else
+        ps5vk_flush_cpu_cache(m + F4_FLK_BASE, F4_FLK_N * F4_FLK_STRIDE * 4u);
+    /* the newest frame: the largest seq the CPU ring holds */
+    uint32_t hi = 0;
+    for (uint32_t i = 0; i < F4_FLK_N; i++)
+        hi = g_f4_flkc[i].seq > hi ? g_f4_flkc[i].seq : hi;
+    const uint64_t t0 = g_f4_flkc[(hi + 1u) % F4_FLK_N].tsc;
+    for (uint32_t k = 0; k < F4_FLK_N; k++)
+    {
+        const uint32_t sq = hi + 1u + k; /* oldest first */
+        const uint32_t i = sq % F4_FLK_N;
+        float g[15] = {};
+        uint32_t gs = 0;
+        if (m)
+        {
+            memcpy(g, m + F4_FLK_BASE + i * F4_FLK_STRIDE, sizeof(g));
+            memcpy(&gs, &g[0], 4);
+        }
+        const auto &c = g_f4_flkc[i];
+        f4cw_put(&w, "%u | %u %.6g %.5f %.6g %.5f %.6g %.5f %.6g %.6g %.1f %.5f %.4f %.5f %.0f | %u %llu %llu %u %u %.6g %.6g %.6g %.6g "
+                              "%.6g %u %.6g %.6g %.4f\n",
+                              gs, g[10] == 1.0f ? 1u : 0u, (double)g[1], (double)g[2], (double)g[3], (double)g[4],
+                              (double)g[5], (double)g[6], (double)g[7], (double)g[8], (double)g[9], (double)g[11],
+                              (double)g[12], (double)g[13], (double)g[14], c.seq,
+                              (unsigned long long)c.call,
+                              (unsigned long long)(c.tsc >= t0 && t0 ? TSC_NS(t0, c.tsc) / 1000ull : 0ull), c.flags,
+                              c.reads, (double)c.r[0], (double)c.r[1], (double)c.r[2], (double)c.r[3], (double)c.A,
+                              c.lock, (double)c.fs[0], (double)c.fs[1], (double)c.fs[2]);
+    }
+    f4cw_flush(&w);
+    close(fd);
+    F4L("flk: the flicker diagnostic's rings dumped to " F4_FLK_OUT " (%lld bytes, newest seq %u)\n", w.total, hi);
+}
 static void f4_poll(void)
 {
+    __atomic_store_n(&g_f4_flk, sw_on(F4_FLAG_FLK) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_pre_off, sw_on(F4_FLAG_PRE_OFF) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_pre_lock, sw_on(F4_FLAG_PRE_LOCK) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_pre_measure, sw_on(F4_FLAG_PRE_MEASURE) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_flare_off, sw_on(F4_FLAG_FLARE_OFF) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_flare_measure, sw_on(F4_FLAG_FLARE_MEASURE) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_labtile_off, sw_on(F4_FLAG_LABTILE_OFF) ? 1 : 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f4_flare_noskip, sw_on(F4_FLAG_FLARE_NOSKIP) ? 1 : 0, __ATOMIC_RELEASE);
+    {
+        static uint64_t flk_t = 0;
+        const uint64_t now = tsc();
+        if (flk_t == 0 || TSC_NS(flk_t, now) > 1000000000ull)
+        {
+            flk_t = now;
+            /* fx-crash 3: the switch cache, not a stat() of our own each second; renamed first, so a stale cache
+             * hit cannot dump twice, then dropped from the cache */
+            if (sw_on(F4_FLAG_FLK_DUMP))
+            {
+                if (rename(F4_FLAG_FLK_DUMP, F4_FLAG_FLK_DUMP ".done") == 0)
+                    f4_flk_dump();
+                sw_set(F4_FLAG_FLK_DUMP, false);
+            }
+        }
+    }
     const bool taa = sw_on(UL_FLAG_TAA);
     __atomic_store_n(&g_f4_flag, !taa ? 0 : sw_on(F4_FLAG_FULL) ? 2 : sw_on(F4_FLAG) ? 1 : 0, __ATOMIC_RELEASE);
     const int jm = sw_on(F4_FLAG_JIT_GAME) ? 1 : sw_on(F4_FLAG_JIT_X) ? 2 : sw_on(F4_FLAG_JIT_Y) ? 3 : 0;
@@ -4335,6 +7726,7 @@ static void f4_poll(void)
     __atomic_store_n(&g_f4_rcashdr_off, sw_on(F4_FLAG_RCAS_HDR_OFF) ? 1 : 0, __ATOMIC_RELEASE); /* 2c */
     __atomic_store_n(&g_f4_rcasdark_off, sw_on(F4_FLAG_RCAS_DARK_OFF) ? 1 : 0, __ATOMIC_RELEASE); /* 2e */
     __atomic_store_n(&g_f4_hist_off, sw_on(F4_FLAG_HIST_OFF) ? 1 : 0, __ATOMIC_RELEASE); /* 2b */
+    __atomic_store_n(&g_f4_taa_off, sw_on(F4_FLAG_FILM_TAA_OFF) ? 1 : 0, __ATOMIC_RELEASE); /* FILM-TAA 8.5 */
     __atomic_store_n(&g_f4_skiptaa, sw_on(F4_FLAG_SKIP_TAA) ? 1 : 0, __ATOMIC_RELEASE); /* F4f, experimental */
     {
         /* F4r (P3): the motion factor's file (opened only while the switch cache says it is there) */
@@ -4434,6 +7826,12 @@ static void f4_poll(void)
             split_said = split;
         }
     }
+    f4_film_poll(); /* WindyFilm */
+    f4_hm_poll();   /* hdrsdr: the HDR-only trim */
+    f4_dof_poll();  /* Step B - first (G4): the lens bake below keys on its Aperture row */
+    f4_lens_poll(); /* lens Step A */
+    f4_fx_poll();   /* LENSFX */
+    f4_ev_poll();   /* O17: the live exposure */
     /* F4j: after each game reset the live path asked for (a new render / output): the kernel's memory and the sizes
      * the game's upscaler holds now - the game's memory at every Output / Render pick, as evidence */
     static uint32_t resets_seen = 0;
@@ -4479,9 +7877,31 @@ static void f4_poll(void)
     f4q_poll(); /* F4q: the 4K gate; F4n: Output 4K picked while MOTION runs - MOTION gives its store */
 #endif
 }
+/* FILM-TAA (8.3, reuse): a READY FSR4 chain lent to TAA-film blocks gets the copy's kernel and set when a bent read is
+ * first wanted - one step a tick; the kernel only once the launch is settled (F8.5). Until then the blocks have no
+ * bent reads (f4_build_slot) */
+static void f4_pass_prepare(void)
+{
+    if (g_f4.set_pass != VK_NULL_HANDLE)
+        return;
+    if (g_f4.pipe[F4_PIPE_PASS] == VK_NULL_HANDLE)
+    {
+        static bool began = false;
+        if (!began && !g_tr_shared.quiet)
+            return;
+        began = true;
+        (void)f4_pass_compile();
+        return;
+    }
+    g_f4.set_pass = f4_set(F4_PIPE_PASS, k_f4_pass_b, 3, 0);
+    F4L("FILM-TAA: chain %s lent to the film over the game's TAA: the copy's set %s\n", f4_V(g_f4.var).name,
+        g_f4.set_pass != VK_NULL_HANDLE ? "made (the lens bend / barrel / aberration / radial blur from the next block)"
+                                        : "could NOT be made (no bent reads on this chain)");
+}
 /* every loop of the frame worker: one slow step at the most, then this frame's blocks */
 static void f4_tick(void)
 {
+    const tr_busy_probe busy_probe("an FSR4 build step"); /* F8.5 (trainer.inc): a build step (a chain's compile) marks the launch busy */
     if (!g_f4.deferred || g_label == nullptr)
         return;
     const int mode = __atomic_load_n(&g_f4_flag, __ATOMIC_ACQUIRE); /* 0 off, 1 FSR4, 2 FSR4 FULL */
@@ -4495,6 +7915,10 @@ static void f4_tick(void)
                 g_f4.failed[v] = false;
                 F4L("chain %s: FSR4 picked again - one more try\n", f4_var_tab[v].name);
             }
+    if (flag && mode != g_f4.mode_prev)
+        g_f4.taa_failed = false; /* FILM-TAA: the TAA variant is tried once more too */
+    if (mode != g_f4.mode_prev)
+        g_f4.sw_keep = false; /* handoff 6.3: a refused live switch is tried again at the next pick, once */
     g_f4.mode_prev = mode;
     f4_key K;
     uint64_t call = 0, t = 0;
@@ -4563,6 +7987,52 @@ static void f4_tick(void)
                 K.oh == f4_var_tab[v].oh && !g_f4.failed[v] && !g_f4.left_out[v] &&
                 (flag ? f4_var_tab[v].family == mode - 1 : g_f4.var == v))
                 want = v;
+    /* handoff 6.3: a refused live switch keeps the chain in use (the same size pair, the other FSR4) */
+    if (g_f4.sw_keep && g_f4.phase == F4P_READY && f4_other_fsr4(want, g_f4.var))
+        want = g_f4.var;
+    /* FILM-TAA (FABLE-FILM-TAA-DESIGN.md 8.2-8.5): with no FSR4 chain asked for, the film over the game's TAA - in any
+     * Upscaler mode (the apply hook is in for the session, mvview.inc); FSR4's rules above decide first */
+    float fxw[8];
+    f4_fx_now(fxw);
+    const bool tw = wd_taa_want(f4_film_word() != 0u, f4_color_now() != 0, g_wd_rows.row,
+                                g_f4.base == 1 ? g_f4.dof_ok : f4_dof_wanted(), f4_lens_bend_word() != 0u, wx_geo(fxw),
+                                wx_vigs(fxw));
+    const bool kill = __atomic_load_n(&g_f4_taa_off, __ATOMIC_ACQUIRE) != 0;
+    {
+        static bool kill_said = false;
+        if (kill != kill_said)
+        {
+            kill_said = kill;
+            g_f4.taa_failed = false; /* a toggle is a new try */
+            F4L("FILM-TAA: %s %s - %s\n", F4_FLAG_FILM_TAA_OFF, kill ? "there" : "gone",
+                kill ? "no film over the game's TAA (FSR4 untouched)" : "the film over the game's TAA may run again");
+        }
+    }
+    const bool tkey = have && f4_key_shape_ok(K) && K.lw <= K.ow && K.lh <= K.oh;
+    {
+        const ft_in fi = {want, F4_VAR_TAA, g_f4.dead, have, tw, kill, g_f4.taa_failed, tkey};
+        want = ft_want(fi);
+        static bool said_key = false; /* once: the film is wanted with no chain, but the images are not a block's */
+        if (want < 0 && fi.chain < 0 && !g_f4.dead && have && tw && !kill && !tkey && !said_key)
+        {
+            said_key = true;
+            F4L("FILM-TAA: the film is on but the game's images at render %ux%u output %ux%u are not a block's (formats "
+                "%u %u %u %u, TAA out %s colour) - no film over the TAA (said once)\n",
+                K.lw, K.lh, K.ow, K.oh, (K.w[0][1] >> 20) & 0x1ffu, (K.w[1][1] >> 20) & 0x1ffu, (K.w[2][1] >> 20) & 0x1ffu,
+                (K.w[3][1] >> 20) & 0x1ffu,
+                K.w[3][0] == K.w[0][0] && (K.w[3][1] & 0xffu) == (K.w[0][1] & 0xffu) ? "THE SAME image as" : "another image than");
+        }
+    }
+    /* the TAA variant is made for one output: another output size drains it (and builds it again after the hold) */
+    if (want == F4_VAR_TAA && g_f4.var == F4_VAR_TAA && have && (K.ow != g_f4.taa_ow || K.oh != g_f4.taa_oh))
+        want = -1;
+    if (want == F4_VAR_TAA)
+    {
+        if (g_f4.taa_t0 == 0)
+            g_f4.taa_t0 = tsc();
+    }
+    else
+        g_f4.taa_t0 = 0, g_f4.taa_go = false;
     switch (g_f4.phase)
     {
     case F4P_NONE:
@@ -4571,12 +8041,39 @@ static void f4_tick(void)
         if (f4v_staged())
             break; /* F4v: a screenshot's staging sits in this reservation for about a second (it is taken only while
                     * a chain is READY, so a switch drains the old chain as always); the new chain is built after it */
+        if (want == F4_VAR_TAA)
+        {
+            /* FILM-TAA 8.3 / 8.4: wanted for 2 s with no break, and the launch settled (F8.5) when it begins - so a
+             * Frame gen ON launch with a film saved ON compiles and allocates nothing more in its window */
+            const bool quiet = g_tr_shared.quiet != 0;
+            if (!ft_may_start(TSC_NS(g_f4.taa_t0, tsc()), g_f4.taa_go, quiet))
+            {
+                static uint64_t said_wait = 0;
+                if (!quiet && TSC_NS(g_f4.taa_t0, tsc()) >= FT_HOLD_NS && said_wait != g_f4.taa_t0)
+                {
+                    said_wait = g_f4.taa_t0;
+                    F4L("FILM-TAA: the film over the game's TAA waits for the launch to settle (F8.5)\n");
+                }
+                break;
+            }
+            if (!g_f4.taa_go)
+            {
+                g_f4.taa_go = true;
+                F4L("FILM-TAA: the film over the game's TAA - render %ux%u output %ux%u (Upscaler hook %s), key OK: "
+                    "%s the TAA variant (the copy %.1f MiB, inside FSR4's reservation)\n",
+                    K.lw, K.lh, K.ow, K.oh, __atomic_load_n(&g_ul_on, __ATOMIC_ACQUIRE) ? "in" : "out",
+                    g_f4.base == 1 ? "building" : "the shared part first, then",
+                    (double)K.ow * (double)K.oh * 8.0 / 1048576.0);
+            }
+        }
         if (g_f4.base == 0)
         {
             f4_base_step();
             break;
         }
         g_f4.var = want;
+        if (want == F4_VAR_TAA) /* FILM-TAA: its copy's size */
+            g_f4.taa_ow = K.ow, g_f4.taa_oh = K.oh;
         g_f4.step = 0;
         g_f4.bytes = 0;
         g_f4.phase = F4P_BUILDING;
@@ -4584,14 +8081,15 @@ static void f4_tick(void)
     case F4P_BUILDING:
         if (want != g_f4.var)
         {
-            F4L("chain %s: the size pair changed while it was built\n", f4_var_tab[g_f4.var].name);
+            F4L("chain %s: the size pair changed while it was built\n", f4_V(g_f4.var).name);
             f4_variant_destroy(); /* no block of it was ever built */
         }
         else
             f4_build_step();
         break;
     case F4P_READY:
-        if (want >= 0 && want != g_f4.var && f4_var_tab[want].ow == f4_var_tab[g_f4.var].ow &&
+        if (want >= 0 && want != g_f4.var && want < F4_NVAR && g_f4.var < F4_NVAR && /* FILM-TAA: chains only */
+            f4_var_tab[want].ow == f4_var_tab[g_f4.var].ow &&
             f4_var_tab[want].oh == f4_var_tab[g_f4.var].oh && f4_var_tab[want].scratch == f4_var_tab[g_f4.var].scratch &&
             f4_var_tab[want].family == f4_var_tab[g_f4.var].family && f4_var_tab[want].nk == f4_var_tab[g_f4.var].nk &&
             f4_var_tab[want].k[0].spv == f4_var_tab[g_f4.var].k[0].spv &&
@@ -4605,9 +8103,23 @@ static void f4_tick(void)
             g_f4.var = want;
             break;
         }
+        if (f4_other_fsr4(want, g_f4.var))
+        {
+            /* handoff 6.3: a live FSR4 <-> FSR4 FULL switch - only when the compile arena has room for the next chain */
+            if (!f4_switch_room(g_f4.var, want))
+            {
+                g_f4.sw_keep = true;
+                __atomic_store_n(&g_f4_live_var, flag ? g_f4.var : -1, __ATOMIC_RELEASE);
+                if (flag && have)
+                    f4_fill(call, K);
+                break;
+            }
+            g_f4.sw_build = true;
+        }
         if (want != g_f4.var)
         {
             /* no new insertions; its memory goes back once the GPU ran the last block that was inserted */
+            __atomic_store_n(&g_f4_taa_live, -1, __ATOMIC_SEQ_CST); /* FILM-TAA: neither kind */
             __atomic_store_n(&g_f4_live_var, -1, __ATOMIC_SEQ_CST); /* F4e: before g_f4_inflight is read (DRAINING) */
             g_f4.said_inflight = false;
             for (uint32_t i = 0; i < F4_RING; i++)
@@ -4621,9 +8133,26 @@ static void f4_tick(void)
             g_f4.phase = F4P_DRAINING;
             break;
         }
-        __atomic_store_n(&g_f4_live_var, flag ? g_f4.var : -1, __ATOMIC_RELEASE);
-        if (flag && have)
-            f4_fill(call, K);
+        {
+            /* FILM-TAA 8.3: FSR4's live word as before (a table chain, FSR4 picked); else TAA-film blocks on this chain
+             * (GAME TAA after FSR4: lent) or on the TAA variant. The word going to -1 is stored first: never both */
+            int lv = -1, tl = -1;
+            ft_live(g_f4.var, F4_VAR_TAA, flag, tw, kill, &lv, &tl);
+            if (tl >= 0 && g_f4.var != F4_VAR_TAA && g_wd_rows.row != 0 && (f4_lens_bend_word() != 0u || wx_geo(fxw)))
+                f4_pass_prepare();
+            if (lv < 0)
+            {
+                __atomic_store_n(&g_f4_live_var, -1, __ATOMIC_SEQ_CST);
+                __atomic_store_n(&g_f4_taa_live, tl, __ATOMIC_RELEASE);
+            }
+            else
+            {
+                __atomic_store_n(&g_f4_taa_live, -1, __ATOMIC_SEQ_CST);
+                __atomic_store_n(&g_f4_live_var, lv, __ATOMIC_RELEASE);
+            }
+            if (have && (lv >= 0 || tl >= 0))
+                f4_fill(call, K);
+        }
         break;
     case F4P_DRAINING:
     {
@@ -4648,7 +8177,7 @@ static void f4_tick(void)
                 g_f4.said_inflight = true;
                 F4L("chain %s: %d render thread(s) still inside the insertion %llu ms after the drain began - not "
                     "freed until they are out\n",
-                    f4_var_tab[g_f4.var].name, busy, (unsigned long long)(ns / 1000000ull));
+                    f4_V(g_f4.var).name, busy, (unsigned long long)(ns / 1000000ull));
             }
             break;
         }
@@ -4657,7 +8186,7 @@ static void f4_tick(void)
             if (!ran)
                 F4L("chain %s: the last inserted block (%llu) did not report after 3 s and %llu more frames (marker "
                     "%u) - never submitted: freed\n",
-                    f4_var_tab[g_f4.var].name, (unsigned long long)last, (unsigned long long)more,
+                    f4_V(g_f4.var).name, (unsigned long long)last, (unsigned long long)more,
                     (unsigned)*f4_marker());
             f4_variant_destroy();
         }
@@ -4699,18 +8228,33 @@ static void *f4_status_thread(void *)
      * here for the overlay's REAL / FRAME) */
     uint64_t m_real = __atomic_load_n(&g_real_flips, __ATOMIC_RELAXED);
     uint64_t m_gen = __atomic_load_n(&g_submit_ok, __ATOMIC_RELAXED);
+    uint32_t wfa_tick = 0; /* WindyFilm PROMPT-4: A, r, k every 5 s while an FSR4 chain runs (PROMPT-5: film OFF too) */
     for (;;)
     {
         usleep(1000000);
         const uint64_t now = tsc();
         const uint64_t calls = __atomic_load_n(&g_f4c.calls, __ATOMIC_ACQUIRE);
         const uint64_t ins = __atomic_load_n(&g_f4c.inserted, __ATOMIC_ACQUIRE);
+        /* FILM-TAA: TAA-film blocks (not in ins); insb = every block, for the film / colour / lens / fx / DOF lines */
+        const uint64_t tins = __atomic_load_n(&g_f4c.taa_inserted, __ATOMIC_ACQUIRE);
+        const uint64_t insb = ins + tins;
+        static uint64_t st_tins = 0; /* the status line's taafilm=: a TAA-film block went in since the last write */
+        const int taafilm = tins != st_tins ? 1 : 0;
+        st_tins = tins;
         const double s = (double)TSC_NS(last_tsc, now) / 1e9;
         const uint64_t dc = calls - last_calls, di = ins - last_ins;
         const double fps = s > 0.0 ? (double)dc / s : 0.0;
         last_calls = calls;
         last_ins = ins;
         last_tsc = now;
+        /* WindyFilm PROMPT-4 / 5: the search for A and its log, with a film ON or while FSR4 blocks go in (film OFF:
+         * PROMPT-5 step 3 takes the candidates at noon and at night with no film) */
+        if (f4_film_word() != 0u || di != 0u)
+        {
+            wfa_scan();
+            if (++wfa_tick % 5u == 0u)
+                wfa_log(wfa_tick % 30u == 0u);
+        }
         f4_key K = {};
         uint64_t call = 0, t = 0;
         const bool have = f4_pub_read(&K, &call, &t);
@@ -4759,11 +8303,12 @@ static void *f4_status_thread(void *)
         char line[420];
         const int n = snprintf(line, sizeof(line),
                                "v=1 seq=%llu fg=%u eng=%s gens=%u base=%u out=%u%s hz=%s hdr=%u ul=%d ups=%s rin=%ux%u "
-                               "rout=%ux%u%s dyn=%s\n",
+                               "rout=%ux%u%s dyn=%s taafilm=%d\n",
                                (unsigned long long)++seq, gn != 0u ? 1u : 0u, eng, gn, c100,
                                c100 * (1u + gn), meas, hz, menu_hdr_now() ? 1u : 0u, menu_ups_state(),
                                fsr4 ? (full ? "fsr4full" : "fsr4") : __atomic_load_n(&g_ul_on, __ATOMIC_ACQUIRE) ? "taa" : "off",
-                               have ? K.lw : 0u, have ? K.lh : 0u, have ? K.ow : 0u, have ? K.oh : 0u, rkeys, dyn);
+                               have ? K.lw : 0u, have ? K.lh : 0u, have ? K.ow : 0u, have ? K.oh : 0u, rkeys, dyn,
+                               taafilm);
         const int fd = open(F4_STATUS ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd >= 0)
         {
@@ -4797,6 +8342,8 @@ static void *f4_status_thread(void *)
             }
             bar.gpu_pct = rstat_busy_pct(); /* F5f: the bar only, not the status line (rstat_gpu.h) */
             bar.f5h = f5h && gn != 0u;
+            bar.eng = !fgon ? 0 : engv == 2 ? 3 : engv ? 2 : 1; /* the same as eng= above */
+            bar.gens = gn;
             menu_bar_f4_put(bar);
             gfxset_tick(rkeys, bar.real_x100); /* F4z: ps5-gfxset.txt (reads only) */
         }
@@ -5076,6 +8623,7 @@ static void *f4_status_thread(void *)
                     g_f4_skip_why.wait[k].wr_op ? f4pm_op_name(g_f4_skip_why.wait[k].wr_op) : "none",
                     g_f4_skip_why.wait[k].wr_at, g_f4_skip_why.wait[k].wr_val);
         }
+        f4_fov_say(); /* G6: the live field of view's kill switch and its flips */
         /* the counters, every 15 s while FSR4 was ever picked (the log exists from then on) */
         if (++ticks % 15u != 0)
             continue;
@@ -5100,7 +8648,10 @@ static void *f4_status_thread(void *)
          * block's (a slot's last RCAS stamp stays behind when its next block has none) */
         double rc_min = 1e30, rc_sum = 0.0, ch_sum = 0.0;
         int rc_n = 0;
-        ps5vk_flush_cpu_cache((const void *)f4_ts(0, 0), F4_RING * 32u); /* + F4l's RCAS stamps */
+        /* Step B: the depth of field's d0 / d1, only when both are between this block's head and end */
+        double df_min = 1e30, df_sum = 0.0, df_first = 0.0, df_rest = 0.0, df_tail = 0.0;
+        int df_n = 0, df_firstn = 0;
+        ps5vk_flush_cpu_cache((const void *)f4_ts(0, 0), F4_RING * 48u); /* + F4l's RCAS stamps + Step B's two */
         ps5vk_flush_cpu_cache((const void *)f4_marker(), 4);
         ps5vk_flush_cpu_cache((const void *)f4_fence(), 8);
         for (uint32_t i = 0; i < F4_RING; i++)
@@ -5120,6 +8671,19 @@ static void *f4_status_thread(void *)
                     rc_sum += rm;
                     ch_sum += (double)(m - a) / 100000.0;
                     rc_n++;
+                }
+                const uint64_t d0 = *f4_ts_dof(i, 0), d1 = *f4_ts_dof(i, 1);
+                if (d0 > a && d1 > d0 && d1 <= b)
+                {
+                    const bool hm = m > a && m <= d0;
+                    df_first += hm ? (double)(d0 - m) / 100000.0 : 0.0;
+                    df_firstn += hm ? 1 : 0;
+                    const double dm = (double)(d1 - d0) / 100000.0;
+                    df_min = dm < df_min ? dm : df_min;
+                    df_sum += dm;
+                    df_rest += (double)(b - d1) / 100000.0;
+                    df_tail += (double)(b - (hm ? m : d0)) / 100000.0;
+                    df_n++;
                 }
                 const uint64_t t0 = *f4_ts_taa(i);
                 if (t0 != 0 && a > t0 && a - t0 < 5000000ull)
@@ -5154,7 +8718,7 @@ static void *f4_status_thread(void *)
             "other images %llu, no room %llu, not in the buffer %llu, layout bad %llu | blocks built %llu, build "
             "fails %llu, images refused %llu, chain builds %llu | block %llu words, GPU %s%.2f ms min %.2f ms avg "
             "(%d blocks), TAA %.2f ms (%d) | marker %u of %llu, fence %u of %u | jitter in the UBO %+.4f %+.4f (%s)%s\n",
-            var >= 0 ? f4_var_tab[var].name : "-", pn[phase & 3], g_f4.dead ? ", OFF for the session" : "", have ? K.lw : 0u,
+            var >= 0 ? f4_V(var).name : "-", pn[phase & 3], g_f4.dead ? ", OFF for the session" : "", have ? K.lw : 0u,
             have ? K.lh : 0u, have ? K.ow : 0u, have ? K.oh : 0u, (unsigned long long)(c1[0] - c0[0]),
             (unsigned long long)(c1[1] - c0[1]), (unsigned long long)(c1[2] - c0[2]), (unsigned long long)(c1[3] - c0[3]),
             (unsigned long long)(c1[4] - c0[4]), (unsigned long long)(c1[5] - c0[5]),
@@ -5170,6 +8734,21 @@ static void *f4_status_thread(void *)
             (unsigned long long)g_f4c.last_seq, (unsigned)*f4_fence(), g_f4.fence_val, (double)jlog[0], (double)jlog[1],
             k_f4_jitname[__atomic_load_n(&g_f4_jitmode, __ATOMIC_ACQUIRE) & 3], f4r_line);
         memcpy(c0, c1, sizeof(c0));
+        {
+            /* FILM-TAA: the film after the game's TAA - said while it runs or once it ever ran */
+            static uint64_t w_tins = 0, w_tps = 0;
+            const uint64_t tps = __atomic_load_n(&g_f4c.taa_pass, __ATOMIC_ACQUIRE);
+            const int tl = __atomic_load_n(&g_f4_taa_live, __ATOMIC_ACQUIRE);
+            if (tl >= 0 || tins != 0u)
+                F4L("15 s film after TAA: %s | inserted %llu (with the copy %llu), totals %llu (%llu) | kill switch %s\n",
+                    tl < 0                ? "not running"
+                    : tl == F4_VAR_TAA    ? "on its own variant (EXP + copy)"
+                                          : "on the FSR4 chain kept from before (lent)",
+                    (unsigned long long)(tins - w_tins), (unsigned long long)(tps - w_tps), (unsigned long long)tins,
+                    (unsigned long long)tps, __atomic_load_n(&g_f4_taa_off, __ATOMIC_ACQUIRE) ? "ON" : "off");
+            w_tins = tins;
+            w_tps = tps;
+        }
         {
             /* F4l: the sharpness, what reached the GPU and what RCAS costs there */
             static uint64_t w_rcas = 0, w_ins = 0;
@@ -5196,10 +8775,237 @@ static void *f4_status_thread(void *)
                 k_f4_color_name[now], (double)k_f4_color_con[now], (double)k_f4_color_vib[now],
                 __atomic_load_n(&g_f4_color_force, __ATOMIC_ACQUIRE) >= 0 ? " forced (comparison)" : "",
                 __atomic_load_n(&g_f4_color_split, __ATOMIC_ACQUIRE) ? " split test" : "",
-                k_f4_sharp_name[f4_sharp_now()], (unsigned long long)(cb - w_col), (unsigned long long)(ins - w_ins2),
+                k_f4_sharp_name[f4_sharp_now()], (unsigned long long)(cb - w_col), (unsigned long long)(insb - w_ins2),
                 rc_n ? "" : "(no stamps) ", rc_n ? rc_min : 0.0, rc_n ? rc_sum / rc_n : 0.0, rc_n, f4_grade_word());
             w_col = cb;
-            w_ins2 = ins;
+            w_ins2 = insb;
+        }
+        {
+            /* WindyFilm: the film, what reached the GPU; its cost is the last dispatch's time with it against without */
+            static uint64_t w_film = 0, w_ins3 = 0;
+            const uint64_t fb = __atomic_load_n(&g_f4c.film_blocks, __ATOMIC_ACQUIRE);
+            const uint32_t fw = f4_film_word();
+            /* k (wf_k.h): its mode, and in AUTO the k the window's exposures give (min / mean / max) */
+            char kl[200];
+            {
+                const float fk = f4_film_kbyte();
+                const uint32_t en = g_f4_expw.n;
+                char md[32];
+                if (fk < 0.0f)
+                    snprintf(md, sizeof md, "capped at %.2f", (double)-fk);
+                else
+                    snprintf(md, sizeof md, "no cap");
+                if (fk <= 0.0f && __atomic_load_n(&g_wfa.using_a, __ATOMIC_ACQUIRE))
+                    snprintf(kl, sizeof kl,
+                             "k = %.4f: A x r x %.2f = %.4f (A %.5g, r %.5g) at w %.2f over the r-curve's %.4f (Fable "
+                             "12-17)",
+                             (double)g_wfa.kf, (double)g_wfa_ak, (double)g_wfa.ka,
+                             (double)g_wfa.A, (double)g_wfa.r, (double)g_wfa.w, (double)g_wfa.kr);
+                else if (fk <= 0.0f && g_f4_film_kr > 0.0f)
+                    snprintf(kl, sizeof kl, "k from r by the measured curve = %.4f (r %.5g; A: %s)",
+                             (double)g_f4_film_kr, (double)g_f4_film_krr,
+                             __atomic_load_n(&g_wfa.lock, __ATOMIC_ACQUIRE) == 0  ? "searching"
+                             : __atomic_load_n(&g_wfa_nouse_on, __ATOMIC_ACQUIRE) ? "off by " WF_FLAG_ANOUSE
+                             : !g_wfa.trusted                                     ? "not trusted"
+                                                                                  : "easing");
+                else if (fk > 0.0f)
+                    snprintf(kl, sizeof kl, "k FIXED %.2f", (double)fk);
+                else if (en && g_f4_expw.seen == __atomic_load_n(&g_f4_expw_req, __ATOMIC_ACQUIRE))
+                    snprintf(kl, sizeof kl, "k AUTO %s, live min / mean / max %.3f / %.3f / %.3f", md,
+                             (double)wf_k_cpu(fk, exp2f(g_f4_expw.mn[0]), WF_PRE_EXPOSURE),
+                             (double)wf_k_cpu(fk, exp2f((float)(g_f4_expw.s[0] / en)), WF_PRE_EXPOSURE),
+                             (double)wf_k_cpu(fk, exp2f(g_f4_expw.mx[0]), WF_PRE_EXPOSURE));
+                else
+                    snprintf(kl, sizeof kl, "k AUTO %s (no exposure window yet)", md);
+            }
+            if (fw != 0u || fb != w_film || f4_wfx_on()) /* G1: and with the film OFF while an effect runs */
+                F4L("15 s film: %d (strength %d %%, contrast %d %%, HDR contrast %d %%, LUT EI %+d + the film's %+d, half "
+                    "%d, %s; grain %s %s %s%s; halation %s, bloom %s, streak %s%s) | blocks with the film "
+                    "inserted %llu of %llu | last dispatch (RCAS, grade and / or film, and the halation passes' and the "
+                    "grain template's before it) on the GPU %s%.2f ms min "
+                    "%.2f ms avg (%d blocks) | UBO byte 112 = 0x%08x\n",
+                    __atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_film_str, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_film_con, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_film_hdr, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_film_ei, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_film_bias, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f4_film_half, __ATOMIC_ACQUIRE),
+                    kl, WF_GRAIN_NAMES[__atomic_load_n(&g_f4_grain_lvl, __ATOMIC_ACQUIRE) & 7],
+                    WF_GSTOCK_NAMES[f4_fx_stock()],
+                    WF_GAUGE_NAMES[__atomic_load_n(&g_f4_grain_gauge, __ATOMIC_ACQUIRE) & 3],
+                    f4_grain_word() != 0u && !g_f4.grain_ok ? " - no template this session" : "",
+                    WF_HAL_NAMES[__atomic_load_n(&g_f4_hal_lvl, __ATOMIC_ACQUIRE) % WF_NHAL],
+                    WF_BLOOM_NAMES[__atomic_load_n(&g_f4_bloom_lvl, __ATOMIC_ACQUIRE) % WF_NBLOOM],
+                    WL_STREAK_NAMES[__atomic_load_n(&g_f4_streak_lvl, __ATOMIC_ACQUIRE) < WL_NSTREAK
+                                        ? __atomic_load_n(&g_f4_streak_lvl, __ATOMIC_ACQUIRE) : WL_NSTREAK - 1],
+                    f4_hal_word() != 0u && !g_f4.hal_ok ? " - none this session" : "",
+                    (unsigned long long)(fb - w_film), (unsigned long long)(insb - w_ins3), rc_n ? "" : "(no stamps) ",
+                    rc_n ? rc_min : 0.0, rc_n ? rc_sum / rc_n : 0.0, rc_n, fw);
+            w_film = fb;
+            w_ins3 = insb;
+        }
+        {
+            /* lens Step A: the lens, what reached the GPU; its cost is the last dispatch's time with it against without
+             * (the 15 s color line, lens OFF, same sharpness and film) */
+            static uint64_t w_lens = 0, w_ins4 = 0;
+            const uint64_t lb = __atomic_load_n(&g_f4c.lens_blocks, __ATOMIC_ACQUIRE);
+            const int ln = __atomic_load_n(&g_f4_lens_on, __ATOMIC_ACQUIRE);
+            if (ln > 0 || lb != w_lens)
+                F4L("15 s lens: %d (amount %d %%, anamorphic %.2fx, half %d) | sharpness %s, film %d | blocks with the "
+                    "lens inserted %llu of %llu | last dispatch on the GPU %s%.2f ms min %.2f ms avg (%d blocks) | UBO "
+                    "byte 100 = 0x%08x\n",
+                    ln, __atomic_load_n(&g_f4_lens_amt, __ATOMIC_ACQUIRE),
+                    (double)__atomic_load_n(&g_f4_lens_ana, __ATOMIC_ACQUIRE) * 0.01,
+                    __atomic_load_n(&g_f4_lens_half, __ATOMIC_ACQUIRE), k_f4_sharp_name[f4_sharp_now()],
+                    __atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE), (unsigned long long)(lb - w_lens),
+                    (unsigned long long)(insb - w_ins4), rc_n ? "" : "(no stamps) ", rc_n ? rc_min : 0.0,
+                    rc_n ? rc_sum / rc_n : 0.0, rc_n, f4_grade_word() | f4_lens_bend_word());
+            w_lens = lb;
+            w_ins4 = insb;
+        }
+        {
+            /* LENSFX: the rows, what reached the GPU; the cost is the last dispatch's time against the same line with
+             * the rows OFF (the console plan, THIET-KE-LENSFX-1217.md 12) */
+            static uint64_t w_fx = 0, w_ins6 = 0;
+            const uint64_t xb = __atomic_load_n(&g_f4c.fx_blocks, __ATOMIC_ACQUIRE);
+            float f[8];
+            f4_fx_now(f);
+            char nv[112]; /* G6: natural vignetting's tan: the hidden file's, else the live one */
+            if (__atomic_load_n(&g_f4_fx_tyfile, __ATOMIC_ACQUIRE) != 0)
+                snprintf(nv, sizeof(nv), "%.3f, the hidden file", (double)f[6]);
+            else
+            {
+                char lv[80];
+                f4_fov_str(lv, sizeof(lv));
+                snprintf(nv, sizeof(nv), "%.3f when not live, fov %s", (double)f[6], lv);
+            }
+            if (wx_geo(f) || wx_vigs(f) || wx_soft(f) || xb != w_fx)
+                F4L("15 s fx: vignette %.2f, natural %.2f (tan_y %s), aberration %.4f, barrel %.2f, radial %.3f, "
+                    "softness %.2f | sharpness %s, film %d, lens %d | blocks with them inserted %llu of %llu | last "
+                    "dispatch on the GPU %s%.2f ms min %.2f ms avg (%d blocks)\n",
+                    (double)f[4], (double)f[5], nv, (double)f[1], (double)f[0], (double)f[2], (double)f[3],
+                    k_f4_sharp_name[f4_sharp_now()], __atomic_load_n(&g_f4_film_id, __ATOMIC_ACQUIRE),
+                    __atomic_load_n(&g_f4_lens_on, __ATOMIC_ACQUIRE), (unsigned long long)(xb - w_fx),
+                    (unsigned long long)(ins - w_ins6), rc_n ? "" : "(no stamps) ", rc_n ? rc_min : 0.0,
+                    rc_n ? rc_sum / rc_n : 0.0, rc_n);
+            w_fx = xb;
+            w_ins6 = ins;
+        }
+#ifdef WF_CAP_LENS
+        if ((g_wf_caps & WF_CAP_LENS) != 0u && __atomic_load_n(&g_wf_live_lview, __ATOMIC_ACQUIRE) == 1)
+        {
+            /* lensview (#17): The lens's own view at CINEMATICS ONLY - the cinematic test as the render thread has it */
+            const int zum = __atomic_load_n(&g_wd_znear_um, __ATOMIC_ACQUIRE);
+            F4L("15 s lens view: CINEMATICS %s (near %.3f%s)%s\n",
+                __atomic_load_n(&g_wd_cine.on, __ATOMIC_ACQUIRE) != 0 ? "on" : "waiting", (double)zum * 1e-6,
+                zum > 0 ? ", the camera's" : ": no planes read",
+                __atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 1 ? ""
+                                                                      : " - the camera's planes have no source this session");
+        }
+#endif
+        {
+            /* Step B: the depth of field while its row is on or its blocks went in. What it costs is "chain end ->
+             * block end" here against the same figure with the row OFF (the RCAS line's last dispatch), same rows */
+            static uint64_t w_dof = 0, w_ins5 = 0, w_drs = 0, w_subj[WD_SUBJ_NOSRC + 1] = {};
+            const uint64_t db = __atomic_load_n(&g_f4c.dof_blocks, __ATOMIC_ACQUIRE);
+            const uint64_t dr = __atomic_load_n(&g_f4c.dof_restarts, __ATOMIC_ACQUIRE);
+            const int row = __atomic_load_n(&g_wd_row, __ATOMIC_ACQUIRE);
+            if (f4_dof_wanted() && (row != 0 || db != w_dof))
+            {
+                const int fo = __atomic_load_n(&g_wd_focus, __ATOMIC_ACQUIRE);
+                char fs[48];
+                if (fo == 0)
+                    snprintf(fs, sizeof(fs), "AUTO");
+                else if (fo == -1)
+                    snprintf(fs, sizeof(fs), "THE CHARACTER");
+                else
+                    snprintf(fs, sizeof(fs), "%.2f m (fixed)", (double)fo * 0.01);
+                char sj[320] = "";
+                if (fo == -1) /* B7: the reads at the inserts of this window, and why none */
+                {
+                    int o = snprintf(sj, sizeof(sj), ": %.2f m now (%s", (double)__atomic_load_n(&g_wd_subj_mm, __ATOMIC_ACQUIRE) * 1e-3,
+                                     f4_subj_names[0]);
+                    for (int k = 0; k <= WD_SUBJ_NOSRC && o > 0 && o < (int)sizeof(sj); k++)
+                    {
+                        const uint64_t c = __atomic_load_n(&g_f4c.subj[k], __ATOMIC_ACQUIRE);
+                        if (k == 0 || c != w_subj[k])
+                            o += snprintf(sj + o, sizeof(sj) - (size_t)o, "%s%s %llu", k == 0 ? " " : ", AUTO: ",
+                                          k == 0 ? "" : f4_subj_names[k], (unsigned long long)(c - w_subj[k]));
+                    }
+                    if (o > 0 && o < (int)sizeof(sj))
+                        snprintf(sj + o, sizeof(sj) - (size_t)o, ")");
+                }
+                const double fr = (double)__atomic_load_n(&g_wd_frate, __ATOMIC_ACQUIRE) * 1e-4;
+                const double fps = fr > 0.0 && fr < 1.0 ? 60.0 * log(0.92) / log(1.0 - fr) : 0.0;
+                const int zum = __atomic_load_n(&g_wd_znear_um, __ATOMIC_ACQUIRE);
+                char zs[48];
+                if (zum > 0)
+                    snprintf(zs, sizeof(zs), "%.3f (the camera's)", (double)zum * 1e-6);
+                else
+                    snprintf(zs, sizeof(zs), "%.3f (fixed)", (double)(g_wd_rows.zn > 0.0f ? g_wd_rows.zn : WD_ZNEAR));
+                char rs[48]; /* #21 D2: CINEMATICS ONLY's test as the render thread has it now (wd_cine.h) */
+                if (row == 1 && __atomic_load_n(&g_wd_cine.on, __ATOMIC_ACQUIRE) != 0)
+                    snprintf(rs, sizeof(rs), "CINEMATICS: on (near %.3f)", (double)zum * 1e-6);
+                else
+                    snprintf(rs, sizeof(rs), "%s", row == 2 ? "WHOLE GAME" : row == 1 ? "CINEMATICS: waiting" : "OFF");
+                const int hn = __atomic_load_n(&g_wd_half_now, __ATOMIC_ACQUIRE);
+                const char *const qn[3] = {"AUTO", "QUARTER", "HALF"};
+                char fv[80]; /* G6: the field of view the circles take */
+                f4_fov_str(fv, sizeof(fv));
+                F4L("15 s dof: %s%s, quality %s (row %s, %s) | blocks with it inserted %llu of %llu | focus %s%s | near "
+                    "%s | fov %s%s | easing %.4f (%.1f fps), started over %llu | on the GPU %sfirst pass %.2f (%d), dof "
+                    "%.2f min %.2f avg, rest %.2f, chain end -> block end %.2f ms avg (%d blocks)\n",
+                    rs, g_f4.dof_ok ? "" : " - not made this session",
+                    hn > 0 ? "HALF" : hn < 0 ? "QUARTER (no memory for HALF)" : "QUARTER",
+                    qn[g_wd_rows.qual >= 0 && g_wd_rows.qual <= 2 ? g_wd_rows.qual : 1],
+                    g_wd_model == 2 ? "PS5 Pro" : g_wd_model == 1 ? "base PS5" : "console not known",
+                    (unsigned long long)(db - w_dof), (unsigned long long)(insb - w_ins5), fs, sj, zs, fv,
+                    g_wd_rows.tany ? " - the hidden tan file wins" : "", fr, fps, (unsigned long long)(dr - w_drs),
+                    df_n ? "" : "(no stamps) ", df_firstn ? df_first / df_firstn : 0.0, df_firstn, df_n ? df_min : 0.0,
+                    df_n ? df_sum / df_n : 0.0, df_n ? df_rest / df_n : 0.0, df_n ? df_tail / df_n : 0.0, df_n);
+            }
+            w_dof = db;
+            w_ins5 = insb;
+            w_drs = dr;
+            for (int k = 0; k <= WD_SUBJ_NOSRC; k++)
+                w_subj[k] = __atomic_load_n(&g_f4c.subj[k], __ATOMIC_ACQUIRE);
+        }
+        {
+            /* G6 C4, the log only: the angle the picture takes (the upscaler's inputs, as on the PC) beside the camera
+             * frame's own (wl_subject.h wls_fov), read now - console check K2 of FABLE-LIVEFOV-DESIGN.md: is the tan
+             * ratio one constant (0.6375 on foot in D0), or do the two agree somewhere? */
+            const int u6 = __atomic_load_n(&g_wfv_tan_u6, __ATOMIC_ACQUIRE);
+            if (u6 != 0 || __atomic_load_n(&g_wfv_bad, __ATOMIC_ACQUIRE) != 0u)
+            {
+                char lv[80], fr[112];
+                f4_fov_str(lv, sizeof(lv));
+                snprintf(fr, sizeof(fr), "not read (no source this build)");
+#ifdef WLS_VA_FRAMES
+                if (__atomic_load_n(&g_wd_subj_ok, __ATOMIC_ACQUIRE) == 1)
+                {
+                    /* the game's writable globals only (always mapped); never the render thread's ped cache */
+                    const auto rd = [](uint64_t a, void *d, size_t n) -> bool {
+                        if (a < GAME_BASE + WLS_VA_DATA_LO || a + n > GAME_BASE + WLS_VA_DATA_HI)
+                            return false;
+                        memcpy(d, (const void *)(uintptr_t)a, n);
+                        return true;
+                    };
+                    static const char *const nm[WLS_FOV_NWHY] = {"ok", "no slot", "not readable", "not a number",
+                                                                 "out of 5 .. 120 deg", "tan not tan(deg / 2)",
+                                                                 "not 16 / 9"};
+                    float o[3];
+                    const int why = wls_fov(GAME_BASE, rd, o);
+                    if (why == WLS_FOV_OK && u6 > 0)
+                        snprintf(fr, sizeof(fr), "%.2f deg (tan %.4f, ok) | tan upscaler / frame %.4f", (double)o[0],
+                                 (double)o[2], (double)u6 * 1e-6 / (double)o[2]);
+                    else if (why == WLS_FOV_OK)
+                        snprintf(fr, sizeof(fr), "%.2f deg (tan %.4f, ok)", (double)o[0], (double)o[2]);
+                    else
+                        snprintf(fr, sizeof(fr), "refused: %s", nm[why >= 0 && why < WLS_FOV_NWHY ? why : 2]);
+                }
+                else
+                    snprintf(fr, sizeof(fr), "not read (the character's source: not this game build, or not tested)");
+#endif
+                F4L("15 s fov: upscaler %s | frame %s\n", lv, fr);
+            }
         }
         /* F4f: the game's TAA in GPU time, a line of its own. Both timestamps are written when the GPU's pipe reaches
          * them: "TAA" is what ran between the upscaler's first command and the block's head; if the TAA's compute
@@ -5286,6 +9092,20 @@ static void *f4_status_thread(void *)
             w_gpu_resets = gr;
             w_exp[0] = ef, w_exp[1] = emv, w_exp[2] = ech;
             {
+                /* fix 1 (FABLE-PREEXP-1217): the pre-exposure estimate */
+                static uint64_t w_pre[2] = {0, 0};
+                const uint64_t pn = g_f4_pre_n, pu = g_f4_pre_used;
+                F4L("15 s pre-exposure (fix 1): %s | of %llu frames read back, %llu off 1 by more than 1 %%\n",
+                    __atomic_load_n(&g_f4_pre_off, __ATOMIC_ACQUIRE)    ? "OFF (" F4_FLAG_PRE_OFF ")"
+                    : __atomic_load_n(&g_f4_pre_measure, __ATOMIC_ACQUIRE)
+                        ? (__atomic_load_n(&g_f4_pre_lock, __ATOMIC_ACQUIRE) ? "GAIN LOCK, measured only (" F4_FLAG_PRE_MEASURE ")"
+                                                                              : "measured only (" F4_FLAG_PRE_MEASURE ")")
+                    : __atomic_load_n(&g_f4_pre_lock, __ATOMIC_ACQUIRE) ? "GAIN LOCK applied (" F4_FLAG_PRE_LOCK ")"
+                                                                        : "estimated (input against the last input), APPLIED",
+                    (unsigned long long)(pn - w_pre[0]), (unsigned long long)(pu - w_pre[1]));
+                w_pre[0] = pn, w_pre[1] = pu;
+            }
+            {
                 /* i6b: the window's levels (log2; +1 = one stop brighter), then a new window */
                 const uint32_t n = g_f4_expw.n;
                 if (n && g_f4_expw.seen == __atomic_load_n(&g_f4_expw_req, __ATOMIC_ACQUIRE))
@@ -5294,6 +9114,24 @@ static void *f4_status_thread(void *)
                         n, (double)g_f4_expw.mn[0], g_f4_expw.s[0] / n, (double)g_f4_expw.mx[0],
                         (double)g_f4_expw.mn[1], g_f4_expw.s[1] / n, (double)g_f4_expw.mx[1],
                         (double)g_f4_expw.mn[2], g_f4_expw.s[2] / n, (double)g_f4_expw.mx[2]);
+                /* WindyFilm step 3: the game's 1 x 1 at the upscaler's inputs +0x30, beside the chain's (same window) */
+                const uint32_t gn = g_f4_gx.n, gd = g_f4_gx.nd;
+                if (g_f4_gx.seen == __atomic_load_n(&g_f4_expw_req, __ATOMIC_ACQUIRE) || g_f4_gx.reads == 0u)
+                    F4L("15 s game exposure (inputs +0x30, 1x1 RGBA32F at %#llx, moved %llu): now %g %g %g %g | log2 "
+                        "min / mean / max of %u: r %.2f / %.2f / %.2f, g %.2f / %.2f / %.2f, b %.2f / %.2f / %.2f, a "
+                        "%.2f / %.2f / %.2f | of %u: log2 r - the chain's exposure %.2f / %.2f / %.2f, log2 r + the "
+                        "geometric mean %.2f / %.2f / %.2f | reads %llu, not readable %llu, other descriptor %llu "
+                        "(%08x %08x %08x %08x)\n",
+                        (unsigned long long)g_f4_gx.base, (unsigned long long)g_f4_gx.moved, (double)g_f4_gx.last[0],
+                        (double)g_f4_gx.last[1], (double)g_f4_gx.last[2], (double)g_f4_gx.last[3], gn,
+                        (double)g_f4_gx.mn[0], gn ? g_f4_gx.s[0] / gn : 0.0, (double)g_f4_gx.mx[0],
+                        (double)g_f4_gx.mn[1], gn ? g_f4_gx.s[1] / gn : 0.0, (double)g_f4_gx.mx[1],
+                        (double)g_f4_gx.mn[2], gn ? g_f4_gx.s[2] / gn : 0.0, (double)g_f4_gx.mx[2],
+                        (double)g_f4_gx.mn[3], gn ? g_f4_gx.s[3] / gn : 0.0, (double)g_f4_gx.mx[3], gd,
+                        (double)g_f4_gx.dmn[0], gd ? g_f4_gx.sd[0] / gd : 0.0, (double)g_f4_gx.dmx[0],
+                        (double)g_f4_gx.dmn[1], gd ? g_f4_gx.sd[1] / gd : 0.0, (double)g_f4_gx.dmx[1],
+                        (unsigned long long)g_f4_gx.reads, (unsigned long long)g_f4_gx.unreadable,
+                        (unsigned long long)g_f4_gx.bad_desc, g_f4_gx.d[0], g_f4_gx.d[1], g_f4_gx.d[2], g_f4_gx.d[3]);
                 __atomic_add_fetch(&g_f4_expw_req, 1u, __ATOMIC_ACQ_REL);
             }
             F4L("15 s pacing: real %.2f fps (%llu applies in %.2f s; %.2f by the game's %llu flips) | mode %s | game "

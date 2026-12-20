@@ -1,0 +1,85 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// f4_grain.comp - WindyFilm step 5a: the grain template of this frame (wf_grain.h; the PC's film.rs grain_tile,
+// yg_grain.c synth_fields), 512 x 512, periodic: per layer white noise (crosstalked between the three layers by beta),
+// blurred by a fine and a cluster Gaussian (square supports), their weighted sum. In the block right before the last
+// dispatch (f4_rcas.comp reads it), only while a film is ON with Grain not OFF. One 8 x 8 group: its noise (8 + 2
+// reach)^2 into shared memory once, the axes' Gaussians too; the sum then reads only shared memory.
+// labtile: or, for Lab grain, its lattice noise of the frame (main's first branch).
+layout(local_size_x = 8, local_size_y = 8) in;
+// the block's UBO (fsr4_f4.inc F4_UBO_BYTES): word 30 the grain word, 31 the frame; 32..47 the template's constants
+// (wf_gtemplate: reach, layers, radii, beta, sf[3], sc[3], ga[3], gb[3])
+layout(set = 0, binding = 0, std140) uniform U { uvec4 u[12]; };
+layout(set = 0, binding = 1, std430) writeonly buffer Tile { uvec2 wf_gt[]; };
+#define WF_LAB_WRAP // labtile: Lab's cells modulo the tile's period (wf_grain.glsl wf_lab_noise)
+#include "wf_grain.glsl"
+#define R_MAX 11
+#define SIDE (8 + 2 * R_MAX)
+shared vec3 s_n[SIDE * SIDE];
+shared float s_w[6 * (R_MAX + 1)]; // per layer c: the fine axis at 0..R_MAX, then the cluster's
+
+void main()
+{
+    // labtile (perf 12-20): with Lab grain (the word's kind 2, bits 10..11 of byte 120) the tile is this frame's lattice
+    // noise instead - wf_lab_noise at the tile's own pixel, the cells modulo the period in u[8].w (wf_grain.h
+    // wf_glab_baked), bytes 128..159 Lab's numbers. The same texel layout as the tone's; no shared memory used
+    if ((u[7].z >> 10 & 3u) == 2u)
+    {
+        const uvec2 lp = gl_GlobalInvocationID.xy;
+        if (lp.x >= WF_GTILE || lp.y >= WF_GTILE)
+            return;
+        const float cell = uintBitsToFloat(u[8].x);
+        vec3 n = vec3(0.0);
+        if (cell > 0.0 && !isinf(cell))
+            n = wf_lab_noise(ivec2(lp), u[7].w, u[8], u[9]);
+        if (any(isnan(n)) || any(isinf(n)))
+            n = vec3(0.0);
+        wf_gt[lp.y * WF_GTILE + lp.x] = uvec2(packHalf2x16(n.rg), packHalf2x16(vec2(n.b, 0.0)));
+        return;
+    }
+    const uint reach = min(u[8].x, uint(R_MAX)), layers = u[8].y, radii = u[8].z;
+    const float beta = uintBitsToFloat(u[8].w);
+    const vec3 sf = uintBitsToFloat(u[9].xyz), sc = vec3(uintBitsToFloat(u[9].w), uintBitsToFloat(u[10].xy));
+    const vec3 ga = vec3(uintBitsToFloat(u[10].zw), uintBitsToFloat(u[11].x)), gb = uintBitsToFloat(u[11].yzw);
+    const uint seed = wf_hmix(u[7].w);
+    const int r = int(reach), side = 8 + 2 * r;
+    const uint lid = gl_LocalInvocationIndex;
+    const ivec2 g0 = ivec2(gl_WorkGroupID.xy) * 8 - r;
+    for (int i = int(lid); i < side * side; i += 64)
+    {
+        const ivec2 p = g0 + ivec2(i % side, i / side);
+        vec3 n = vec3(wf_tile_gauss(p, 0u, seed), wf_tile_gauss(p, 1u, seed), wf_tile_gauss(p, 2u, seed));
+        if (layers == 3u)
+            n += beta * (n.yzx + n.zxy);
+        s_n[(i / side) * SIDE + i % side] = n;
+    }
+    for (uint i = lid; i < uint(6 * (R_MAX + 1)); i += 64u)
+    {
+        const uint c = i / uint(2 * (R_MAX + 1)), j = i % uint(2 * (R_MAX + 1)), a = j % uint(R_MAX + 1);
+        const float s = j <= uint(R_MAX) ? sf[c] : sc[c];
+        s_w[i] = exp(-0.5 * float(a * a) / (s * s));
+    }
+    barrier();
+    const ivec2 l = ivec2(gl_LocalInvocationID.xy);
+    const uvec3 rf = uvec3(radii, radii >> 8, radii >> 16) & 15u, rc = uvec3(radii >> 4, radii >> 12, radii >> 20) & 15u;
+    vec3 acc = vec3(0.0);
+    for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            const vec3 n = s_n[(l.y + r + dy) * SIDE + l.x + r + dx];
+            const uint ax = uint(abs(dx)), ay = uint(abs(dy));
+            for (uint c = 0u; c < 3u; c++)
+            {
+                const uint b = c * uint(2 * (R_MAX + 1));
+                float w = 0.0;
+                if (ax <= rf[c] && ay <= rf[c])
+                    w += ga[c] * (s_w[b + ax] * s_w[b + ay]);
+                if (ax <= rc[c] && ay <= rc[c])
+                    w += gb[c] * (s_w[b + uint(R_MAX + 1) + ax] * s_w[b + uint(R_MAX + 1) + ay]);
+                acc[c] += w * n[c];
+            }
+        }
+    const uvec2 p = gl_GlobalInvocationID.xy;
+    if (p.x < WF_GTILE && p.y < WF_GTILE)
+        wf_gt[p.y * WF_GTILE + p.x] = uvec2(packHalf2x16(acc.rg), packHalf2x16(vec2(acc.b, 0.0)));
+}

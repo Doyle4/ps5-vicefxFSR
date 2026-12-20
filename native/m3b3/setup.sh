@@ -219,12 +219,53 @@ cp "$M3/menu_tr.h" /tmp/menu_tr.h         # the Trainer page's rows (menu_draw.h
 cp "$M3/menu_tr.inc" /tmp/menu_tr.inc     # its pad and values (menu.inc)
 cp "$M3/trainer.inc" /tmp/trainer.inc     # the Trainer: clock words, script tick, natives (menu.inc)
 cp "$M3/menu_lk.h" /tmp/menu_lk.h         # the LOOK & WORLD page's rows (menu_draw.h; ViceTuner port)
+cp "$M3/wf_menu.h" /tmp/wf_menu.h         # the WINDYFILM page's rows (menu_draw.h; host-tested)
+cp "$M3/wf_words.h" /tmp/wf_words.h       # ... their value names in the PC's words (wf_menu.h, stab.inc; PCTAB P2)
+cp "$M3/cg_pick.h" /tmp/cg_pick.h         # ... car gloss's Car preset row, its pure part (wf_menu.h, cargloss.h; FABLE-CARPRESET)
+cp "$M3/fsr4/wf_film.h" /tmp/wf_film.h    # ... and WindyFilm's table / word / films.json pieces (also fsr4_f4.inc)
+cp "$M3/fsr4/wf_grain.h" /tmp/wf_grain.h  # ... and WindyFilm's grain (step 5a: its template and word; fsr4_f4.inc)
+cp "$M3/fsr4/wf_hal.h" /tmp/wf_hal.h      # ... and its halation / bloom plan (step 5b; fsr4_f4.inc)
+cp "$M3/fsr4/wf_k.h" /tmp/wf_k.h          # ... and its k: fixed / auto / auto with the night cap (Fable 12-16; wf_film.h, wf_hal.h)
+cp "$M3/fsr4/wf_a.h" /tmp/wf_a.h          # ... and k = A x r x 0.6, A found at run time (PROMPT-4; fsr4_f4.inc)
+cp "$M3/fsr4/wl_glass.h" /tmp/wl_glass.h  # lens Step A: the measured lens's table, no data (the PC's glass.rs; fsr4_f4.inc)
+cp "$M3/fsr4/wl_lens.h" /tmp/wl_lens.h    # ... its rows' files, one-lens read, the last pass's word (tests/run_wl_lens_test.sh)
+cp "$M3/fsr4/wd_dof.h" /tmp/wd_dof.h      # Step B: the block's dispatch order, the depth of field (tests/run_wd_dof_test.sh)
+cp "$M3/fsr4/wd_cine.h" /tmp/wd_cine.h    # #21: Depth of field CINEMATICS ONLY's test (fsr4_f4.inc; tests/run_wd_cine_test.sh)
+cp "$M3/fsr4/wx_fx.h" /tmp/wx_fx.h        # LENSFX: the vignettes, aberration, barrel, radial blur (tests/run_wx_fx_test.sh)
+cp "$M3/fsr4/wl_view.h" /tmp/wl_view.h    # #17: the lens's own view, its percent of the game's (tests/run_wl_view_test.sh)
+cp "$M3/fsr4/wd_fov.h" /tmp/wd_fov.h      # G6: the live field of view, DOF and natural vignetting (run_wd_fov_test.sh)
+cp "$M3/fsr4/ftaa_pick.h" /tmp/ftaa_pick.h # FILM-TAA: the worker's decisions for the film over the game's TAA (tests/run_ftaa_test.sh)
+cp "$M3/fsr4/f4_chunkw.h" /tmp/f4_chunkw.h # fx-crash 3: the flicker dump in chunks (tests/run_f4_chunkw_test.sh)
+# Step B (B7): THE CHARACTER's source - PRIVATE game offsets (fsr4/wl_subject.h): never in a tester build, never public.
+# Without it fsr4_f4.inc's __has_include leaves THE CHARACTER as AUTO
+rm -f /tmp/wl_subject.h
+if [ -f "$M3/fsr4/wl_subject.h" ] && [ "${TESTER:-0}" != 1 ]; then cp "$M3/fsr4/wl_subject.h" /tmp/wl_subject.h; fi
+# #37: the lens picture card (wlp.h, wlp_menu.h): its pack of the owner's photos is PRIVATE, so never in a tester build.
+# Without wlp_menu.h, wf_menu.h's __has_include leaves WF_CAP_LENSPIC out and menu.inc builds no card (nor its memory)
+rm -f /tmp/wlp.h /tmp/wlp_menu.h /tmp/stab_card.h
+if [ "${TESTER:-0}" != 1 ]; then
+  cp "$M3/wlp.h" /tmp/wlp.h             # the pack's reader, BC1, the card's compose (tests/run_wlp_test.sh)
+  cp "$M3/wlp_menu.h" /tmp/wlp_menu.h   # its rows, rest, file and drawing (menu.inc; tests/menu_test.cpp)
+  cp "$M3/stab_card.h" /tmp/stab_card.h # L3: the card over the game's Settings tab (stab.inc; tests/stab_test.cpp)
+fi
 cp "$M3/menu_lk.inc" /tmp/menu_lk.inc     # its pad, values and worker half (menu.inc)
 cp "$M3/lookfx.inc" /tmp/lookfx.inc       # the look tick: thunk, lk_apply, the table (menu.inc)
+cp "$M3/tclight.inc" /tmp/tclight.inc     # the lighting switch, step 1 read only (menu.inc; lighting handoff 12-16 part B)
+cp "$M3/tc_switch.h" /tmp/tc_switch.h     # ... its pure pieces and the store's layout (tests/tc_switch_test.cpp)
+# ... its table: PRIVATE game data, only with TC_TABLE=<.tctg>, written to /tmp only; never in a build for other people
+if [ -n "${TC_TABLE:-}" ] && [ "${TESTER:-0}" = 1 ]; then
+  echo "setup.sh: TC_TABLE (a lighting mod's private table) is never in a tester build (TESTER=1)" >&2
+  exit 1
+fi
+python3 -I "$M3/gen_tc_table_h.py" "${TC_TABLE:-}" /tmp/tc_table_data.h
 cp "$M3/vt_look.h" /tmp/vt_look.h         # ViceTuner's looks and table builder (menu_lk.h)
 cp "$NATIVE/one/look_rows.h" /tmp/look_rows.h # the look tick's site and handshake, shared with the payload
 cp "$NATIVE/one/trainer_rows.h" /tmp/trainer_rows.h   # the Trainer's addresses and ids, shared with the payload
 cp "$NATIVE/one/trainer_holds.h" /tmp/trainer_holds.h # round 2: the holds planner (menu_tr.h, trainer.inc; host-tested)
+cp "$M3/stab.h" /tmp/stab.h               # the settings tab's rows, labels, values, sync rule (host-tested)
+cp "$M3/lk_words.h" /tmp/lk_words.h       # ... its ViceTuner page's grids and words (stab.h; VPVT 5, host-tested)
+cp "$M3/stab.inc" /tmp/stab.inc           # ... its entries, glue and poll (after menu.inc)
+cp "$NATIVE/one/stab_rows.h" /tmp/stab_rows.h # ... its sites and handshake, shared with the payload
 # F4z2: the Series S rows and the own-choices file, shared with the payload (native/one): flat beside menu_draw.h and
 # gfxset.inc, which take "../one/..." in the tree and the flat name here (__has_include)
 cp "$NATIVE/one/seriess_build.h" /tmp/seriess_build.h
@@ -273,6 +314,7 @@ fi
 cp "$M3/padhook.inc" /tmp/padhook.inc     # remote camera control for unattended testing (final-1160)
 cp "$M3/antilag.inc" /tmp/antilag.inc     # Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-fg-antilag)
 cp "$M3/native_pace.h" /tmp/native_pace.h # I6: native pacing's pure pieces (the inline loop; tests/native_pace_test.cpp)
+cp "$M3/fg_down.h" /tmp/fg_down.h         # option C: MOTION's size gate + pass 0's downsample math (tests/fg_down_test.cpp)
 cp "$M3/$mvfg_hdr" /tmp/mvfg_spv.h       # its passes (gen_mvfg_spv_h.sh from mvfg.comp; F4i: the 1920x1080 ring's)
 # F6g: the copy into P in its own pipeline (fg_copy.comp -> fg_copy_spv.h, mvfg.inc f4q_copy_build): refused stale, as
 # the other headers
@@ -285,9 +327,15 @@ fi
 cp "$M3/fg_copy_spv.h" /tmp/fg_copy_spv.h
 cp "$M3/mvview.inc" /tmp/mvview.inc       # the motion-vector view (included only with G6_MVVIEW=1)
 cp "$M3/upscale_live.inc" /tmp/upscale_live.inc # the live render resolution (included by mvview.inc)
+cp "$M3/volres.h" /tmp/volres.h           # ... issue #16's rule: Unclamped below a 1440p render (tests/volres_test.cpp)
 cp "$M3/lod_bias.inc" /tmp/lod_bias.inc # the texture LOD bias (included by mvview.inc)
 cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/ps5-fg-dcbdump; inline loop)
 cp "$M3/thunt.inc" /tmp/thunt.inc         # probe 12: the game's memory searched for descriptor words (dcbprobe.inc)
+cp "$M3/cgprobe.inc" /tmp/cgprobe.inc     # probe cgp1: the glossy-car probe, log only (/data/ps5-fg-cgprobe; dcbprobe.inc)
+cp "$M3/cgp_scan.h" /tmp/cgp_scan.h       # ... its pure scan (tests/cgp_scan_test.cpp)
+cp "$M3/cargloss.inc" /tmp/cargloss.inc   # glossy cars, route C (R3 + Up, /data/ps5-fg-cargloss-*; loop_label_inline.inc)
+cp "$M3/cargloss.h" /tmp/cargloss.h       # ... its pure part (tests/cargloss_test.cpp)
+cp "$M3/cargloss_tab.h" /tmp/cargloss_tab.h # ... the 234 vehicle programs (generated, private)
 cp "$M3/mvcalib.inc" /tmp/mvcalib.inc     # its phase-1 calibration capture (included by mvview.inc)
 cp "$M3/uimocap.inc" /tmp/uimocap.inc     # the UI-motion capture (included by mvcalib.inc)
 cp "$M3/mvview_spv.h" /tmp/mvview_spv.h   # its shader (gen_mvview_spv_h.sh from mvview.comp)

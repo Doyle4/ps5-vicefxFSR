@@ -1,0 +1,161 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// f4_dofg.comp - Step B, the depth of field, D4: the gather (the PC's dof_gather: scatter as gather after Dennis
+// Gustafsson's single pass) at a quarter of the output. A golden-angle spiral out to the largest circle of the tiles
+// around (a sharp place leaves at once), a sample counted where its circle covers this pixel (one behind no larger than
+// twice this pixel's), otherwise the mean so far. Each sample: the four texels around its place - bilinear where their
+// circles agree (no texel steps in a lamp's disk), the nearest texel at an edge (the 1216 lesson: between the texels
+// too). Round bokeh: no blades, rims, Petzval or barrel. Reads B, M, T; writes A (the gathered picture) and M's cover
+// (bits 16-23: how much circles in front cover it); M's circle bits are rewritten unchanged, so readers of another
+// pixel's circle (masked with 0xffff) see the same value whichever word they get. dofedge (FABLE-DOFEDGE-DESIGN.md
+// 3.2): M's bit 25 (EDGE) where its 3 x 3 holds D1's SPLIT bit 24 or a circle step over 0.25 - D5's edge path may run
+// there; bit 24 is rewritten unchanged too, the neighbours read bits 0-15 and 24 only.
+// dofmap (FABLE-DOFMAP-DESIGN.md 3): with WD_F_MAP a sample's cover and light come from the lens's measured bokeh (the
+// PC's glass_map in dof_cover: the map turned along the sample's field radius, point mirrored in front of the focus); a
+// circle of a DOF texel or less stays round. Flag clear: every value as before, bit for bit.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) buffer Hal { uint wf_h[]; };
+// the bokeh maps (wl_lens.h WM_*: two halves of a header and 128 x 128 words of four bytes); read only under WD_F_MAP.
+// Binding 7, not 2: the DOF sets share f4_dofa's layout, whose binding 2 is a storage image
+layout(set = 0, binding = 7, std430) readonly buffer BokehMap { uint wm_t[]; };
+#define WF_HBUF wf_h
+#include "wd_dof.glsl"
+
+void main()
+{
+    const uvec2 q = gl_GlobalInvocationID.xy;
+    if (q.x >= ka.z || q.y >= ka.w)
+        return;
+    const ivec2 p = ivec2(q);
+    const uint i = wd_qi(p);
+    const uint m0 = wf_h[kd.y + i];
+    const float c0 = wd_mc(m0), s0 = abs(c0);
+    // the edge flag: the (2G+1)^2 DOF texels around (clamped; G = kh.w, 1 Quarter, 2 Half: the same reach in output px)
+    const ivec2 mx = ivec2(ka.zw) - 1;
+    const int g = int(kh.w);
+    float fmn = c0, fmx = c0;
+    uint fsp = m0;
+    for (int y = -g; y <= g; y++)
+        for (int x = -g; x <= g; x++)
+            if (x != 0 || y != 0) // the centre is m0
+        {
+            const uint mn = wf_h[kd.y + wd_qi(clamp(p + ivec2(x, y), ivec2(0), mx))];
+            fmn = min(fmn, wd_mc(mn));
+            fmx = max(fmx, wd_mc(mn));
+            fsp |= mn;
+        }
+    const uint fl = (fsp & WD_M_SPLIT) != 0u || fmx - fmn > 0.25 ? WD_M_EDGE : 0u;
+    // the largest circle that can reach this pixel: the tiles around, each counted when its circle reaches this tile
+    const ivec2 t = p >> (2 + g), tmx = ivec2(kb.zw) - 1; // p / (8 G), p >= 0
+    const int n = int(ceil(ke.w / 8.0));
+    float R = 0.0;
+    for (int ty = -n; ty <= n; ty++)
+        for (int tx = -n; tx <= n; tx++)
+        {
+            const ivec2 tt = clamp(t + ivec2(tx, ty), ivec2(0), tmx);
+            const float tm = uintBitsToFloat(wf_h[kd.z + uint(tt.y) * kb.z + uint(tt.x)]);
+            if (tm >= float((max(abs(tx), abs(ty)) - 1) * 8))
+                R = max(R, tm);
+        }
+    R = min(R, ke.w);
+    if (!(R >= 0.5))
+    {
+        wf_h[kc.w + i] = wf_h[kd.x + i];
+        wf_h[kd.y + i] = (m0 & 0x0100ffffu) | fl;
+        return; // M's cover stays 0 (D1 wrote it so)
+    }
+    vec3 acc = wf_hunpack(wf_h[kd.x + i]);
+    float tot = 1.0, near = 0.0;
+    // r in quarter px, places in DOF texels (x G); the density floor 0.5 / G^2 for small circles (FABLE-DOFHALF-DESIGN.md 1)
+    const float rs = max(clamp(0.03125 * R * R, 0.5 / (kh.w * kh.w), 0.5), R * R / kf.z);
+    float r = rs * kh.w, ang = 0.0;
+    // the map's header once a thread: box (middle, half sides; texels), e (the scale 1 + e min(l, 1)), 1 / one, reach,
+    // gain; the field (0 the middle, 1 the corners, squeezed back) as the PC's glass_field
+    const bool gm = (kc.y & WD_F_MAP) != 0u;
+    vec4 gbox = vec4(0.0), gk = vec4(0.0);
+    vec2 fa = vec2(0.0), d0 = vec2(0.0);
+    float gain = 1.0;
+    uint mb = 0u;
+    bool rad = false; // trioplan 5: header word 10 - a round map (the same along every radius, a square box): no turn
+    if (gm)
+    {
+        mb = kd.w != 0u ? WM_HALF_WORDS : 0u;
+        rad = wm_t[mb + 10u] != 0u;
+        gbox = uintBitsToFloat(uvec4(wm_t[mb], wm_t[mb + 1u], wm_t[mb + 2u], wm_t[mb + 3u]));
+        gk = uintBitsToFloat(uvec4(wm_t[mb + 4u], wm_t[mb + 5u], wm_t[mb + 6u], wm_t[mb + 7u]));
+        gain = uintBitsToFloat(wm_t[mb + 8u]);
+        const vec2 a = vec2(kh.x / kh.y, 1.0);    // the field's axes: aspect / squeeze, 1
+        fa = 2.0 * a / (length(a) * vec2(ka.zw)); // field units a DOF texel
+        d0 = (vec2(p) + 0.5) * fa - a / length(a); // this pixel's field place
+        mb += WM_HEAD;
+    }
+    for (uint k = 0u; k < kc.z && r < R + 0.5 / kh.w; k++)
+    {
+        // over the bokeh's own oval (the anamorphic's squeeze): its light is then that of a round one
+        const vec2 dir = vec2(cos(ang), sin(ang));
+        const vec2 at = vec2(p) + vec2(dir.x / kh.y, dir.y) * (r * kh.w);
+        const vec2 f = floor(at), a = at - f;
+        const ivec2 p0 = ivec2(f);
+        const ivec2 x = clamp(ivec2(p0.x, p0.x + 1), ivec2(0), ivec2(mx.x));
+        const ivec2 y = clamp(ivec2(p0.y, p0.y + 1), ivec2(0), ivec2(mx.y));
+        const uint i00 = uint(y.x) * ka.z + uint(x.x), i10 = uint(y.x) * ka.z + uint(x.y);
+        const uint i01 = uint(y.y) * ka.z + uint(x.x), i11 = uint(y.y) * ka.z + uint(x.y);
+        const vec4 cc = vec4(wd_mc(wf_h[kd.y + i00]), wd_mc(wf_h[kd.y + i10]), wd_mc(wf_h[kd.y + i01]),
+                             wd_mc(wf_h[kd.y + i11]));
+        const vec3 b00 = wf_hunpack(wf_h[kd.x + i00]), b10 = wf_hunpack(wf_h[kd.x + i10]);
+        const vec3 b01 = wf_hunpack(wf_h[kd.x + i01]), b11 = wf_hunpack(wf_h[kd.x + i11]);
+        // the nearest texel (floor(at + 0.5)) is one of the four
+        const bool rx = a.x >= 0.5, ry = a.y >= 0.5;
+        const float sa = ry ? (rx ? cc.w : cc.z) : (rx ? cc.y : cc.x);
+        const vec3 st = ry ? (rx ? b11 : b01) : (rx ? b10 : b00);
+        const float cb = mix(mix(cc.x, cc.y, a.x), mix(cc.z, cc.w, a.x), a.y);
+        vec3 sc = abs(cb - sa) < 0.5 ? mix(mix(b00, b10, a.x), mix(b01, b11, a.x), a.y) : st;
+        float ss = abs(sa);
+        if (sa > c0)
+            ss = min(ss, 2.0 * s0);
+        float cov = clamp((ss - r) * kh.w + 0.5, 0.0, 1.0); // a round disk (rim 1 DOF texel); r unsqueezed
+        if (gm)
+        {
+            const float big = clamp(ss * kh.w - 1.0, 0.0, 1.0); // a circle of a DOF texel or so is plain
+            if (big > 0.0)
+            {
+                float m = 0.0;
+                if (r <= ss * gk.w) // inside the map's reach
+                {
+                    const vec2 qv = dir * ((sa < 0.0 ? r : -r) / ss); // this pixel in the sample's bokeh; mirrored in front
+                    vec2 mt;
+                    if (rad)
+                        mt = gbox.xy + qv * gbox.zw; // trioplan 5: a round map, the same along every radius - no turn
+                    else
+                    {
+                        const vec2 ds = d0 + (at - vec2(p)) * fa; // the SAMPLE's field place
+                        const float l2 = max(dot(ds, ds), 1e-8), il = inversesqrt(l2);
+                        const vec2 rr = l2 > 1e-8 ? ds * il : vec2(1.0, 0.0); // the PC's: no turn at the very middle
+                        mt = gbox.xy + vec2(dot(qv, rr), qv.y * rr.x - qv.x * rr.y) * gbox.zw /
+                             (1.0 + gk.xy * min(l2 * il, 1.0));
+                    }
+                    if (all(equal(mt, clamp(mt, vec2(0.0), vec2(128.0))))) // nothing outside the map
+                    {
+                        const vec2 c = clamp(mt, vec2(0.5), vec2(127.5)) - 0.5;
+                        const ivec2 ci = min(ivec2(c), ivec2(126));
+                        const vec2 cf = c - vec2(ci);
+                        const uint w = wm_t[mb + uint(ci.y) * 128u + uint(ci.x)];
+                        const vec4 t = vec4(w & 255u, w >> 8 & 255u, w >> 16 & 255u, w >> 24);
+                        m = mix(mix(t.x, t.y, cf.x), mix(t.z, t.w, cf.x), cf.y) * gk.z;
+                    }
+                }
+                cov = mix(cov, min(m, 1.0), big);
+                sc *= mix(1.0, max(m, 1.0) * gain, big);
+            }
+        }
+        acc += mix(acc / tot, sc, cov);
+        tot += 1.0;
+        if (sa < c0 - 1.0)
+            near += cov;
+        ang += 2.39996323;
+        r += rs / r;
+    }
+    wf_h[kc.w + i] = wf_hpack(wf_hguard(acc / tot));
+    const float cover = clamp(2.0 * near / max(tot - 1.0, 1.0), 0.0, 1.0);
+    wf_h[kd.y + i] = (m0 & 0x0100ffffu) | fl | uint(cover * 255.0 + 0.5) << 16;
+}

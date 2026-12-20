@@ -310,8 +310,8 @@ static bool f4s_place_before(void)
     lsfg_heap_arena_stats(&a_size, &a_used, &a_live, &a_peak, &a_allocs, &a_full);
     /* every build's passes, + F5d's FSR3_X4 ones on the x4 store (0 elsewhere: the count is F5c's there) */
     const int npipes = FSR3_PASSES_BASE - (g_fsr3_snap_ok ? 0 : 1) + (int)g_fsr3_x4_pipes;
-    f4s_log("F4s: FSR3 FG beside FSR4: field %ux%u (MOTION's level 1), %d pipelines ok%s (%llu ms), arena %zu -> %zu of %zu "
-            "KiB\n",
+    f4s_log("F4s: FSR3 FG beside FSR4: field %ux%u (MOTION's level 1), %d pipelines ok%s (%llu ms), arena high water %zu -> "
+            "%zu of %zu KiB\n",
             FSR3_MW, FSR3_MH, npipes,
             g_fsr3_snap_ok ? "" : " (the early-snapshot pass 17 FAILED: FSR3 reads the game's live images)",
             (unsigned long long)g_fsr3_pipes_ms, g_f4s.arena0 >> 10, a_used >> 10, a_size >> 10);
@@ -611,6 +611,16 @@ static bool f4s_holds_4k(void)
      * ~8.6 at 4K) - not for a pick made later in the session (then: "pick it at Output 1440P once, or restart").
      * F4t: its measure's FSR3 window too (f4t_ms_on; LSFG's build first, f4t_holds_4k) */
     return (g_f4s.ms || g_f4s.want0 || f4t_ms_on()) && g_f4s.build == 0 && !g_f4s.gate_gave_up;
+}
+/* i16b (upscale_live.inc ul_volres_poll): FSR3's first build of the session is still to come or running, with Frame
+ * gen asked - as f4s_holds_4k, but past the 4K gate's 60 s too (the build can still come after the gate gives up) */
+static bool f4s_build_open(void)
+{
+    if (!G6_FSR3 || !sw_on(F4FG_FLAG))
+        return false;
+    if (!__atomic_load_n(&g_f4s.started, __ATOMIC_ACQUIRE))
+        return !sw_on(F4S_FLAG_OFF) && (sw_on(F4S_FLAG_MS) || sw_on(F4S_FSR3_FLAG) || f4t_ms_asked());
+    return (g_f4s.ms || g_f4s.want0 || f4t_ms_on()) && __atomic_load_n(&g_f4s.build, __ATOMIC_ACQUIRE) == 0;
 }
 
 /* ================================================================ the timestamps */
@@ -1026,7 +1036,7 @@ static void f4s_run_start(uint64_t now)
     S.froze = false;
     S.lsfg = f4t_ms_on(); /* F4t: MOTION, LSFG, FSR3, MOTION again */
     S.out4k = (__atomic_load_n(&g_ul_applied, __ATOMIC_ACQUIRE) & UL_OUT4K) != 0u;
-    const char *chain = g_f4.phase == F4P_READY && g_f4.var >= 0 ? f4_var_tab[g_f4.var].name : "none (GAME TAA)";
+    const char *chain = g_f4.phase == F4P_READY && g_f4.var >= 0 ? f4_V(g_f4.var).name : "none (GAME TAA)";
     snprintf(S.where, sizeof(S.where), "Output %s, chain %s, render %ux%u, %s", S.out4k ? "4K" : "1440P", chain, g_fg_rw,
              g_fg_rh, g_fg_hdr ? "10-bit sw" : "8-bit");
 #if G6_FSR4_LSFG
@@ -1162,7 +1172,7 @@ static bool f4s_freeze_begin(uint64_t seq, int gen, bool manual)
              gen == F4S_GEN_MOTION ? "motion" : f4s_gen_lsfg(gen) ? "lsfg" : "fsr3");
     __atomic_or_fetch(&g_f4q_fg_hold, F4S_HOLD_FREEZE, __ATOMIC_ACQ_REL); /* no block after it: P and the output stay */
     const bool out4k = (__atomic_load_n(&g_ul_applied, __ATOMIC_ACQUIRE) & UL_OUT4K) != 0u;
-    const char *chain = g_f4.phase == F4P_READY && g_f4.var >= 0 ? f4_var_tab[g_f4.var].name : "none";
+    const char *chain = g_f4.phase == F4P_READY && g_f4.var >= 0 ? f4_V(g_f4.var).name : "none";
 #if G6_FSR3
     uint32_t fw = gen == F4S_GEN_MOTION ? FG_RW : FSR3_MW, fh = gen == F4S_GEN_MOTION ? FG_RH : FSR3_MH;
 #else

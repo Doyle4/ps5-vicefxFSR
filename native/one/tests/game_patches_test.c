@@ -1,7 +1,8 @@
 /* Host test of the generated game patch table (native/one/game_patches.h, from patches/make_xml.py) for the ViceTuner
  * port (ps5-fsr4-lite THIET-KE-VICETUNER-PORT.md 3.1, 3.2):
- *   - the Field of view entries: fov-70 / 80 / 90 beside fov-110 .. 140, seven lines each, every line the same as
- *     fov-110's but the last, the launch word 0x0a2c9f08 holding the percent;
+ *   - the Field of view entries: fov-70 / 80 / 90 beside fov-110 .. 140, and fov-100 (the lens's own view's, C table
+ *     only), seven lines each, every line the same as fov-110's but the last, the launch word 0x0a2c9f08 holding the
+ *     percent;
  *   - every line's original and new bytes the same length; no two entries but the Field of view group share a byte
  *     (the group shares its view code, one entry at a time);
  *   - with EBOOT=<path to the 01.002.001 eboot.bin> (read only): every line's original bytes against the file, as
@@ -38,7 +39,7 @@ static int is_fov(const char *id) { return !strncmp(id, "fov-", 4); }
 static int overlap(uint32_t a, uint32_t al, uint32_t b, uint32_t bl) { return a < b + bl && b < a + al; }
 
 static void test_fov(void) {
-    static const int PCT[7] = {70, 80, 90, 110, 120, 130, 140};
+    static const int PCT[8] = {70, 80, 90, 100, 110, 120, 130, 140};
     const struct gp_patch *ref = by_id("fov-110");
     CHECK(ref && ref->nlines == 7, "fov-110: 7 lines");
     if (!ref)
@@ -46,8 +47,9 @@ static void test_fov(void) {
     int n = 0;
     for (int i = 0; i < GP_COUNT; i++)
         n += is_fov(GP_PATCHES[i].id);
-    CHECK(n == 7, "%d Field of view entries, want 7", n);
-    for (int k = 0; k < 7; k++) {
+    CHECK(n == 8, "%d Field of view entries, want 8", n);
+    CHECK(!strcmp(GP_PATCHES[GP_COUNT - 1].id, "fov-100"), "fov-100 last (the entries before it keep their places)");
+    for (int k = 0; k < 8; k++) {
         char id[16];
         snprintf(id, sizeof(id), "fov-%d", PCT[k]);
         const struct gp_patch *p = by_id(id);

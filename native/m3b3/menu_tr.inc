@@ -39,6 +39,8 @@ static int tr_row_val(int page, int row)
             return g_tr_wpick >= 0 && g_tr_wpick < TR_NWEATHER ? g_tr_wpick : 0;
         case TR_O_SEASON:
             return g_tr_spick >= 0 && g_tr_spick < TR_NSEASON ? g_tr_spick : 0;
+        case TR_O_LIGHT: /* tclight.inc: LOOK ON (shown only) while a Look holds it */
+            return tc_row_view();
         default:
             return 0;
         }
@@ -95,6 +97,10 @@ static void tr_pad(int page, int s, uint32_t pressed)
     case TR_PK_HOLD: /* one byte; the tick sees it on its next pass */
         if (p.id >= 0 && p.id < TR_H_COUNT)
             __atomic_store_n(&g_tr_hwant[p.id], (uint8_t)p.value, __ATOMIC_RELEASE);
+        break;
+    case TR_PK_LIGHT: /* tclight.inc's worker writes it at its next poll */
+        if (p.value != tc_row_val())
+            tc_row_press();
         break;
     }
     g_menu_change++;

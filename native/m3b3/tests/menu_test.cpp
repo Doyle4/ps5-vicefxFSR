@@ -27,8 +27,10 @@
 #include <stdio.h>
 #include <string>
 #include <stdlib.h>
+#include <vector>
 
 #include "../menu_draw.h"
+#include "../wlp_menu.h" /* #37 L2: the lens picture card (test_lenspic) */
 
 static int g_fail = 0;
 static long g_checks = 0;
@@ -155,10 +157,12 @@ static void check_help(const char *h, const char *where)
     }
 }
 
-/* the normal pages, so md_row_of(4, IT_GAMEGFX) has its page */
+/* the normal pages, so md_row_of(4, IT_GAMEGFX) has its page (with /data/ps5-fg-menu-gamegfx: DESIGN-GAMEBLOOM-1219
+ * commit 3 puts Original game there without it, test_origgame) */
 static void build_main(void)
 {
     md_state s = {};
+    s.gamegfx_row = true;
     s.render_top = 0;
     s.npresets = 1;
     s.preset_names[0] = "AUTO";
@@ -217,7 +221,7 @@ static void test_structure(void)
 {
     /* M1 (THIET-KE-TRAINER2.md 5): the page numbers of 3.1 - LOOK & WORLD and TRAINER keep theirs, its four pages after;
      * all4: the VI-Patch page after them (18 / 19) */
-    CHECK(MD_PAGES == 20 && MD_VP == 18 && MD_VPG == 19 && MD_LK == 12 && MD_TR == 13 && MD_TRP == 14 && MD_TRW == 15 && MD_TRV == 16 && MD_TRO == 17 &&
+    CHECK(MD_PAGES == 25 && MD_WF == 20 && MD_WL == 21 && MD_WA == 22 && MD_WX == 23 && MD_WC == 24 && MD_VP == 18 && MD_VPG == 19 && MD_LK == 12 && MD_TR == 13 && MD_TRP == 14 && MD_TRW == 15 && MD_TRV == 16 && MD_TRO == 17 &&
               MD_LK >= MD_GG + MD_GG_NPAGES,
           "MD_PAGES %d, LOOK & WORLD %d, the Trainer %d, its pages %d..%d, VI-Patch %d / %d", MD_PAGES, MD_LK, MD_TR, MD_TRP,
           MD_TRO, MD_VP, MD_VPG);
@@ -258,8 +262,10 @@ static void test_structure(void)
           "L10: the water reflection pair on no page");
     CHECK(page_of(bit_of("BvhQuality")) < 0 && page_of(bit_of("VolumetricsQuality")) < 0, "file-only / note rows");
     /* the Upscaling page: Game graphics right after the Graphics menu row */
-    const int gt = md_row_of(4, IT_GFXTAB), gg = md_row_of(4, IT_GAMEGFX);
-    CHECK(gt >= 0 && gg == gt + 1, "Upscaling: Graphics menu at %d, Game graphics at %d", gt, gg);
+    /* all39d: the Graphics menu row hidden (MD_GFXTAB_ROW 0): Game graphics comes after Keep after restart */
+    const int gt0 = md_row_of(4, IT_GFXTAB), gg = md_row_of(4, IT_GAMEGFX);
+    const int gt = MD_GFXTAB_ROW ? gt0 : md_row_of(4, IT_ULKEEP);
+    CHECK(gt >= 0 && gg == gt + 1 && (MD_GFXTAB_ROW || gt0 < 0), "Upscaling: Graphics menu at %d, Game graphics at %d", gt0, gg);
     CHECK(g_md_rcount[4] + (G6_FSR4_F4 ? 0 : 3) <= MD_MAX_ITEMS, "Upscaling with the F4 rows: %d + 3",
           g_md_rcount[4]);
     check_help(MD_IT[IT_GAMEGFX].help, "IT_GAMEGFX");
@@ -273,6 +279,20 @@ static void test_structure(void)
     CHECK(md_row_of(0, IT_FGMULT) == (G6_FSR4_F4 ? md_row_of(0, IT_F4FG) + 1 : -1), "main: Multiplier at %d",
           md_row_of(0, IT_FGMULT));
     CHECK(g_md_rcount[0] <= MD_MAX_ITEMS, "main has %d rows", g_md_rcount[0]);
+    /* WMENU3 L1 (owner 12-17): no Color & contrast; Tuning, Upscaling, Game patches one up */
+    {
+#if G6_FSR4_F4
+        static const int WANT_MAIN[] = {IT_PRESET, IT_MODE, IT_F4FG, IT_FGMULT, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES};
+#else
+        static const int WANT_MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES};
+#endif
+        const int nw = (int)(sizeof(WANT_MAIN) / sizeof(WANT_MAIN[0]));
+        CHECK(g_md_rcount[0] == nw, "main: %d rows, want %d", g_md_rcount[0], nw);
+        for (int i = 0; i < nw; i++)
+            CHECK(md_row_of(0, WANT_MAIN[i]) == i, "main: item %d at %d, want %d", WANT_MAIN[i], md_row_of(0, WANT_MAIN[i]), i);
+        for (int p = 0; p < MD_PAGES; p++)
+            CHECK(md_row_of(p, IT_COLOR) < 0, "page %d: no Color & contrast row", p);
+    }
     CHECK(MD_IT[IT_FGMULT].nvals == 4 && strcmp(MD_IT[IT_FGMULT].vals[0], "DYNAMIC (BETA)") == 0 &&
               strcmp(MD_IT[IT_FGMULT].vals[3], "X4") == 0,
           "Multiplier: DYNAMIC / X2 / X3 / X4");
@@ -802,7 +822,7 @@ static void test_vice(void)
      * of the sun on its rows (x >= 747); the chips, three-digit rates and HDR, left of the sun on theirs (x >= 720) */
     const float title = MD_L + md_text_w(MF_TITLE, "VICEFX", 3.f);
     CHECK(title < 520.f, "the title ends at x %.1f, the first star is at x 520", title);
-    const char *subs[8 + MD_GG_NPAGES] = {"TRAINER", "LOOK & WORLD", "UPSCALING", "YOUR XML PATCHES", "GAME PATCHES",
+    const char *subs[8 + MD_GG_NPAGES] = {"TRAINER", "ORIGINAL GAME SETTINGS", "UPSCALING", "YOUR XML PATCHES", "GAME PATCHES",
                                           "TUNING", "GITHUB.COM/WINDYSTRIFE", ("PS5-MVFG  ·  " MD_VERSION)};
     for (int k = 0; k < MD_GG_NPAGES; k++)
         subs[8 + k] = MD_GG_TITLES[k];
@@ -1646,7 +1666,9 @@ static const char *vp_val(const char *l)
 
 static void test_vp_hub(void)
 {
-    CHECK(MD_VP == 18 && MD_VPG == 19 && MD_PAGES == 20, "the VI-Patch pages 18 / 19 of 20");
+    CHECK(MD_VP == 18 && MD_VPG == 19 && MD_PAGES == 25,
+          "the VI-Patch pages 18 / 19 of 25 (20: WINDYLIGHTING, 21: ADVANCED · LENS, 22: ADVANCED · FILM, 23: ADVANCED · "
+          "EXTRA, 24: ADVANCED · CARS)");
     CHECK(strcmp(MD_IT[IT_XML].label, "VI-Patch & XML patches") == 0, "IT_XML's label");
     check_help(MD_IT[IT_XML].help, "IT_XML");
     {
@@ -1665,15 +1687,16 @@ static void test_vp_hub(void)
     /* v1.9.5 on a Pro, untested HIDE: the four groups, Built in (11), Untested entries, Code room, the credit */
     vp_load(2, false);
     CHECK(g_tvp.found && g_tvp.n == 33 && g_tvp.pieces_ok, "the list: %d entries, room %d", g_tvp.n, g_tvp.pieces_ok);
-    static const char *const HUB[8] = {"Camera & controls", "Characters",       "Gore",      "Picture",
-                                       "Built in (11)",     "Untested entries", "Code room", "VI-Patch by ZiZc3"};
-    CHECK(g_md_xcount == 8, "hub: %d rows", g_md_xcount);
-    for (int i = 0; i < 8 && i < g_md_xcount; i++)
+    /* all39e: the PC's sections */
+    static const char *const HUB[9] = {"Camera", "Gore", "World", "Picture", "Character",
+                                       "Built in (11)", "Untested entries", "Code room", "VI-Patch by ZiZc3"};
+    CHECK(g_md_xcount == 9, "hub: %d rows", g_md_xcount);
+    for (int i = 0; i < 9 && i < g_md_xcount; i++)
         CHECK(strcmp(g_md_xitems[i].label, HUB[i]) == 0, "hub row %d: \"%s\", want \"%s\"", i, g_md_xitems[i].label, HUB[i]);
     vp_check_page("hub");
-    CHECK(strcmp(vp_help("Camera & controls"),
-                 "First person, Freecam, Gyro aim, No camera shake.\n0 of 4 switched on.") == 0,
-          "Camera's help: \"%s\"", vp_help("Camera & controls"));
+    CHECK(strcmp(vp_help("Camera"),
+                 "First-person view, Free camera, No camera shake, Gyro aim.\n0 of 4 switched on.") == 0,
+          "Camera's help: \"%s\"", vp_help("Camera"));
     CHECK(strcmp(line2(vp_help("Gore")), "0 of 3 switched on.") == 0, "Gore: three rows");
     CHECK(strcmp(vp_val("Untested entries"), "HIDE") == 0, "Untested entries HIDE");
     CHECK(strcmp(vp_val("Code room"), "FITS") == 0 && g_md_xitems[vp_row("Code room")].greyed, "Code room FITS, greyed");
@@ -1688,8 +1711,8 @@ static void test_vp_hub(void)
         CHECK(strcmp(h, "VI-Patch file found: 28 patches, 0 switched on.\nBy ZiZc3 and contributors - github.com/ZiZc3/VI-Patch") == 0,
               "page 3's VI-Patch row: \"%s\"", h);
         check_help(h, "page 3's VI-Patch row");
-        static const char *const VP_HUBS[5] = {"Camera & controls", "Characters", "Gore", "Picture", "Built in (11)"};
-        for (int k = 0; k < 5; k++)
+        static const char *const VP_HUBS[6] = {"Camera", "Gore", "World", "Picture", "Character", "Built in (11)"};
+        for (int k = 0; k < 6; k++)
         {
             CHECK(vp_open(VP_HUBS[k]), "open %s", VP_HUBS[k]);
             for (int pass = 0; pass < 3; pass++) /* every screen of a list */
@@ -1712,8 +1735,8 @@ static void test_vp_hub(void)
     /* SHOW, Characters: Play as LUCIA / MANDY / VICKY */
     vp_load(2, true);
     CHECK(strcmp(vp_val("Untested entries"), "SHOW") == 0, "Untested entries SHOW");
-    CHECK(strcmp(vp_help("Characters"), "Mandy or Vicky, No clothing, Uncensored, No criminal profile.\n0 of 4 switched on.") == 0,
-          "Characters' help: \"%s\"", vp_help("Characters"));
+    CHECK(strcmp(vp_help("Character"), "No clothing, Mandy or Vicky, Uncensored.\n0 of 3 switched on.") == 0,
+          "Characters' help: \"%s\"", vp_help("Character"));
 }
 
 static void test_vp_groups(void)
@@ -1724,16 +1747,17 @@ static void test_vp_groups(void)
         int n;
         const char *rows[5];
     };
-    static const want W[4] = {
-        {"Camera & controls", "VI-PATCH · CAMERA", 4, {"First person", "Freecam", "Gyro aim", "No camera shake"}},
-        {"Characters", "VI-PATCH · CHARACTERS", 4, {"Play as", "No clothing", "Uncensored", "No criminal profile"}},
-        {"Gore", "VI-PATCH · GORE", 3, {"Gore dead bodies", "Dismemberment", "Blast dismemberment"}},
-        {"Picture", "VI-PATCH · PICTURE", 2, {"Ultrawide", "No Bloom"}},
+    static const want W[5] = { /* all39e: the PC's sections, order and names (its Gyro aim under Camera) */
+        {"Camera", "VI-PATCH · CAMERA", 4, {"First-person view", "Free camera", "No camera shake", "Gyro aim"}},
+        {"Gore", "VI-PATCH · GORE", 3, {"Dismemberment", "Explosions dismember", "Gore on dead bodies"}},
+        {"World", "VI-PATCH · WORLD", 1, {"No criminal profile"}},
+        {"Picture", "VI-PATCH · PICTURE", 2, {"No bloom", "Ultrawide"}},
+        {"Character", "VI-PATCH · CHARACTER", 3, {"No clothing", "Replace Lucia with", "Uncensored"}},
     };
     for (int show = 0; show < 2; show++)
     {
         vp_load(2, show == 1);
-        for (int k = 0; k < 4; k++)
+        for (int k = 0; k < 5; k++)
         {
             CHECK(vp_open(W[k].hub), "open %s", W[k].hub);
             CHECK(strcmp(g_md_vp_title[g_md_vp_tset & 1], W[k].title) == 0, "title \"%s\"", g_md_vp_title[g_md_vp_tset & 1]);
@@ -1755,8 +1779,8 @@ static void test_vp_groups(void)
             }
         }
         /* untested HIDE: First person greyed UNTESTED; No camera shake open */
-        vp_open("Camera & controls");
-        const md_item &fp = g_md_xitems[vp_row("First person")], &cs = g_md_xitems[vp_row("No camera shake")];
+        vp_open("Camera");
+        const md_item &fp = g_md_xitems[vp_row("First-person view")], &cs = g_md_xitems[vp_row("No camera shake")];
         CHECK(show ? !fp.greyed && fp.nvals == 2 : fp.greyed && strcmp(fp.vals[0], "UNTESTED") == 0, "First person %s",
               show ? "pickable" : "UNTESTED");
         CHECK(!cs.greyed && cs.nvals == 2 && strcmp(cs.vals[0], "OFF") == 0 && strcmp(cs.vals[1], "ON") == 0,
@@ -1766,10 +1790,10 @@ static void test_vp_groups(void)
     }
     /* the families' values (SHOW) */
     vp_load(2, true);
-    vp_open("Characters");
+    vp_open("Character");
     {
-        const md_item &it = g_md_xitems[vp_row("Play as")];
-        CHECK(it.nvals == 3 && strcmp(it.vals[0], "LUCIA") == 0 && strcmp(it.vals[1], "MANDY") == 0 &&
+        const md_item &it = g_md_xitems[vp_row("Replace Lucia with")];
+        CHECK(it.nvals == 3 && strcmp(it.vals[0], "OFF") == 0 && strcmp(it.vals[1], "MANDY") == 0 &&
                   strcmp(it.vals[2], "VICKY") == 0,
               "Play as LUCIA / MANDY / VICKY");
     }
@@ -1790,7 +1814,7 @@ static void test_vp_groups(void)
             "dism-75\toff\t5a0000f0\tU\t8f6ab60:59\tDismemberment 75%\n-\toff\t5a0000f1\t-\t-\tNight vision\n");
     CHECK(vp_row("New in this file (1)") >= 0, "New in this file (1)");
     vp_check_page("hub with a new entry");
-    CHECK(g_md_xcount == 9, "hub with a new entry: %d rows", g_md_xcount);
+    CHECK(g_md_xcount == 10, "hub with a new entry: %d rows", g_md_xcount);
     vp_open("Gore");
     {
         const md_item &it = g_md_xitems[vp_row("Dismemberment")];
@@ -1837,9 +1861,9 @@ static void test_vp_built_in(void)
     CHECK(strcmp(g_md_xitems[0].label, "No Motion Blur") == 0, "More entries past the end: the first screen");
     /* Circle: 13 -> 12 at Built in's row, 12 -> 3 at its first row */
     int row = -1;
-    CHECK(md_vp_back(g_tvp, MD_VPG, &row) == MD_VP && row == 4 && g_md_xcount == 8, "Circle on Built in -> hub row %d", row);
+    CHECK(md_vp_back(g_tvp, MD_VPG, &row) == MD_VP && row == 5 && g_md_xcount == 9, "Circle on Built in -> hub row %d", row);
     vp_open("Gore");
-    CHECK(md_vp_back(g_tvp, MD_VPG, &row) == MD_VP && row == 2, "Circle on Gore -> hub row %d", row);
+    CHECK(md_vp_back(g_tvp, MD_VPG, &row) == MD_VP && row == 1, "Circle on Gore -> hub row %d", row);
     CHECK(md_vp_back(g_tvp, MD_VP, &row) == 3 && row == 0, "Circle on the hub -> page 3 row 0");
     CHECK(md_vp_back(g_tvp, 3, &row) == -1 && md_vp_back(g_tvp, MD_GG, &row) == -1, "not the VI-Patch page");
 }
@@ -1879,7 +1903,7 @@ static void test_vp_picks(void)
         CHECK(g_md_xitems[0].greyed && strcmp(g_md_xitems[0].vals[0], "BLOCKED") == 0, "BLOCKED");
         vp_check_page("BLOCKED");
         /* the group rows' helps in these states */
-        vp_open("Characters");
+        vp_open("Character");
         vp_check_page("Characters, states");
         vp_open("Gore");
         vp_check_page("Gore, states");
@@ -1902,7 +1926,7 @@ static void test_vp_picks(void)
         md_vp_switches(g_tvp, vp_sw_write, nullptr);
         CHECK(g_vpsw.nlog == 2 && vp_wrote("+vp-dism-100") && vp_wrote("-vp-dism-50"), "50 -> 100: two writes (%d)", g_vpsw.nlog);
         g_vpsw.nlog = 0;
-        CHECK(vp_press("Dismemberment", 1) == MD_VPP_PICK && strcmp(vp_val("Dismemberment"), "OFF") == 0, "-> OFF");
+        CHECK(vp_press("Dismemberment", 1) == MD_VPP_PICK && strcmp(vp_val("Dismemberment"), "THE GAME'S") == 0, "-> the game's");
         CHECK(vp_press("Dismemberment", -1) == MD_VPP_PICK && strcmp(vp_val("Dismemberment"), "100%") == 0, "OFF <- 100%%");
         md_vp_switches(g_tvp, vp_sw_write, nullptr);
         CHECK(g_vpsw.nlog == 0, "back where it was: nothing written (%d)", g_vpsw.nlog);
@@ -1936,9 +1960,9 @@ static void test_vp_rules(void)
     vp_load(2, true);
     g_tvp.bmask = MD_VPB_FOV;
     vp_open("Picture");
-    int fov = 2;
-    CHECK(vp_press("Ultrawide", 1, &fov) == MD_VPP_PICK && fov == 0 && !(g_tvp.bmask & MD_VPB_FOV),
-          "R2: 21:9 sets Field of view OFF (fov %d)", fov);
+    int fov = 5;
+    CHECK(vp_press("Ultrawide", 1, &fov) == MD_VPP_PICK && fov == MD_FOV_GAME && !(g_tvp.bmask & MD_VPB_FOV),
+          "R2: 21:9 sets Field of view to 100 %% (fov %d)", fov);
     CHECK(strcmp(line2(vp_help("Ultrawide")), MD_VP_L2_FOV) == 0, "R2's line 2: \"%s\"", line2(vp_help("Ultrawide")));
     vp_check_page("R2");
     CHECK(md_vp_builtin_set(g_tvp, IT_FOV, MD_VPB_FOV) == 1 && !g_tvp.e[vp_ent("uw-219")].pick,
@@ -1946,7 +1970,7 @@ static void test_vp_rules(void)
     {
         md_state s = {};
         s.render_top = 0, s.npresets = 1, s.preset_names[0] = "AUTO", s.preset_names[1] = "CUSTOM";
-        s.v[IT_FOV] = 2;
+        s.v[IT_FOV] = 5;
         s.vp_note_item = g_tvp.note_item, s.vp_note_help = g_tvp.note[g_tvp.note_set & 1];
         md_build_pages(s);
         const int r = md_row_of(2, IT_FOV);
@@ -1956,12 +1980,29 @@ static void test_vp_rules(void)
             check_help(g_md_rows[2][r].help, "Field of view's R2 note");
         build_main();
     }
-    CHECK(md_vp_builtin_set(g_tvp, IT_FOV, 0) == 0 && g_tvp.note_item == -1, "Field of view OFF: no note");
+    CHECK(md_vp_builtin_set(g_tvp, IT_FOV, 0) == 0 && g_tvp.note_item == -1, "Field of view 100 %%: no note");
+    /* PCTAB P9: 100 % has no view code, as OFF had; every other pick has */
+    CHECK(md_vp_bmask_of(0, MD_FOV_GAME, 0, false) == 0u && md_vp_bmask_of(0, 0, 0, false) == MD_VPB_FOV &&
+              md_vp_bmask_of(0, 7, 0, false) == MD_VPB_FOV && md_vp_bmask_of(0, -1, 0, false) == 0u &&
+              md_vp_bmask_of(0, 8, 0, false) == 0u,
+          "Field of view's code: every pick but 100 %%");
+    /* lensview (#17): The lens's own view not OFF brings the same code at launch (fov-100), at 100 % too */
+    CHECK(md_vp_bmask_of(0, MD_FOV_GAME, 0, true) == MD_VPB_FOV && md_vp_bmask_of(0, 0, 0, true) == MD_VPB_FOV &&
+              md_vp_bmask_of(1, MD_FOV_GAME, OVL_GAME, true) == (MD_VPB_WSTORY | MD_VPB_FOV | MD_VPB_FPS),
+          "the lens's own view: the Field of view's code on");
+    {
+        int f = MD_FOV_GAME;
+        vp_load(2, true);
+        g_tvp.bmask = 0;
+        vp_open("Picture");
+        CHECK(vp_press("Ultrawide", 1, &f) == MD_VPP_PICK && f == MD_FOV_GAME && !g_tvp.fov_off,
+              "R2: Ultrawide with Field of view at 100 %%: no change to it (fov %d)", f);
+    }
 
     /* R9: No clothing with Story Mode Weather Fix on - refused, naming the built-in */
     vp_load(2, true);
     g_tvp.bmask = MD_VPB_WSTORY;
-    vp_open("Characters");
+    vp_open("Character");
     CHECK(vp_press("No clothing", 1) == MD_VPP_DRAW && !g_tvp.e[vp_ent("noclothing")].pick, "R9: No clothing refused");
     CHECK(strcmp(vp_val("No clothing"), "OFF") == 0, "the pill stays");
     snprintf(h, sizeof(h), "%s", line2(vp_help("No clothing")));
@@ -1969,16 +2010,16 @@ static void test_vp_rules(void)
     vp_check_page("R9 refused");
     /* R9 among picks: Freecam, then Gyro aim - the largest pick whose removal makes room */
     vp_load(2, true);
-    vp_open("Camera & controls");
-    CHECK(vp_press("Freecam", 1) == MD_VPP_PICK, "Freecam fits alone");
+    vp_open("Camera");
+    CHECK(vp_press("Free camera", 1) == MD_VPP_PICK, "Freecam fits alone");
     CHECK(vp_press("Gyro aim", 1) == MD_VPP_DRAW && !g_tvp.e[vp_ent("gyroaim")].pick, "Freecam + Gyro aim refused");
-    CHECK(strcmp(line2(vp_help("Gyro aim")), "No room: switch off Freecam first.") == 0, "\"%s\"", line2(vp_help("Gyro aim")));
+    CHECK(strcmp(line2(vp_help("Gyro aim")), "No room: switch off Free camera first.") == 0, "\"%s\"", line2(vp_help("Gyro aim")));
     /* a family refused names its member */
     vp_load(2, true);
-    vp_open("Characters");
-    CHECK(vp_press("No clothing", 1) == MD_VPP_PICK && vp_press("Play as", 1) == MD_VPP_DRAW, "No clothing + Mandy refused");
-    CHECK(strcmp(line2(vp_help("Play as")), "No room: switch off No clothing first.") == 0, "\"%s\"", line2(vp_help("Play as")));
-    CHECK(strcmp(vp_val("Play as"), "LUCIA") == 0, "Play as stays LUCIA");
+    vp_open("Character");
+    CHECK(vp_press("No clothing", 1) == MD_VPP_PICK && vp_press("Replace Lucia with", 1) == MD_VPP_DRAW, "No clothing + Mandy refused");
+    CHECK(strcmp(line2(vp_help("Replace Lucia with")), "No room: switch off No clothing first.") == 0, "\"%s\"", line2(vp_help("Replace Lucia with")));
+    CHECK(strcmp(vp_val("Replace Lucia with"), "OFF") == 0, "Replace Lucia with stays OFF");
     /* the hub's Code room with No clothing picked */
     md_vp_build(g_tvp, MD_VP);
     CHECK(strcmp(vp_help("Code room"),
@@ -2015,19 +2056,19 @@ static void test_vp_rules(void)
     }
     /* R7: a picked entry using the Series S words - the Game graphics page's first row */
     vp_load(2, true);
-    vp_open("Camera & controls");
+    vp_open("Camera");
     CHECK(md_vp_series_s(g_tvp) == nullptr, "R7: none picked");
-    vp_press("Freecam", 1);
-    CHECK(md_vp_series_s(g_tvp) && strcmp(md_vp_series_s(g_tvp), "Freecam") == 0, "R7: Freecam");
-    CHECK(strcmp(line2(vp_help("Freecam")), MD_VP_L2_SS_NEXT) == 0, "R7's line 2: \"%s\"", line2(vp_help("Freecam")));
+    vp_press("Free camera", 1);
+    CHECK(md_vp_series_s(g_tvp) && strcmp(md_vp_series_s(g_tvp), "Free camera") == 0, "R7: Freecam");
+    CHECK(strcmp(line2(vp_help("Free camera")), MD_VP_L2_SS_NEXT) == 0, "R7's line 2: \"%s\"", line2(vp_help("Free camera")));
     g_tvp.e[vp_ent("freecam")].state = MD_VPS_APPLIED;
     md_vp_build(g_tvp, MD_VPG);
-    CHECK(strcmp(line2(vp_help("Freecam")), MD_VP_L2_SS_ON) == 0, "R7 applied: \"%s\"", line2(vp_help("Freecam")));
+    CHECK(strcmp(line2(vp_help("Free camera")), MD_VP_L2_SS_ON) == 0, "R7 applied: \"%s\"", line2(vp_help("Free camera")));
     {
         md_gg g = normal();
         g.vp_s_label = md_vp_series_s(g_tvp);
         build(g);
-        CHECK(strcmp(line2(g_md_rows[MD_GG][0].help), "Skipped while VI-Patch's Freecam is on.") == 0, "R7 on page 5: \"%s\"",
+        CHECK(strcmp(line2(g_md_rows[MD_GG][0].help), "Skipped while VI-Patch's Free camera is on.") == 0, "R7 on page 5: \"%s\"",
               g_md_rows[MD_GG][0].help);
         check_help(g_md_rows[MD_GG][0].help, "R7 on page 5");
         g.vp_s_label = "Gyro aim";
@@ -2047,6 +2088,95 @@ static void test_vp_rules(void)
     md_vp_build(g_tvp, MD_VP);
     CHECK(strcmp(vp_val("Code room"), "UNKNOWN") == 0, "Code room UNKNOWN");
     vp_check_page("room not known");
+}
+
+/* VPVT 3.1 (notes-2 FABLE-VPVT-DESIGN-1219.md): a pick by entry or by family, as the game's Settings tab makes it
+ * (md_vp_set_entry / md_vp_set_family, the press's own rules): owned and not greyed untested, R9, R2, the members
+ * exclusive; nothing to do -> MD_VPP_NONE; the page is not built */
+static void test_vp_set(void)
+{
+    int fov = 0;
+    /* an entry: on, off, the same again, not owned, out of range */
+    vp_load(2, true);
+    const int fc = vp_ent("freecam"), gy = vp_ent("gyroaim"), cs = vp_ent("nocamerashake");
+    CHECK(md_vp_set_entry(g_tvp, cs, true) == MD_VPP_PICK && g_tvp.e[cs].pick && g_tvp.refused == -1, "No camera shake on");
+    CHECK(md_vp_set_entry(g_tvp, cs, true) == MD_VPP_NONE, "on again: nothing");
+    CHECK(md_vp_set_entry(g_tvp, cs, false) == MD_VPP_PICK && !g_tvp.e[cs].pick, "off");
+    CHECK(md_vp_set_entry(g_tvp, -1, true) == MD_VPP_NONE && md_vp_set_entry(g_tvp, g_tvp.n, true) == MD_VPP_NONE,
+          "no such entry");
+    {
+        int b = -1;
+        for (int i = 0; i < g_tvp.n && b < 0; i++)
+            if (g_tvp.e[i].flags & MD_VPF_B)
+                b = i;
+        CHECK(b >= 0 && md_vp_set_entry(g_tvp, b, true) == MD_VPP_NONE && !g_tvp.e[b].pick, "a built-in entry: never picked");
+    }
+    /* R9: Freecam, then Gyro aim - refused, the reason named, the pick unchanged */
+    CHECK(md_vp_set_entry(g_tvp, fc, true) == MD_VPP_PICK, "Freecam fits");
+    CHECK(md_vp_set_entry(g_tvp, gy, true) == MD_VPP_DRAW && !g_tvp.e[gy].pick && g_tvp.refused == gy &&
+              strcmp(g_tvp.refused_why, "No room: switch off Free camera first.") == 0,
+          "R9: Gyro aim refused (\"%s\")", g_tvp.refused_why);
+    /* untested HIDE: an untested entry not picked is greyed - no pick; a picked one can be switched off */
+    vp_load(2, false);
+    const int fp = vp_ent("firstperson");
+    CHECK((g_tvp.e[fp].flags & MD_VPF_U) && md_vp_untested_grey(g_tvp, g_tvp.e[fp]), "First person: untested, greyed");
+    CHECK(md_vp_set_entry(g_tvp, fp, true) == MD_VPP_NONE && !g_tvp.e[fp].pick, "a greyed untested entry: no pick");
+    {
+        static const char *const ON[] = {"vp-firstperson", nullptr};
+        vp_load(2, false, ON);
+        CHECK(g_tvp.e[fp].pick && md_vp_set_entry(g_tvp, fp, false) == MD_VPP_PICK && !g_tvp.e[fp].pick,
+              "a picked untested entry under HIDE: switched off");
+        CHECK(md_vp_set_entry(g_tvp, fp, true) == MD_VPP_NONE, "... and not back on");
+    }
+    /* a family: a member, another (the first cleared), none; not a member; a greyed member */
+    vp_load(2, true);
+    const int d25 = vp_ent("dism-25"), d50 = vp_ent("dism-50"), d100 = vp_ent("dism-100");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_DISM, d50, &fov) == MD_VPP_PICK && g_tvp.e[d50].pick && !g_tvp.e[d25].pick,
+          "Dismemberment 50 %%");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_DISM, d50, &fov) == MD_VPP_NONE, "50 %% again: nothing");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_DISM, d100, &fov) == MD_VPP_PICK && g_tvp.e[d100].pick && !g_tvp.e[d50].pick,
+          "-> 100 %%: one member");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_DISM, cs, &fov) == MD_VPP_NONE && g_tvp.e[d100].pick, "not a member: nothing");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_DISM, -1, &fov) == MD_VPP_PICK && !g_tvp.e[d25].pick && !g_tvp.e[d50].pick &&
+              !g_tvp.e[d100].pick,
+          "none: every member off");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_DISM, -1, &fov) == MD_VPP_NONE, "none again: nothing");
+    CHECK(md_vp_set_family(g_tvp, -1, -1, &fov) == MD_VPP_NONE && md_vp_set_family(g_tvp, VP_FAM_N, d25, &fov) == MD_VPP_NONE,
+          "no such family");
+    {
+        int s = 0;
+        md_vp_switches(g_tvp, [](const char *, bool, void *c) { ++*(int *)c; }, &s);
+        CHECK(s == 0, "a family back where it was: nothing to write (%d)", s);
+    }
+    vp_load(2, false);
+    CHECK(md_vp_untested_grey(g_tvp, g_tvp.e[d25]) && md_vp_set_family(g_tvp, VP_FAM_DISM, d25, &fov) == MD_VPP_NONE &&
+              !g_tvp.e[d25].pick,
+          "HIDE: a greyed member cannot be picked");
+    /* R2: Ultrawide over Field of view 120 %; none gives Field of view back */
+    vp_load(2, true);
+    g_tvp.bmask = MD_VPB_FOV;
+    fov = 5;
+    const int uw = vp_ent("uw-219");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_UW, uw, &fov) == MD_VPP_PICK && fov == MD_FOV_GAME &&
+              !(g_tvp.bmask & MD_VPB_FOV) && g_tvp.fov_off && g_tvp.e[uw].pick,
+          "R2: 21:9 sets Field of view to 100 %% (fov %d)", fov);
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_UW, -1, &fov) == MD_VPP_PICK && !g_tvp.fov_off && !g_tvp.e[uw].pick,
+          "R2: Ultrawide none: the note gone");
+    /* R9 on a family: No clothing picked, then Mandy */
+    vp_load(2, true);
+    CHECK(md_vp_set_entry(g_tvp, vp_ent("noclothing"), true) == MD_VPP_PICK, "No clothing fits");
+    CHECK(md_vp_set_family(g_tvp, VP_FAM_CHAR, vp_ent("char-mandy"), &fov) == MD_VPP_DRAW &&
+              g_tvp.refused == MD_VP_MAX + VP_FAM_CHAR && !g_tvp.e[vp_ent("char-mandy")].pick &&
+              strcmp(g_tvp.refused_why, "No room: switch off No clothing first.") == 0,
+          "R9: Mandy refused (\"%s\")", g_tvp.refused_why);
+    /* the press goes through them: the same picks as before (test_vp_picks / test_vp_rules), here one more of each */
+    vp_load(2, true);
+    vp_open("Gore");
+    CHECK(vp_press("Dismemberment", 1) == MD_VPP_PICK && g_tvp.e[d25].pick && strcmp(vp_val("Dismemberment"), "25%") == 0,
+          "the press: Dismemberment -> 25%% (built)");
+    CHECK(vp_press("Explosions dismember", 1) == MD_VPP_PICK && g_tvp.e[vp_ent("blastdism")].pick &&
+              strcmp(vp_val("Explosions dismember"), "ON") == 0,
+          "the press: an entry ON (built)");
 }
 
 /* VI-Patch step 2 (THIET-KE-VIPATCH-STEP2.md 4.5): the list's eighth number (the first stage) and #codemem. The room
@@ -2157,8 +2287,8 @@ static void test_vp_codemem(void)
 static void test_vp_render(void)
 {
     vp_load(2, true);
-    static const char *const HUBS[6] = {"", "Camera & controls", "Characters", "Gore", "Picture", "Built in (11)"};
-    for (int k = 0; k < 6; k++)
+    static const char *const HUBS[7] = {"", "Camera", "Gore", "World", "Picture", "Character", "Built in (11)"};
+    for (int k = 0; k < 7; k++)
     {
         int page = MD_VP;
         if (k)
@@ -2181,7 +2311,8 @@ static void test_vp_render(void)
  * rows and WORLD's five in every state, labels within 20 characters, every help two lines within 848 px, what greys
  * which row, the moves between the pages, what a press on a round 1 row asks for, and md_render of every row of every
  * Trainer page selected in every state */
-static void tr_check_rows(const md_item *items, int n, const char *page, const char *where0)
+static void tr_check_rows(const md_item *items, int n, const char *page, const char *where0, int wide_row = -1,
+                          float wide_max = 330.f)
 {
     char where[128];
     for (int r = 0; r < n; r++)
@@ -2194,8 +2325,101 @@ static void tr_check_rows(const md_item *items, int n, const char *page, const c
         check_help(it.help, where);
         CHECK(it.nvals >= 0 && it.nvals <= MD_MAX_VALS, "%s: %d values", where, it.nvals);
         for (int v = 0; v < it.nvals; v++)
-            CHECK(it.vals[v] && md_text_w(MF_PILL, it.vals[v], 2.f) < 330.f, "%s: value %d too wide", where, v);
+        {
+            CHECK(it.vals[v] && md_text_w(MF_PILL, it.vals[v], 2.f) < (r == wide_row ? wide_max : 330.f),
+                  "%s: value %d too wide (%.0f px)", where, v, (double)md_text_w(MF_PILL, it.vals[v] ? it.vals[v] : "", 2.f));
+            CHECK(it.vals[v] && all_glyphs(MF_PILL, it.vals[v]), "%s: value %d \"%s\" has a sign with no pill glyph", where, v,
+                  it.vals[v] ? it.vals[v] : "");
+        }
     }
+}
+/* PCTAB P1 (THIET-KE-PCTAB-1217.md F3): the pill face draws the signs the PC's value names use */
+static void test_pill_signs(void)
+{
+    for (const char *s : {"-2/3 EV", "+4/3 EV", "WHITE 1/8", "F/0.95", "LENS FLARE, UDS STYLE", "THE LIGHT'S", "THE LIGHT\u2019S"})
+        CHECK(all_glyphs(MF_PILL, s), "pill face draws \"%s\"", s);
+}
+/* PCTAB P2 (THIET-KE-PCTAB-1217.md 1.1, 1.4): the WindyFilm rows' pills are made from the PC's words (wf_words.h) in
+ * capitals - each table as typed out here, in order (P2: as the menu had them, byte for byte); every sign has a glyph
+ * and every pill is within the row's 329 px */
+static const wfw_ev_list g_evl; /* O17: the EV words as the menu makes them (no static table in the payload) */
+struct pill_want
+{
+    const char *const *got;
+    int n;
+    const char *what;
+    const char *w[16]; /* nullptr ends (O17: Exposure (EV) has 13; MD_MAX_VALS 16) */
+};
+#define PILLS(t, what, ...) {t, WF_NW(t), what, {__VA_ARGS__}}
+static const pill_want PILL_WANT[] = {
+    PILLS(WF_STR_NAMES, "Film colour strength", "30 %", "50 %", "70 %", "85 %", "100 %"),
+    PILLS(WF_CON_NAMES, "Film contrast", "0 %", "25 %", "50 %", "75 %", "100 %"),
+    PILLS(WF_HDR_NAMES, "HDR contrast", "70 %", "80 %", "85 %", "90 %", "100 %"),
+    PILLS(WF_EI_NAMES, "Film exposure", "-1 EV", "-2/3 EV", "-1/3 EV", "0", "+1/3 EV", "+2/3 EV", "+1 EV", "+4/3 EV",
+          "+5/3 EV", "+2 EV"),
+    PILLS(WFX_INPUT_NAMES, "Film colour input", "SRGB", "NEUTRAL"),
+    PILLS(WF_HAL_NAMES, "Halation", "OFF", "WIDE", "TIGHT", "WRAP", "LAB"), /* LENSFX 7.3: the PC's five */
+    PILLS(WFX_HSTR_NAMES, "Halation strength", "0.25", "0.5", "0.75", "1", "1.5", "2", "3"),
+    PILLS(WF_BLOOM_NAMES, "Film bloom", "OFF", "LOW", "NORMAL", "STRONG", "LAB"),
+    PILLS(WF_GAUGE_NAMES, "Film gauge", "8 MM", "16 MM", "35 MM", "65 MM"),
+    PILLS(WF_GRAIN_NAMES, "Film grain", "OFF", "FINE", "NORMAL", "STRONG", "EVEN, FINE", "EVEN, NORMAL", "EVEN, STRONG",
+          "LAB"), /* P3: the PC's comma */
+    PILLS(WFX_MIST_NAMES, "Mist filter", "OFF", "WHITE 1/8", "WHITE 1/4", "WHITE 1/2", "WHITE 1", "BLACK 1/8", "BLACK 1/4",
+          "BLACK 1/2", "BLACK 1"), /* P4: the PC's '/' */
+    PILLS(WFD_STOP_NAMES, "Aperture", "AS THE LENS", "F/0.95", "F/1.4", "F/2", "F/2.8", "F/4", "F/5.6", "F/8", "F/11",
+          "F/16"), /* P5: the PC's "f/" */
+    PILLS(WL_SCOL_NAMES, "Streak colour", "BLUE", "THE LIGHT'S", "AMBER"), /* P6: was OWN */
+    PILLS(WL_STREAK_NAMES, "Anamorphic streak", "OFF", "SHORT", "NORMAL", "LONG", "UDS FLARE"), /* P7: the pill's own */
+    PILLS(WFL_ANA_NAMES, "Anamorphic", "OFF", "1.33X", "1.5X", "1.8X", "2X"),
+    PILLS(WFL_AMT_NAMES, "Lens amount", "25 %", "50 %", "75 %", "100 %", "150 %", "200 %"),
+    PILLS(WFD_DOF_NAMES, "Depth of field", "OFF", "CINEMATICS", "WHOLE GAME"), /* #21 D3: the pill's own CINEMATICS */
+    PILLS(WFD_FOCUS_NAMES, "Focus", "AUTO", "THE CHARACTER", "1 M", "1.5 M", "2 M", "3 M", "5 M", "8 M", "12 M", "20 M",
+          "50 M"),
+    PILLS(WFD_SCALE_NAMES, "Amount of blur", "0.5", "1", "1.5", "2", "2.5", "3", "4", "6"),
+    PILLS(WFD_BOOST_NAMES, "Bokeh boost", "OFF", "1", "2", "3", "4", "6"),
+    PILLS(WFD_BOOSTAT_NAMES, "Boost threshold", "0.1", "0.3", "0.5", "1", "2"),
+    PILLS(WL_SSTR_NAMES, "Streak strength", "0.25", "0.5", "1", "1.5", "2", "3"),
+    PILLS(WFX_CA_NAMES, "Chromatic aberration", "OFF", "0.25", "0.5", "1", "2"),
+    PILLS(WFX_VIG_NAMES, "Lens vignette", "OFF", "0.25", "0.30", "0.35", "0.45"),
+    PILLS(WFX_NATVIG_NAMES, "Natural vignetting", "OFF", "0.5", "1"),
+    PILLS(WFX_RADIAL_NAMES, "Radial blur", "OFF", "0.1", "0.25", "0.5"),
+    PILLS(WFX_DISTORT_NAMES, "Barrel distortion", "OFF", "0.03", "0.06", "0.1"),
+    PILLS(g_evl.s, "Exposure (EV)", "-2.0", "-1.5", "-1.0", "-0.75", "-0.5", "-0.25", "0.0", "+0.25", "+0.5", "+0.75",
+          "+1.0", "+1.5", "+2.0"), /* O17: the PC's settings.rs, as they are */
+};
+#undef PILLS
+static void test_pctab_pills(void)
+{
+    for (const pill_want &P : PILL_WANT)
+    {
+        int n = 0;
+        while (n < 16 && P.w[n])
+            n++;
+        CHECK(P.n == n, "%s: %d pills, want %d", P.what, P.n, n);
+        for (int k = 0; k < n && k < P.n; k++)
+        {
+            CHECK(!strcmp(P.got[k], P.w[k]), "%s pill %d: \"%s\", want \"%s\"", P.what, k, P.got[k], P.w[k]);
+            CHECK(all_glyphs(MF_PILL, P.got[k]) && md_text_w(MF_PILL, P.got[k], 2.f) <= 329.f,
+                  "%s pill %d \"%s\": %.0f px, every sign drawn", P.what, k, P.got[k],
+                  (double)md_text_w(MF_PILL, P.got[k], 2.f));
+        }
+    }
+    /* the words they come from: the pill is their capitals, letter for letter */
+    CHECK(!strcmp(WFW_FOCUS[1], "The character") && WFD_FOCUS_NAMES[1] != WFW_FOCUS[1] && !strcmp(WFW_INPUT[0], "sRGB") &&
+              !strcmp(WFX_INPUT_NAMES[0], "SRGB"),
+          "pills are their own capitals, the words stay the PC's");
+    /* P7: the streak's fifth value - the tab the PC's words, the pill UDS FLARE (the PC's in capitals would fit 540 px but
+     * not beside the row's label, wf_check_page) */
+    CHECK(!strcmp(WFW_STREAK[WL_STREAK_FLARE], "Lens flare, UDS style") &&
+              !strcmp(WL_STREAK_NAMES[WL_STREAK_FLARE], "UDS FLARE") &&
+              md_text_w(MF_PILL, "LENS FLARE, UDS STYLE", 2.f) <= WF_PILL_MAX,
+          "streak: tab \"%s\", pill \"%s\"", WFW_STREAK[WL_STREAK_FLARE], WL_STREAK_NAMES[WL_STREAK_FLARE]);
+    /* #21 D3: Depth of field's second value - the tab the PC's "Cinematics only", the pill CINEMATICS: the PC's in
+     * capitals is over the pill's 329 px, and "Depth of field" would not stay whole beside it (wf_check_page) */
+    CHECK(!strcmp(WFW_DOF[WFD_DOF_CINE], "Cinematics only") && !strcmp(WFD_DOF_NAMES[WFD_DOF_CINE], "CINEMATICS") &&
+              md_text_w(MF_PILL, "CINEMATICS ONLY", 2.f) > 329.f && md_text_w(MF_PILL, "CINEMATICS", 2.f) <= 329.f,
+          "depth of field: tab \"%s\", pill \"%s\" (\"CINEMATICS ONLY\" %.0f px)", WFW_DOF[WFD_DOF_CINE],
+          WFD_DOF_NAMES[WFD_DOF_CINE], (double)md_text_w(MF_PILL, "CINEMATICS ONLY", 2.f));
 }
 static void test_trainer(void)
 {
@@ -2542,6 +2766,2711 @@ static const tr_want_row TR_WANT_ROWS[] = {
     {MD_TRO, TR_O_PEDS, "Pedestrians", "People the game puts on the street. Changes over\nabout 20 s. HIGH costs frame rate.",
      4, "GAME", "HIGH"},
 };
+/* WORLD's Lighting row (tclight.inc, the lighting handoff of 12-16 part B): only with the lighting table, never greyed by
+ * the trainer's rules, its help by the store's state, greyed when nothing can be written, TRAINER's World pill counts it
+ * at NH9IG, and md_render with it selected. Left / Right / Cross toggle it in a build without WINDYLIGHTING; in an F4
+ * build it shows the switch only and its help sends to WINDYLIGHTING (Square) (owner 12-18, menu_tr.h TR_LIGHT_RO) */
+static void test_tr_light(void)
+{
+    md_item *const O = g_tr_sub_items[MD_TRO - MD_TRP];
+    tr_page_state s = {};
+    s.state = TR_ST_READY, s.why = TR_WHY_READY, s.bound = TR_ALL_BOUND, s.season_ok = true, s.spawn_ok = true;
+    s.clock = "12.00";
+    md_build_tr_page(s);
+    int n = -1;
+    CHECK(md_page_items(MD_TRO, &n) == O && n == TR_O_NROWS, "no lighting table: WORLD keeps its %d rows (%d)",
+          TR_O_NROWS, n);
+    CHECK(TR_O_LIGHT == 8 && TR_O_LIGHT + 1 <= MD_MAX_ITEMS, "Lighting is WORLD's ninth row, within a page");
+    tr_press p0 = tr_pad_decide(MD_TRO, TR_O_LIGHT, O[TR_O_LIGHT], 0, 1, true);
+    CHECK(p0.kind == TR_PK_NONE, "no lighting table: a press on row 9 does nothing");
+    CHECK(TR_LIGHT_RO == (G6_FSR4_F4 ? 1 : 0), "WORLD's Lighting shows the switch only in an F4 build (%d)", TR_LIGHT_RO);
+    static const char *const HELP[TC_RS_COUNT] = {TR_H_LIGHT_TR, TR_H_LIGHT_TR, TR_H_LIGHT_WAIT_TR, TR_H_LIGHT_BLOCKED,
+                                                  TR_H_LIGHT_OFF, TR_H_LIGHT_LOOK};
+    CHECK(TR_LIGHT_RO || (!strcmp(TR_H_LIGHT_TR, TR_H_LIGHT) && !strcmp(TR_H_LIGHT_WAIT_TR, TR_H_LIGHT_WAIT)),
+          "no WINDYLIGHTING: WORLD's Lighting helps as before");
+    int ro_presses = 0; /* presses that did nothing on a row that is not greyed (F4: all of them) */
+    char where[96];
+    for (int st = 0; st < 4; st++)
+        for (int rs = 0; rs < TC_RS_COUNT; rs++)
+            for (int val = 0; val < 2; val++)
+            {
+                snprintf(where, sizeof(where), "state %d, lighting state %d, %s", st, rs, val ? "WINDY NATURAL" : "GAME");
+                s.state = st, s.light_shown = 1, s.light_val = val, s.light_rs = rs;
+                md_build_tr_page(s);
+                CHECK(md_page_items(MD_TRO, &n) == O && n == TR_O_NROWS + 1, "%s: WORLD has %d rows", where, n);
+                const md_item &it = O[TR_O_LIGHT];
+                const bool grey = rs == TC_RS_BLOCKED || rs == TC_RS_OFF || rs == TC_RS_HELD;
+                const int on = val && rs != TC_RS_HELD ? 1 : 0; /* WMENU3: held by a Look, not counted */
+                CHECK(it.label && !strcmp(it.label, "Lighting") && it.nvals == 2 && !strcmp(it.vals[0], "GAME") &&
+                          !strcmp(it.vals[1], "WINDY NATURAL 1.0") && it.vals[2] && !strcmp(it.vals[2], "LOOK ON"),
+                      "%s: the row", where);
+                CHECK(it.help == HELP[rs] && it.greyed == grey, "%s: help / greyed", where);
+                CHECK(grey || !TR_LIGHT_RO || strstr(it.help, "WINDYLIGHTING (Square)"),
+                      "%s: F4, its help sends to WINDYLIGHTING (Square)", where);
+                tr_check_rows(O, n, "WORLD", where, TR_O_LIGHT, TR_LIGHT_PILL_MAX);
+                CHECK(tr_page_on(s, 3) == on && g_tr_items[TR_R_WORLD].nvals == on,
+                      "%s: TRAINER's World pill counts it", where);
+                for (int d = -1; d <= 1; d++)
+                    for (int c = 0; c < 2; c++)
+                    {
+                        const tr_press p = tr_pad_decide(MD_TRO, TR_O_LIGHT, it, val, d, c != 0);
+                        const bool moves = (d || c) && !grey && !TR_LIGHT_RO;
+                        CHECK(moves ? (p.kind == TR_PK_LIGHT && p.value == (val ? 0 : 1)) : p.kind == TR_PK_NONE,
+                              "%s: d %d cross %d -> kind %d value %d", where, d, c, p.kind, p.value);
+                        ro_presses += (d || c) && !grey && p.kind == TR_PK_NONE ? 1 : 0;
+                    }
+                md_view v = {};
+                v.page = MD_TRO, v.sel = TR_O_LIGHT, v.real_fps = 40, v.gen_fps = 80;
+                v.vals[TR_O_LIGHT] = rs == TC_RS_HELD ? 2 : val; /* tc_row_view: LOOK ON shown only */
+                md_render(g_cv, v);
+            }
+    /* the wide pill leaves LIGHTING its room (as WINDYFILM's Film row, md_render's geometry) */
+    CHECK(md_text_w(MF_ROW, "LIGHTING", 0.f) + TR_LIGHT_PILL_MAX + 82.f + 20.f <= (MD_W - MD_L + 6) - (MD_L + 82),
+          "the Lighting pill leaves LIGHTING its room (%.0f + %.0f + 102 > %d)", (double)md_text_w(MF_ROW, "LIGHTING", 0.f),
+          (double)TR_LIGHT_PILL_MAX, (MD_W - MD_L + 6) - (MD_L + 82));
+    printf("Lighting: %s %.0f px of %.0f\n", TR_LIGHT_NAME, (double)md_text_w(MF_PILL, TR_LIGHT_NAME, 2.f),
+           (double)TR_LIGHT_PILL_MAX);
+    /* 4 states x 3 row states not greyed (TC_RS 0, 1, WAIT) x 2 values x 5 presses (Left, Right, Cross, Left / Right
+     * with Cross) */
+    CHECK(ro_presses == (TR_LIGHT_RO ? 4 * 3 * 2 * 5 : 0), "WORLD's Lighting: %d presses on it did nothing", ro_presses);
+    printf("WORLD's Lighting: %s (%d presses did nothing)\n", TR_LIGHT_RO ? "shown only" : "switches", ro_presses);
+    s.light_shown = 0;
+    md_build_tr_page(s);
+    CHECK(md_page_items(MD_TRO, &n) == O && n == TR_O_NROWS, "the row gone again: %d rows", n);
+}
+/* WindyFilm step 4: the WINDYFILM page (wf_menu.h) - its rows in every state, the presses, Square / Circle, the films'
+ * pills and helps at their widest (WF_LUTS=<the pack's luts folder>: the owner's films.json too), md_render */
+static void wf_fill(wf_page &g, int n, const char *name)
+{
+    g = wf_page{0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
+    for (int i = 0; i < n; i++)
+    {
+        g.e[i].id = i + 1;
+        snprintf(g.e[i].name, sizeof(g.e[i].name), "%s", name);
+        snprintf(g.e[i].file, sizeof(g.e[i].file), "%02d-X.f33", i + 1);
+        g.e[i].mono = i + 1 >= 39 && i + 1 <= 49;
+    }
+    g.n = n;
+    g.pick = wf_default_pick(g); /* as wf_set leaves it: OFF, the film ON goes to kept */
+}
+/* the WindyFilm pages' rows by id, in order, as THIET-KE-WMENU2.md 2 has them today (the lighting switch only with its
+ * table) - kept apart from wf_menu.h's WF_PAGE_IDS, so a change there shows here. The PC's Simple page as WINDYLIGHTING
+ * (Film first: the self-test plans press it; Lighting last), its Advanced page as ADVANCED · FILM and ADVANCED · LENS;
+ * its Extra effects as ADVANCED · EXTRA (LENSFX, THIET-KE-LENSFX-1217.md 8.1) */
+static const int WF_WANT[WF_NPG][MD_MAX_ITEMS + 1] = {
+    {WF_R_FILM, WF_R_HAL, WF_R_GRAIN, WF_R_LENS, WF_R_ANA, WF_R_STREAK, WF_R_DOF, WF_R_DSCALE, WF_R_LOOK, WF_R_LIGHT, -1},
+    {WF_R_STR, WF_R_CON, WF_R_HDR, WF_R_EI, WF_R_INPUT, WF_R_HALSTR, WF_R_BLOOM, WF_R_MIST, WF_R_GRAINHL, WF_R_GAUGE, -1},
+    {WF_R_LVIEW, WF_R_LENSALL, WF_R_AMT, WF_R_DSTOP, WF_R_DFOCUS, WF_R_DBOOST, WF_R_DBOOSTAT, WF_R_DQUAL, -1}, /* lensview #17 first; dofhalf last */
+    {WF_R_SSTR, WF_R_SCOL, WF_R_XCA, WF_R_XSOFT, WF_R_XVIG, WF_R_XNATVIG, WF_R_XRADIAL, WF_R_XDISTORT, WF_R_EV, -1}, /* PCTAB
+                                   * P14 (THIET-KE-PCTAB 2.4): the streak's two rows on ADVANCED · EXTRA, first, as the
+                                   * PC's Extra effects; softlens: Lens softness after the aberration, as the PC; O17:
+                                   * Exposure (EV) last */
+    {WF_R_CGPRESET, WF_R_CGMODE, WF_R_CGAMT, WF_R_CGSMOOTH, WF_R_CGFRES, WF_R_CGMETAL, WF_R_CGREACH, -1}, /* car gloss:
+                                   * ADVANCED · CARS (Car preset first, FABLE-CARPRESET) */
+};
+/* a row of WF_WANT is on its page: the lighting switch with its table, the lens's rows with WF_CAP_LENS, the depth of
+ * field's (Step B, THIET-KE-DOF-B-1217.md 8) with WF_CAP_DOF, LENSFX's vignettes with WF_CAP_VIG, its other three with
+ * WF_CAP_GEO */
+static bool wf_want_shown(int id)
+{
+    const bool lens = id == WF_R_LENS || id == WF_R_LENSALL || id == WF_R_ANA || id == WF_R_AMT || id == WF_R_LVIEW;
+    const bool dof = id == WF_R_DOF || id == WF_R_DSCALE || id == WF_R_DSTOP || id == WF_R_DFOCUS || id == WF_R_DBOOST ||
+                     id == WF_R_DBOOSTAT || id == WF_R_DQUAL;
+    const bool vig = id == WF_R_XVIG || id == WF_R_XNATVIG;
+    const bool geo = id == WF_R_XCA || id == WF_R_XRADIAL || id == WF_R_XDISTORT;
+    return (id != WF_R_LIGHT || g_wf_light_rs >= 0) && (!lens || (g_wf_caps & WF_CAP_LENS) != 0u) &&
+           (!dof || (g_wf_caps & WF_CAP_DOF) != 0u) && (!vig || (g_wf_caps & WF_CAP_VIG) != 0u) &&
+           (!geo || (g_wf_caps & WF_CAP_GEO) != 0u) && (id != WF_R_HALSTR || (g_wf_caps & WF_CAP_HALSTR) != 0u) &&
+           (id != WF_R_INPUT || (g_wf_caps & WF_CAP_INPUT) != 0u) &&
+           (id != WF_R_MIST || (g_wf_caps & WF_CAP_MIST) != 0u) && (id != WF_R_EV || (g_wf_caps & WF_CAP_EV) != 0u) &&
+           (id != WF_R_XSOFT || (g_wf_caps & WF_CAP_SOFT) != 0u) &&
+           (id != WF_R_GRAINHL || (g_wf_caps & WF_CAP_GRAINHL) != 0u) &&
+           (id != WF_R_LOOK || G6_FSR4_F4) && /* WMENU3: the Look on WINDYLIGHTING in an FSR4 build */
+           (!wfc_row(id) || (g_wf_caps & WF_CAP_CARS) != 0u); /* car gloss: with its cap */
+}
+/* the item of a row by its id, on whichever WindyFilm page has it (nullptr: on none) */
+static const md_item *wf_it(int id, int *page = nullptr)
+{
+    for (int k = 0; k < WF_NPG; k++)
+        for (int i = 0; i < g_wf_pg[k].n; i++)
+            if (g_wf_pg[k].id[i] == id)
+            {
+                if (page)
+                    *page = WF_PG_PAGE[k];
+                return &g_wf_pg[k].it[i];
+            }
+    return nullptr;
+}
+static void wf_check_page(wf_page &g, const char *where0)
+{
+    char where[160];
+    md_build_wf_page(g);
+    for (int k = 0; k < WF_NPG; k++)
+    {
+        const int page = WF_PG_PAGE[k];
+        int n = -1, want = 0;
+        for (int i = 0; WF_WANT[k][i] >= 0; i++)
+            want += wf_want_shown(WF_WANT[k][i]);
+        const md_item *it = page >= 0 ? md_page_items(page, &n) : nullptr;
+        if (page < 0)
+        {
+            CHECK(g_wf_pg[k].n == 0 && want == 0, "%s: page %d is no page but has %d rows", where0, k, g_wf_pg[k].n);
+            continue;
+        }
+        CHECK(it == g_wf_pg[k].it && n == want && n <= MD_MAX_ITEMS, "%s: page %d: %d rows, want %d", where0, page, n, want);
+        for (int i = 0, w = 0; i < n; i++, w++)
+        {
+            while (WF_WANT[k][w] >= 0 && !wf_want_shown(WF_WANT[k][w]))
+                w++;
+            CHECK(wf_row_id(page, i) == WF_WANT[k][w] && wf_row_of(page, WF_WANT[k][w]) == i,
+                  "%s: page %d place %d: id %d, want %d", where0, page, i, wf_row_id(page, i), WF_WANT[k][w]);
+        }
+        CHECK(wf_row_id(page, n) == -1 && wf_row_id(page, -1) == -1, "%s: page %d: no id past its rows", where0, page);
+        for (int r = 0; r < n; r++) /* tr_check_rows' rules, but the Film pill may be WF_PILL_MAX wide (its label is short) */
+        {
+            const int rid = wf_row_id(page, r);
+            snprintf(where, sizeof(where), "WindyFilm %s page %d row %d (id %d)", where0, page, r, rid);
+            CHECK(it[r].label && strlen(it[r].label) <= 20, "%s: label", where);
+            const char *ic = it[r].icon ? it[r].icon : "";
+            CHECK(*ic && md_glyph(MF_ICON, md_utf8(ic)), "%s: icon not in the icon face", where);
+            check_help(it[r].help, where);
+            for (int v = 0; v < it[r].nvals; v++)
+                CHECK(it[r].vals[v] && md_text_w(MF_PILL, it[r].vals[v], 2.f) <=
+                                           (rid == WF_R_FILM || rid == WF_R_LENS || rid == WF_R_LENSALL || rid == WF_R_LOOK ? WF_PILL_MAX
+                                            : rid == WF_R_LIGHT                                       ? TR_LIGHT_PILL_MAX
+                                                                                                      : 329.f),
+                      "%s: value %d \"%s\" %.0f px wide", where, v, it[r].vals[v] ? it[r].vals[v] : "",
+                      (double)md_text_w(MF_PILL, it[r].vals[v] ? it[r].vals[v] : "", 2.f));
+            if (rid != WF_R_FILM && rid != WF_R_LENS && rid != WF_R_LENSALL && rid != WF_R_LOOK && rid != WF_R_LIGHT)
+            { /* PCTAB P7 / P15: a fixed row's label whole beside its widest pill, selected or not (md_render: a selected
+               * label that does not fit goes to the regular face, its pill down to the value + 82) */
+                char caps[128];
+                float tw = 0.f;
+                for (int v = 0; v < it[r].nvals; v++)
+                    tw = md_max(tw, md_text_w(MF_PILL, it[r].vals[v] ? it[r].vals[v] : "", 2.f));
+                const float need = md_text_w(MF_ROW, md_caps(it[r].label, caps, sizeof(caps)), 0.f);
+                /* the selected room is not asked beside the one UNAVAILABLE pill of a depth of field not made: Boost
+                 * threshold is 6 px over it there since DOF-B (md_fit cuts it; not PCTAB's, left as it was) */
+                const bool none = it[r].nvals == 1 && !strcmp(it[r].vals[0], WFD_PILL_NONE);
+                const float room =
+                    none ? label_room(it[r])
+                         : fminf(label_room(it[r]), (MD_W - MD_L + 6) - 20.f - (MD_L + 82) - (float)(int)(tw + 82.f));
+                CHECK(need <= room, "%s: label \"%s\" %.1f px, room %.1f beside a %.0f px pill", where, it[r].label,
+                      (double)need, (double)room, (double)tw);
+            }
+            for (int v = 0; v < it[r].nvals; v++) /* PCTAB P1: every sign drawn (md_text skips one with no glyph) */
+                CHECK(it[r].vals[v] && all_glyphs(MF_PILL, it[r].vals[v]), "%s: value %d \"%s\" has a sign with no pill glyph",
+                      where, v, it[r].vals[v] ? it[r].vals[v] : "");
+            if (rid == WF_R_LVIEW) /* lensview #17: never greyed */
+                CHECK(!it[r].greyed, "%s: the lens's own view greyed", where);
+            else if (wf_row_cap(rid) == WF_CAP_LENS) /* the lens's rows: by the lens file alone */
+                CHECK(it[r].greyed == !wfl_ready(g) && (!it[r].greyed || it[r].help == WFL_H_NOFILE),
+                      "%s: greyed %d with %d lenses, Step A %d", where, it[r].greyed, g.nl, g_wl_live_ok);
+            else if (wfd_row(rid)) /* Step B (and dofhalf's DOF quality): by its own state alone (design 8); #21 D3:
+                                                               * CINEMATICS (file 1) opens the other five as 2 does */
+            {
+                const bool grey = g_wd_live_ok == 0 || (rid != WF_R_DOF && g.dfile == 0) ||
+                                  (rid == WF_R_DBOOSTAT && g.dboost == 0);
+                CHECK(it[r].greyed == grey &&
+                          (g_wd_live_ok == 0 ? it[r].nvals == 1 && !strcmp(it[r].vals[0], WFD_PILL_NONE)
+                                             : it[r].nvals > 1),
+                      "%s: greyed %d (want %d), %d values, made %d, file %d, boost %d", where, it[r].greyed, grey,
+                      it[r].nvals, g_wd_live_ok, g.dfile, g.dboost);
+            }
+            else if (wfx_row(rid)) /* LENSFX: never greyed (any chain with FSR4's last pass) */
+                CHECK(!it[r].greyed && it[r].nvals > 1, "%s: LENSFX's row greyed %d, %d values", where, it[r].greyed,
+                      it[r].nvals);
+            else if (wfc_row(rid)) /* car gloss: by the worker's flags alone, never by the films */
+            {
+                const bool kill = (g.cgflags & (int)(WFC_VF_KILL | WFC_VF_NOSTATE)) != 0;
+                const bool grey = rid == WF_R_CGPRESET ? kill || wfc_pick(g) == CG_PICK_PARAMS
+                                  : rid == WF_R_CGMODE ? kill
+                                                       : (g.cgflags & (int)WFC_VF_PARAMS) != 0 || wfc_pick(g) == CG_PICK_INI;
+                CHECK(it[r].greyed == grey && it[r].nvals > 1, "%s: car row greyed %d (want %d), flags %#x", where,
+                      it[r].greyed, grey, g.cgflags);
+            }
+            else if (rid == WF_R_LOOK) /* WMENU3: by its own state (lk_look_item), never by the films */
+                CHECK(it[r].greyed == (it[r].nvals == 1), "%s: the Look greyed only when UNAVAILABLE", where);
+            else if (rid == WF_R_GRAINHL) /* grainhl: with no films, or the grain not Even (its own help) */
+                CHECK(it[r].greyed == (g.n <= 0 || !wf_grain_even_on(g)) &&
+                          it[r].help == (g.n <= 0 ? WF_H_NONE : wf_grain_even_on(g) ? WF_H_GRAINHL : WF_H_GRAINHL_NA),
+                      "%s: Even grain in highlights greyed %d with %d films, grain %d", where, it[r].greyed, g.n, g.grain);
+            else if (rid != WF_R_LIGHT) /* WMENU3 L3: a Look's hold greys Film too */
+                CHECK(it[r].greyed == (g.n <= 0 || (rid == WF_R_FILM && g_wf_hold)) && (g.n > 0 || it[r].help == WF_H_NONE),
+                      "%s: greyed %d with %d films, hold %d", where, it[r].greyed, g.n, g_wf_hold);
+            CHECK(strcmp(it[r].label, "Stock") != 0 && strcmp(it[r].label, "Grain stock") != 0, "%s: no Stock row", where);
+        }
+        for (int sel = 0; sel < n; sel++)
+        {
+            md_view v = {};
+            v.page = page, v.sel = sel, v.real_fps = 40, v.gen_fps = 80;
+            for (int r = 0; r < n; r++)
+                v.vals[r] = wf_row_id(page, r) == WF_R_LIGHT ? 1 : wf_row_val(g, wf_row_id(page, r));
+            for (int r = 0; r < n; r++)
+            {
+                const md_item &I = it[r];
+                CHECK(I.nvals <= 1 || (v.vals[r] >= 0 && v.vals[r] < I.nvals), "WindyFilm %s page %d sel %d: row %d's value %d of %d",
+                      where0, page, sel, r, v.vals[r], I.nvals);
+            }
+            md_render(g_cv, v);
+        }
+    }
+    /* the row's geometry (menu_draw.h md_render): selected, a label the bold face has no room for is drawn in the
+     * regular one and the pill narrows to its value + 82 - "FILM" then still whole beside the widest pill */
+    CHECK(md_text_w(MF_ROW, "FILM", 0.f) + WF_PILL_MAX + 82.f + 20.f <= (MD_W - MD_L + 6) - (MD_L + 82),
+          "the widest Film pill leaves FILM its room (%.0f + %.0f + 102 > %d)", (double)md_text_w(MF_ROW, "FILM", 0.f),
+          (double)WF_PILL_MAX, (MD_W - MD_L + 6) - (MD_L + 82));
+    const md_item *F = wf_it(WF_R_FILM), *S = wf_it(WF_R_STR), *C = wf_it(WF_R_CON), *H = wf_it(WF_R_HDR),
+                  *E = wf_it(WF_R_EI), *G = wf_it(WF_R_GRAIN), *U = wf_it(WF_R_GAUGE), *A = wf_it(WF_R_HAL),
+                  *B = wf_it(WF_R_BLOOM), *K = wf_it(WF_R_STREAK), *KS = wf_it(WF_R_SSTR), *KC = wf_it(WF_R_SCOL);
+    int fp = -1;
+    CHECK(F && S && C && H && E && G && U && A && B && K && KS && KC && wf_it(WF_R_FILM, &fp) && fp == MD_WF &&
+              wf_row_id(MD_WF, 0) == WF_R_FILM,
+          "%s: every row on a page, Film first on WINDYLIGHTING", where0);
+    if (!(F && S && C && H && E && G && U && A && B && K && KS && KC))
+        return;
+    CHECK(WF_NROWS == 9 && !strcmp(G->label, "Film grain") && G->nvals == 8 && !strcmp(G->vals[0], "OFF") &&
+              !strcmp(G->vals[3], "STRONG") && !strcmp(G->vals[4], "EVEN, FINE") && !strcmp(G->vals[6], "EVEN, STRONG") &&
+              !strcmp(G->vals[7], "LAB") && !strcmp(U->label, "Film gauge") && U->nvals == 4 &&
+              !strcmp(U->vals[WF_GAUGE_DEF], "35 MM"),
+          "%s: the grain rows (step 5a, 5d: Even x 3 and Lab; no Stock row since 12-16: the film's)", where0);
+    CHECK(!strcmp(A->label, "Halation") && A->nvals == 5 && !strcmp(A->vals[0], "OFF") && !strcmp(A->vals[2], "TIGHT") &&
+              !strcmp(A->vals[3], "WRAP") && !strcmp(A->vals[4], "LAB") && !strcmp(B->label, "Film bloom") && B->nvals == 5 &&
+              !strcmp(B->vals[0], "OFF") && !strcmp(B->vals[3], "STRONG") && !strcmp(B->vals[4], "LAB"),
+          "%s: the halation and bloom rows (step 5b; 5e: LAB last; LENSFX 7.3: WRAP 3, the PC's order)", where0);
+    CHECK(!strcmp(F->label, "Film") && F->nvals == 1 &&
+              (g_wf_hold && g.n > 0 ? !strcmp(F->vals[0], WF_FILM_HELD) : F->vals[0] == g.pill) &&
+              !strcmp(S->label, "Film colour strength") && /* PCTAB P15: the PC's row names */
+              S->nvals == 5 && !strcmp(S->vals[0], "30 %") && !strcmp(S->vals[3], "85 %") && !strcmp(S->vals[4], "100 %") &&
+              !strcmp(C->label, "Film contrast") && C->nvals == 5 && !strcmp(H->label, "HDR contrast") && H->nvals == 5 &&
+              !strcmp(H->vals[WF_HDR_DEF], "100 %") && !strcmp(H->vals[0], "70 %") && !strcmp(C->vals[WF_CON_DEF], "50 %") &&
+              !strcmp(C->vals[0], "0 %") && !strcmp(E->label, "Film exposure") && E->nvals == 10 && !strcmp(E->vals[3], "0") &&
+              !strcmp(E->vals[0], "-1 EV") && !strcmp(E->vals[9], "+2 EV"),
+          "%s: the rows", where0);
+    CHECK(!strcmp(K->label, "Anamorphic streak") && K->nvals == 5 && !strcmp(K->vals[0], "OFF") && !strcmp(K->vals[3], "LONG") &&
+              !strcmp(K->vals[4], "UDS FLARE") && !strcmp(K->help, g.n <= 0 ? WF_H_NONE : g.streak == WL_STREAK_FLARE ? WL_H_FLARE : WL_H_STREAK) &&
+              !strcmp(KS->label, "Streak strength") && KS->nvals == 6 && !strcmp(KS->vals[WL_SSTR_DEF], "1") && !strcmp(KS->vals[0], "0.25") &&
+              !strcmp(KS->vals[3], "1.5") && !strcmp(KS->vals[5], "3") &&
+              !strcmp(KC->label, "Streak colour") && KC->nvals == 3 && !strcmp(KC->vals[0], "BLUE") &&
+              !strcmp(KC->vals[2], "AMBER"),
+          "%s: the streak rows", where0);
+}
+/* the streak's rows (step 5c): presses, picks, publishing */
+static void test_windylens(void)
+{
+    static wf_page g;
+    wf_fill(g, 0, "");
+    wf_check_page(g, "streak, no films.json");
+    for (int r = WF_R_STREAK; r <= WF_R_SCOL; r++)
+        for (int d = -1; d <= 1; d++)
+            CHECK(!wf_press(g, r, d, true) && !wf_press(g, r, d, false) && g.streak == 0 && g.sstr == WL_SSTR_DEF &&
+                      g.scol == 0,
+                  "no films.json: streak row %d d %d moves nothing", r, d);
+    wf_fill(g, 72, "Cine Natural");
+    CHECK(g.streak == 0 && g.sstr == WL_SSTR_DEF && g.scol == 0, "streak defaults: OFF, 100 %%, blue");
+    wf_check_page(g, "streak, 72 films");
+    for (int row = WF_R_STREAK; row <= WF_R_SCOL; row++)
+    {
+        int &v = row == WF_R_STREAK ? g.streak : row == WF_R_SSTR ? g.sstr : g.scol;
+        const int m = row == WF_R_STREAK ? WL_NSTREAK : row == WF_R_SSTR ? WL_NSSTR : WL_NSCOL;
+        v = 0;
+        CHECK(!wf_press(g, row, -1, false) && v == 0, "streak row %d: Left at the first: nothing", row);
+        for (int k = 1; k < m; k++)
+            CHECK(wf_press(g, row, 1, false) && v == k && wf_row_val(g, row) == k, "streak row %d: Right to %d", row, k);
+        CHECK(!wf_press(g, row, 1, false) && v == m - 1, "streak row %d: Right at the last: nothing", row);
+        CHECK(wf_press(g, row, 0, true) && v == 0 && wf_press(g, row, 0, true) && v == 1, "streak row %d: Cross round", row);
+        char where[64];
+        snprintf(where, sizeof(where), "streak row %d pressed", row);
+        wf_check_page(g, where);
+    }
+    CHECK(!wf_press(g, WF_R_LIGHT, 1, false) && !wf_press(g, -1, 1, false) && !wf_press(g, WF_NIDS, 1, false),
+          "no pick for the lighting switch or an id past them");
+    wf_set_streak(g, 1, 9, 0);
+    CHECK(g.sstr == WL_NSSTR - 1, "wf_set_streak: a strength past 3 is 3 (%d)", g.sstr);
+    wf_set_streak(g, 7, -3, 9);
+    CHECK(g.streak == 4 && g.sstr == 0 && g.scol == 2, "wf_set_streak clamps (%d %d %d)", g.streak, g.sstr, g.scol);
+    wf_set_streak(g, WL_STREAK_FLARE, 3, 1); /* the flare: published as 4, its help on the page */
+    wf_publish(g);
+    CHECK(g_wf_live_streak == 4 && g_wf_live_sstr == 3, "wf_publish: the flare as 4");
+    wf_check_page(g, "streak UDS FLARE");
+    wf_set_streak(g, 2, 4, 1);
+    const int s0 = g_wf_live_seq;
+    wf_publish(g);
+    CHECK(g_wf_live_seq == s0 + 1 && g_wf_live_streak == 2 && g_wf_live_sstr == 4 && g_wf_live_scol == 1,
+          "wf_publish: streak NORMAL, 2, own colour");
+    wf_set_streak(g, 0, WL_SSTR_DEF, 0);
+    wf_publish(g);
+    CHECK(g_wf_live_streak == 0 && g_wf_live_sstr == WL_SSTR_DEF && g_wf_live_scol == 0, "wf_publish: back to the defaults");
+}
+/* lens Step A's rows (C3, THIET-KE-WMENU2.md 6), made-up lens names only: the lists' parsers, the rows behind
+ * WF_CAP_LENS, the steps, OFF / ON, the extra entry, the greying, the files' values */
+static const char *const WFL_T_LIST = "\xef\xbb\xbf"
+                                      "1\tAlpha 50 Prime\tAlpha 50mm long name\r\n"
+                                      "2\tBeta Wide 24\tlong\n"
+                                      "\n"
+                                      "x\tBroken\n"
+                                      "3 Gamma no tab\n"
+                                      "0\tZero\n"
+                                      "161\tTooBig\n"
+                                      "-4\tNegative\n"
+                                      "2\tA second two\n"
+                                      "5\t\tno name\n"
+                                      "7\tCatseye f/0.95 \xc3\xa9t\xc3\xa9\n"
+                                      "9\tWwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\n"
+                                      "12\tAlpha 50 Second\n"
+                                      "15\tDelta Tele 135";
+static const char *const WFL_T_SHORT = "Natural, Alpha\tAlpha 50\n"
+                                       "Wide\tBeta\r\n"
+                                       "Nothing\tZeta\n"
+                                       "Again\tAlpha 50 S\n"
+                                       "Twice\tAlpha\n"
+                                       "\tBeta\n"
+                                       "NoTab\n"
+                                       "Empty start\t\n";
+static void wfl_fill(wf_page &g, const char *list, const char *shrt)
+{
+    g.nl = list ? wfl_list_parse(list, strlen(list), g.l, WFL_MAX) : 0;
+    g.ns = shrt && g.nl > 0 ? wfl_short_parse(shrt, strlen(shrt), g.l, g.nl, g.s, WFL_SHORT_MAX) : 0;
+}
+/* trioplan (notes-2/trioplan FABLE-TRIOPLAN-DESIGN.md 3.3): the extra lenses' lists after the owner's (xlist.tsv,
+ * xshort.tsv), made-up names only */
+static void test_wf_lens_extra(void)
+{
+    static wf_page g;
+    static wfl_ent l0[WFL_MAX];
+    static wfl_short s0[WFL_SHORT_MAX];
+    static wfl_look k0[WFL_LOOKS_MAX];
+    const uint32_t caps0 = g_wf_caps;
+    const int live0 = g_wl_live_ok;
+    /* no xlist.tsv / xshort.tsv (nothing read, or an empty file): the lists byte for byte as before */
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    memcpy(l0, g.l, sizeof l0), memcpy(s0, g.s, sizeof s0), memcpy(k0, g.lk, sizeof k0);
+    CHECK(wfl_list_more("", 0, g.l, g.nl, WFL_MAX, WFL_X_BASE) == 6 && !memcmp(l0, g.l, sizeof l0) &&
+              wfl_short_more("", 0, g.l, g.nl, g.s, g.ns, WFL_SHORT_MAX, WFL_X_BASE) == 3 && !memcmp(s0, g.s, sizeof s0) &&
+              wfl_looks_more("", 0, g.lk, g.nlk, WFL_LOOKS_MAX, g.l, g.nl, WFL_X_BASE) == 0 && !memcmp(k0, g.lk, sizeof k0),
+          "extra: no files, the lists byte for byte");
+    /* xlist.tsv: after the owner's; a number under 145, one seen before, past 160 dropped; the tail zero */
+    static const char *const XL = "145\tTrioplan Test 100\tlong\n"
+                                  "7\tLow Number\n"
+                                  "146\tSecond Extra\r\n"
+                                  "145\tA second 145\n"
+                                  "161\tTooBig\n"
+                                  "160\tLast Extra\n";
+    const int nl0 = g.nl;
+    g.nl = wfl_list_more(XL, strlen(XL), g.l, g.nl, WFL_MAX, WFL_X_BASE);
+    bool tail0 = true;
+    for (int i = g.nl; i < WFL_MAX; i++)
+        tail0 = tail0 && g.l[i].num == 0 && g.l[i].name[0] == 0;
+    CHECK(g.nl == 9 && !memcmp(l0, g.l, sizeof(wfl_ent) * (size_t)nl0) && g.l[6].num == 145 &&
+              !strcmp(g.l[6].name, "Trioplan Test 100") && g.l[7].num == 146 && g.l[8].num == 160 && tail0,
+          "xlist.tsv: %d lenses, the extras 145 146 160 after the owner's six", g.nl);
+    /* xshort.tsv: the look appended; a line naming one of the owner's lenses, a second look of 145 dropped */
+    static const char *const XS = "Soap bubble\tTrioplan Test\n"
+                                  "Steal\tAlpha 50\n"
+                                  "Again\tTrioplan\n"
+                                  "Last\tLast Extra\n";
+    g.ns = wfl_short_more(XS, strlen(XS), g.l, g.nl, g.s, g.ns, WFL_SHORT_MAX, WFL_X_BASE);
+    CHECK(g.ns == 5 && !memcmp(s0, g.s, sizeof(wfl_short) * 3) && g.s[3].at == 6 && !strcmp(g.s[3].look, "Soap bubble") &&
+              g.s[4].at == 8 && g.s[5].at == 0 && g.s[5].look[0] == 0,
+          "xshort.tsv: %d looks, Soap bubble -> 145 and Last -> 160 after the owner's three", g.ns);
+    /* its looks: two columns none; a four-column one kept unless one of the owner's names starts so */
+    static const char *const XK = "Soap bubble\tTrioplan Test\t0.5\t0.3\n"
+                                  "Steal\tAlpha\t1\t0.5\n";
+    CHECK(wfl_looks_more(XS, strlen(XS), g.lk, 0, WFL_LOOKS_MAX, g.l, g.nl, WFL_X_BASE) == 0, "xshort.tsv, two columns: no look");
+    CHECK(wfl_looks_more(XK, strlen(XK), g.lk, 0, WFL_LOOKS_MAX, g.l, g.nl, WFL_X_BASE) == 1 &&
+              !strcmp(g.lk[0].start, "Trioplan Test") && g.lk[1].start[0] == 0,
+          "xshort.tsv's looks: one that could reach an owner's lens dropped");
+    /* a number of the owner's list at 145 keeps it: the extra 145 dropped */
+    {
+        static wfl_ent l[WFL_MAX];
+        static const char *const OWN = "1\tOne\n145\tOwners Own\n";
+        const int n = wfl_list_parse(OWN, strlen(OWN), l, WFL_MAX);
+        CHECK(wfl_list_more(XL, strlen(XL), l, n, WFL_MAX, WFL_X_BASE) == 4 && !strcmp(l[1].name, "Owners Own") &&
+                  l[2].num == 146 && l[3].num == 160,
+              "an owner's 145 stays his");
+    }
+    /* the cap held: an owner's 1..144 and 16 extras fill 160; a smaller cap cuts the extras */
+    {
+        static char big[200 * 16];
+        static wfl_ent l[WFL_MAX];
+        int o = 0, x = 0;
+        static char xl[32 * 16];
+        for (int i = 1; i <= 144; i++)
+            o += snprintf(big + o, sizeof(big) - (size_t)o, "%d\tLens %d\n", i, i);
+        for (int i = 145; i <= 161; i++)
+            x += snprintf(xl + x, sizeof(xl) - (size_t)x, "%d\tExtra %d\n", i, i);
+        const int n = wfl_list_parse(big, (size_t)o, l, WFL_MAX);
+        CHECK(n == 144 && wfl_list_more(xl, (size_t)x, l, n, WFL_MAX, WFL_X_BASE) == WFL_MAX && l[WFL_MAX - 1].num == WFL_MAX,
+              "the cap: 144 + 16 = 160");
+        CHECK(wfl_list_more(xl, (size_t)x, l, 140, 150, WFL_X_BASE) == 150 && l[149].num == 154, "the cap: 150");
+        CHECK(wfl_list_more(xl, (size_t)x, l, WFL_MAX, WFL_MAX, WFL_X_BASE) == WFL_MAX, "a full list: nothing added");
+    }
+    /* a pick of 145 sets no look row (xshort.tsv's two columns); it runs */
+    g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG;
+    g_wl_live_ok = 1;
+    g.nlk = wfl_looks_more(XS, strlen(XS), g.lk, 0, WFL_LOOKS_MAX, g.l, g.nl, WFL_X_BASE);
+    wfl_set(g, 0, 100, 100);
+    g.xca = 3, g.xvig = 2;
+    wfl_set(g, 145, 100, 100);
+    CHECK(wfl_live(g) == 145 && !wfl_looks_apply(g, 0) && g.xca == 3 && g.xvig == 2, "a pick of 145: no look row moved");
+    wf_check_page(g, "lens, the extra 145");
+    g_wf_caps = caps0;
+    g_wl_live_ok = live0;
+}
+/* biotar (notes-2/biotar FABLE-BIOTAR-DESIGN.md 6): a second extra lens, 146, after 145; its five-column look line sets
+ * aberration, vignette and softness at its pick, 145's two-column line none; made-up names only */
+static void test_wf_lens_bio(void)
+{
+    static wf_page g;
+    const uint32_t caps0 = g_wf_caps;
+    const int live0 = g_wl_live_ok;
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    const int nl0 = g.nl, ns0 = g.ns;
+    static const char *const XL = "145\tRound Test 100 f2.8 (made up)\tlong\n"
+                                  "146\tSwirl Test 75 f1.5 (made up)\tlong, two\n";
+    static const char *const XS = "Bubble\tRound Test 100 f2.8\n"
+                                  "Swirl, Test 75\tSwirl Test 75 f1.5\t1\t0.45\t0.15\n";
+    g.nl = wfl_list_more(XL, strlen(XL), g.l, g.nl, WFL_MAX, WFL_X_BASE);
+    CHECK(g.nl == nl0 + 2 && g.l[nl0].num == 145 && g.l[nl0 + 1].num == 146 &&
+              !strcmp(g.l[nl0 + 1].name, "Swirl Test 75 f1.5 (made up)"),
+          "xlist.tsv, two lines: 146 after 145 (%d lenses)", g.nl);
+    g.ns = wfl_short_more(XS, strlen(XS), g.l, g.nl, g.s, g.ns, WFL_SHORT_MAX, WFL_X_BASE);
+    CHECK(g.ns == ns0 + 2 && g.s[ns0].at == nl0 && g.s[ns0 + 1].at == nl0 + 1 && !strcmp(g.s[ns0 + 1].look, "Swirl, Test 75"),
+          "xshort.tsv: the five-column line names 146 in the short list (%d)", g.ns);
+    g.nlk = wfl_looks_more(XS, strlen(XS), g.lk, 0, WFL_LOOKS_MAX, g.l, g.nl, WFL_X_BASE);
+    CHECK(g.nlk == 1 && !strcmp(g.lk[0].start, "Swirl Test 75 f1.5") && g.lk[0].ca == 100 && g.lk[0].vig == 45 &&
+              g.lk[0].soft == 15,
+          "xshort.tsv's looks: 146's five columns a look, 145's two none (%d)", g.nlk);
+    /* the picks: 145 moves no row, 146 sets its look; OFF and back to 145 change nothing */
+    g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG | WF_CAP_SOFT;
+    g_wl_live_ok = 1;
+    wfl_set(g, 0, 100, 100);
+    g.xca = 1, g.xvig = 1, g.xsoft = 1;
+    wfl_set(g, 145, 100, 100);
+    CHECK(wfl_live(g) == 145 && !wfl_looks_apply(g, 0) && g.xca == 1 && g.xvig == 1 && g.xsoft == 1, "a pick of 145: no look");
+    wfl_set(g, 146, 100, 100);
+    CHECK(wfl_live(g) == 146 && wfl_looks_apply(g, 145) && WFX_CA_X100[g.xca] == 100 && WFX_VIG_X100[g.xvig] == 45 &&
+              WFX_SOFT_X100[g.xsoft] == 15,
+          "a pick of 146: aberration 1, vignette 0.45, softness 0.15 (%d %d %d)", g.xca, g.xvig, g.xsoft);
+    wf_check_page(g, "lens, the extra 146");
+    wfl_set(g, 145, 100, 100);
+    CHECK(!wfl_looks_apply(g, 146) && WFX_VIG_X100[g.xvig] == 45, "back to 145: the rows kept");
+    /* a vignette of 0.40 is a tie of the row's 0.35 and 0.45: the nearest keeps the first, 0.35 (the tool writes 0.45) */
+    CHECK(WFX_VIG_X100[wf_nearest(WFX_VIG_X100, WFX_NVIG, 40)] == 35, "0.40 to the row: 0.35");
+    /* the tool's two-column line for 146 (--bio-no-look): no look, the pick moves nothing */
+    static const char *const X2 = "Bubble\tRound Test 100 f2.8\nSwirl, Test 75\tSwirl Test 75 f1.5\n";
+    g.nlk = wfl_looks_more(X2, strlen(X2), g.lk, 0, WFL_LOOKS_MAX, g.l, g.nl, WFL_X_BASE);
+    wfl_set(g, 0, 100, 100);
+    g.xca = 1, g.xvig = 1, g.xsoft = 1;
+    wfl_set(g, 146, 100, 100);
+    CHECK(g.nlk == 0 && wfl_live(g) == 146 && !wfl_looks_apply(g, 0) && g.xca == 1 && g.xvig == 1 && g.xsoft == 1,
+          "a two-column line for 146: no look");
+    g_wf_caps = caps0;
+    g_wl_live_ok = live0;
+}
+static void test_wf_lens(void)
+{
+    static wf_page g;
+    /* list.tsv */
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    static const int NUMS[6] = {1, 2, 7, 9, 12, 15};
+    CHECK(g.nl == 6, "list.tsv: %d lenses (BOM, CRLF, blank, broken, 0, 161, -4, a second 2, no name skipped)", g.nl);
+    for (int i = 0; i < 6 && i < g.nl; i++)
+        CHECK(g.l[i].num == NUMS[i], "list.tsv lens %d: number %d", i, g.l[i].num);
+    CHECK(!strcmp(g.l[0].name, "Alpha 50 Prime") && !strcmp(g.l[1].name, "Beta Wide 24") &&
+              strlen(g.l[3].name) == WFL_NAME - 1u && !strcmp(g.l[5].name, "Delta Tele 135"),
+          "list.tsv names: the second column, cut to 40, the last line with no newline");
+    {
+        static char big[200 * 16];
+        int o = 0;
+        for (int i = 1; i <= 200; i++)
+            o += snprintf(big + o, sizeof(big) - (size_t)o, "%d\tLens %d\n", i, i);
+        static wfl_ent b[WFL_MAX];
+        CHECK(wfl_list_parse(big, (size_t)o, b, WFL_MAX) == WFL_MAX && b[WFL_MAX - 1].num == WFL_MAX,
+              "list.tsv of 200 lines: the first 160");
+        CHECK(wfl_list_parse(big, (size_t)o, b, 10) == 10, "list.tsv: no more than cap");
+        CHECK(wfl_list_parse("", 0, b, WFL_MAX) == 0 && wfl_list_parse("\xef\xbb\xbf", 3, b, WFL_MAX) == 0,
+              "list.tsv empty: none");
+    }
+    /* short.tsv */
+    CHECK(g.ns == 3 && g.s[0].at == 0 && !strcmp(g.s[0].look, "Natural, Alpha") && g.s[1].at == 1 && g.s[2].at == 4 &&
+              !strcmp(g.s[2].look, "Again"),
+          "short.tsv: %d looks, the first lens whose name starts so; no match, a lens twice, empty fields dropped", g.ns);
+    /* the rows are not there without WF_CAP_LENS, and nothing is published */
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    g_wf_caps = 0;
+    wfl_set(g, 7, 150, 50);
+    wf_check_page(g, "lens, caps 0");
+    CHECK(wf_row_of(MD_WF, WF_R_LENS) < 0 && wf_row_of(MD_WF, WF_R_ANA) < 0 && wf_row_of(MD_WL, WF_R_LENSALL) < 0 &&
+              wf_row_of(MD_WL, WF_R_AMT) < 0 && g_wf_pg[WF_PG_WL].n == 0 && wf_row_of(MD_WX, WF_R_SSTR) == 0 &&
+              wf_row_of(MD_WX, WF_R_SCOL) == 1,
+          "caps 0: no lens row, ADVANCED LENS empty, the streak's rows on ADVANCED EXTRA (P14)");
+    CHECK(!wf_press(g, WF_R_LENS, 1, false) && !wf_press(g, WF_R_ANA, 1, false) && g.lnum == 7,
+          "caps 0: a lens press does nothing");
+    wf_publish(g);
+    CHECK(g_wf_live_lens == 0, "caps 0: no lens published (%d)", g_wf_live_lens);
+    /* with the lens: the places (THIET-KE-WMENU2.md 10) */
+    g_wf_caps = WF_CAP_LENS;
+    g_wl_live_ok = -1;
+    wfl_set(g, 0, 100, 100);
+    wf_check_page(g, "lens, no lens picked");
+    CHECK(wf_row_of(MD_WF, WF_R_LENS) == 3 && wf_row_of(MD_WF, WF_R_ANA) == 4 && wf_row_of(MD_WF, WF_R_STREAK) == 5 &&
+              wf_row_of(MD_WL, WF_R_LVIEW) == 0 && wf_row_of(MD_WL, WF_R_LENSALL) == 1 && wf_row_of(MD_WL, WF_R_AMT) == 2 &&
+              wf_row_of(MD_WX, WF_R_SSTR) == 0,
+          "WF_CAP_LENS: Lens 3, Anamorphic 4 on WINDYLIGHTING; the lens's own view 0, All lenses 1, Lens amount 2 on "
+          "ADVANCED LENS");
+    CHECK(!strcmp(g.lpill, "NONE, ROUND BOKEH") && !strcmp(g.apill, "OFF") && g.ana == 0 && g.amt == WFL_AMT_DEF &&
+              md_pill_off(g.lpill) && md_pill_off(g.apill) && !md_pill_off("NATURAL ALPHA") &&
+              strstr(g.lhelp, "None, round bokeh. Cross: the list"),
+          "no lens: NONE, ROUND BOKEH (grey as OFF; P10), All lenses OFF, anamorphic OFF, 100 %%: \"%s\"", g.lhelp);
+    /* Lens: the short list, round; from none its first, ON */
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lon && g.lnum == 1 && wfl_live(g) == 1, "Lens Right from none: %d", g.lnum);
+    wf_check_page(g, "lens 1");
+    CHECK(!strcmp(g.lpill, "NATURAL ALPHA") && !strcmp(g.apill, "1 ALPHA 50 PRIME"), "lens 1: \"%s\" / \"%s\"", g.lpill, g.apill);
+    /* PCTAB P10: the PC's one list - the looks (1, 2, 12), then every other lens in the list's order (7, 9, 15) */
+    {
+        static const int ORDER[6] = {1, 2, 12, 7, 9, 15};
+        CHECK(wfl_simple_n(g) == 6, "Lens row: %d entries", wfl_simple_n(g));
+        for (int i = 0; i < 6; i++)
+            CHECK(wfl_simple_num(g, i) == ORDER[i] && wfl_simple_of(g, ORDER[i]) == i, "Lens entry %d: lens %d (%d)", i,
+                  ORDER[i], wfl_simple_num(g, i));
+        CHECK(wfl_simple_num(g, 6) == 0 && wfl_simple_num(g, -1) == 0 && wfl_simple_of(g, 99) == -1 &&
+                  wfl_simple_of(g, 0) == -1 && wfl_simple_at(g, 6) == -1,
+              "Lens entries: none past the ends");
+        for (int i = 1; i < 6; i++)
+            CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == ORDER[i], "Lens Right: %d (%d)", ORDER[i], g.lnum);
+        wf_check_page(g, "lens 15 on the Lens row");
+        CHECK(!strcmp(g.lpill, "DELTA TELE 135") && strstr(g.lhelp, "Delta Tele 135, 6 of 6.") &&
+                  strstr(g.lhelp, "Lens 15: Delta Tele 135. Cross: none."),
+              "a lens that is no look: its name, no number: \"%s\" / \"%s\"", g.lpill, g.lhelp);
+        CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 1 && wf_press(g, WF_R_LENS, -1, false) && g.lnum == 15 &&
+                  wf_press(g, WF_R_LENS, -1, false) && g.lnum == 9 && wf_press(g, WF_R_LENS, -1, false) && g.lnum == 7 &&
+                  wf_press(g, WF_R_LENS, -1, false) && g.lnum == 12,
+              "Lens: round to 1, Left to 15, 9, 7, 12 (%d)", g.lnum);
+        wf_check_page(g, "lens 12, a look");
+        CHECK(!strcmp(g.lpill, "AGAIN") && strstr(g.lhelp, "Again, 3 of 6."), "a look: its look: \"%s\"", g.lpill);
+    }
+    /* Cross OFF / ON keeps the lens; the file's sign */
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && !g.lon && g.lnum == 12 && wfl_file_id(g) == -12 && wfl_live(g) == 0,
+          "Cross: OFF, 12 kept");
+    wf_check_page(g, "lens 12 OFF");
+    CHECK(!strcmp(g.lpill, "NONE, ROUND BOKEH") && strstr(g.lhelp, "None, round bokeh. Cross: back to Again.") &&
+              strstr(g.ahelp, "back to 12"),
+          "none: \"%s\"", g.lhelp);
+    CHECK(wf_press(g, WF_R_LENSALL, 0, true) && g.lon && g.lnum == 12 && wfl_file_id(g) == 12, "Cross on All lenses: ON 12");
+    /* All lenses: every lens, round, "<number> NAME"; the Lens row shows the same lens by its name alone (P10) */
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 15 && wfl_simple_n(g) == 6,
+          "All lenses Right: 15 (%d), the Lens row still %d entries", g.lnum, wfl_simple_n(g));
+    wf_check_page(g, "lens 15 from All lenses");
+    CHECK(!strcmp(g.lpill, "DELTA TELE 135") && !strcmp(g.apill, "15 DELTA TELE 135"), "Lens \"%s\", All lenses \"%s\"",
+          g.lpill, g.apill);
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 1, "Lens Right from the last: the first (%d)", g.lnum);
+    CHECK(wf_press(g, WF_R_LENS, -1, false) && g.lnum == 15 && wf_press(g, WF_R_LENS, -1, false) && g.lnum == 9 &&
+              wf_press(g, WF_R_LENS, -1, false) && g.lnum == 7 && wf_press(g, WF_R_LENS, -1, false) && g.lnum == 12,
+          "Lens Left: 15, 9, 7, then the last look, 12 (%d)", g.lnum);
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 15 && wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 1 &&
+              wf_press(g, WF_R_LENSALL, -1, false) && g.lnum == 15,
+          "All lenses round: 15 -> 1 -> 15");
+    for (int k = 0; k < 6; k++)
+        wf_press(g, WF_R_LENSALL, 1, false);
+    CHECK(g.lnum == 15, "All lenses: six Rights back to 15");
+    for (int k = 0; k < 6; k++) /* every lens's pills and helps */
+    {
+        wf_press(g, WF_R_LENSALL, 1, false);
+        char w[48];
+        snprintf(w, sizeof(w), "lens %d", g.lnum);
+        wf_check_page(g, w);
+        CHECK(md_text_w(MF_PILL, g.lpill, 2.f) <= WF_PILL_MAX && md_text_w(MF_PILL, g.apill, 2.f) <= WF_PILL_MAX,
+              "%s: pills within %g px", w, (double)WF_PILL_MAX);
+        for (const char *q = g.apill; *q; q++)
+            CHECK(strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -.+&%:", *q), "%s: '%c' in the pill", w, *q);
+    }
+    /* Anamorphic, Lens amount */
+    g.ana = 0;
+    CHECK(!wf_press(g, WF_R_ANA, -1, false) && wf_press(g, WF_R_ANA, 1, false) && g.ana == 1 &&
+              wf_press(g, WF_R_ANA, 0, true) && g.ana == 2,
+          "Anamorphic: Left at OFF nothing, Right 1.33X, Cross 1.5X");
+    for (int k = 0; k < 9; k++)
+        wf_press(g, WF_R_AMT, 1, false);
+    CHECK(g.amt == WFL_NAMT - 1 && !wf_press(g, WF_R_AMT, 1, false) && wf_press(g, WF_R_AMT, 0, true) && g.amt == 0,
+          "Lens amount: held at 200 %%, Cross round to 25 %%");
+    /* the files' values */
+    wfl_set(g, -7, 140, 160);
+    CHECK(g.lnum == 7 && !g.lon && g.ana == 1 && g.amt == 4, "files -7 / 140 / 160: OFF 7 kept, 1.33X, 150 %%");
+    wfl_set(g, 99, 100, 100);
+    CHECK(g.lnum == 99 && !g.lon && wfl_file_id(g) == -99 && wfl_live(g) == 0, "a lens not in the list: OFF, kept");
+    wfl_set(g, 9, 200, 25);
+    wf_check_page(g, "lens 9, the longest name");
+    wf_publish(g);
+    CHECK(g_wf_live_lens == 9 && g_wf_live_ana == 200 && g_wf_live_amt == 25, "wf_publish: lens 9, x2, 25 %%");
+    /* Step A refuses its file: the lens rows grey, the film's do not */
+    g_wl_live_ok = 0;
+    wf_check_page(g, "lens, Step A said no");
+    CHECK(!wf_press(g, WF_R_LENS, 1, false) && !wf_press(g, WF_R_AMT, 1, false) && g.lnum == 9 &&
+              !strcmp(g.lpill, "NO LENS FILE") && !wf_it(WF_R_FILM)->greyed,
+          "Step A said no: lens rows greyed, nothing moves, Film not greyed");
+    g_wl_live_ok = 1;
+    /* no list.tsv */
+    wfl_fill(g, nullptr, nullptr);
+    wfl_set(g, 9, 100, 100);
+    wf_check_page(g, "lens, no list.tsv");
+    CHECK(g.lon && wfl_live(g) == 0 && wfl_file_id(g) == 9 && !wf_press(g, WF_R_LENSALL, 1, false) &&
+              wf_it(WF_R_LENS)->greyed && wf_it(WF_R_ANA)->greyed,
+          "no list.tsv: greyed, the file's 9 kept as it was, nothing runs");
+    /* no short.tsv: the Lens row walks every lens */
+    wfl_fill(g, WFL_T_LIST, nullptr);
+    wfl_set(g, 0, 100, 100);
+    CHECK(wfl_simple_n(g) == 6 && wf_press(g, WF_R_LENS, -1, false) && g.lnum == 15, "no short.tsv: Left from none: the last");
+    wf_check_page(g, "lens, no short.tsv");
+    CHECK(wfl_simple_num(g, 0) == 1 && wfl_simple_num(g, 2) == 7 && wfl_simple_of(g, 15) == 5 &&
+              !strcmp(g.lpill, "DELTA TELE 135") && strstr(g.lhelp, "Delta Tele 135, 6 of 6."),
+          "no short.tsv: every lens in the list's order, by its name: \"%s\"", g.lpill);
+    /* the lens works with no films.json */
+    wf_fill(g, 0, "");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    wfl_set(g, 0, 100, 100);
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 1 && !wf_press(g, WF_R_STR, 1, false), "no films: the lens still moves");
+    wf_check_page(g, "lens, no films");
+    CHECK(!wf_it(WF_R_LENS)->greyed && wf_it(WF_R_FILM)->greyed, "no films: Film greyed, Lens not");
+    /* C4: held Left / Right repeats on the two lens lists only; round, any lens of 112 is at most 56 steps away */
+    for (int id = 0; id < WF_NIDS; id++)
+        CHECK(wf_row_repeats(id) == (id == WF_R_LENS || id == WF_R_LENSALL), "wf_row_repeats(%d)", id);
+    {
+        static char big[112 * 16];
+        int o = 0;
+        for (int i = 1; i <= 112; i++)
+            o += snprintf(big + o, sizeof(big) - (size_t)o, "%d\tLens %d\n", i, i);
+        wf_fill(g, 0, "");
+        g.nl = wfl_list_parse(big, (size_t)o, g.l, WFL_MAX), g.ns = 0;
+        g_wl_live_ok = 1;
+        int worst = 0;
+        for (int a = 0; a < g.nl; a++)
+            for (int b2 = 0; b2 < g.nl; b2 += 7)
+            {
+                int best = 1 << 30;
+                for (int d = -1; d <= 1; d += 2)
+                {
+                    g.lnum = g.l[a].num, g.lon = true;
+                    int k = 0;
+                    while (g.lnum != g.l[b2].num && k < 200)
+                        wf_press(g, WF_R_LENSALL, d, false), k++;
+                    best = k < best ? k : best;
+                }
+                worst = best > worst ? best : worst;
+            }
+        CHECK(g.nl == 112 && worst == 56, "112 lenses: the farthest is %d steps either way (56)", worst);
+    }
+    /* back to the build's state for the other tests */
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = -1;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* lens looks (PCTAB, the owner's addition after P15): short.tsv's two optional columns - parsing, old two-column files,
+ * no look, a look's OFF, the caps, the ViceFX rows' picks. Made-up names and values only (the PC's table is private) */
+static const char *const WFL_T_LKLIST = "1\tTest Lens A 35\n"
+                                        "2\tTest Lens B 50\n"
+                                        "3\tTest Lens C 85\n"
+                                        "4\tTest Lens Z 24\n"
+                                        "6\tTest Lens F 28\n"
+                                        "7\tTest Lens A 50\n"
+                                        "8\tTest Lens K 10\n";
+static const char *const WFL_T_LKSHORT = "\xef\xbb\xbf"
+                                         "Look A\tTest Lens A\t0.5\t0.3\n"   /* 50, 30 */
+                                         "Look B\tTest Lens B\t0\t0.45\r\n" /* a look's OFF aberration, CRLF */
+                                         "Look C\tTest Lens C\n"              /* two columns: no look */
+                                         "Look D\tTest Lens D\tlots\t0.3\n" /* not a number */
+                                         "Look E\tTest Lens E\t0.25\n"       /* one value only */
+                                         "Look F\tTest Lens F\t1.0\t0.35\tsoft\n" /* a fifth column passed over */
+                                         "Look G\t\t0.5\t0.3\n"             /* no start */
+                                         "Look H\tTest Lens H\t-0.5\t0.3\n" /* a sign */
+                                         "Look J\tTest Lens J\tOFF\tOFF\n"  /* words */
+                                         "Look K\tTest Lens K\t0.1\t0.1\n"  /* both nearest OFF */
+                                         "Look I\tTest Lens I\t2\t.25";      /* no newline at the end */
+static void test_wfl_looks(void)
+{
+    static const struct
+    {
+        const char *t;
+        int want;
+    } X[] = {{"0.25", 25}, {"1", 100}, {"1.0", 100}, {".5", 50}, {"0.355", 36}, {"2", 200}, {"0.12345", 12}, {"1.", 100},
+             {"0", 0},     {"", -1},   {".", -1},    {"-1", -1}, {"0,5", -1},   {" 0.5", -1}, {"0.5 ", -1}, {"1e2", -1},
+             {"OFF", -1},  {"12345", -1}};
+    for (const auto &x : X)
+        CHECK(wfl_x100(x.t, strlen(x.t)) == x.want, "wfl_x100(\"%s\") = %d, want %d", x.t, wfl_x100(x.t, strlen(x.t)), x.want);
+    static wfl_look lk[WFL_LOOKS_MAX];
+    CHECK(wfl_looks_parse(WFL_T_SHORT, strlen(WFL_T_SHORT), lk, WFL_LOOKS_MAX) == 0 &&
+              wfl_looks_parse("", 0, lk, WFL_LOOKS_MAX) == 0,
+          "an old two-column short.tsv: no looks");
+    const int n = wfl_looks_parse(WFL_T_LKSHORT, strlen(WFL_T_LKSHORT), lk, WFL_LOOKS_MAX);
+    CHECK(n == 5 && !strcmp(lk[0].start, "Test Lens A") && lk[0].ca == 50 && lk[0].vig == 30 &&
+              !strcmp(lk[1].start, "Test Lens B") && lk[1].ca == 0 && lk[1].vig == 45 && !strcmp(lk[2].start, "Test Lens F") &&
+              lk[2].ca == 100 && lk[2].vig == 35 && !strcmp(lk[3].start, "Test Lens K") && !strcmp(lk[4].start, "Test Lens I") &&
+              lk[4].ca == 200 && lk[4].vig == 25,
+          "short.tsv's looks: %d (A, B, F, K, I; two columns, a word, one value, no start, a sign dropped)", n);
+    CHECK(wfl_looks_parse(WFL_T_LKSHORT, strlen(WFL_T_LKSHORT), lk, 2) == 2, "looks: no more than cap");
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LKLIST, WFL_T_LKSHORT);
+    CHECK(g.nl == 7 && g.ns == 5 && g.s[0].at == 0 && g.s[1].at == 1 && g.s[2].at == 2 && g.s[3].at == 4 &&
+              !strcmp(g.s[3].look, "Look F") && g.s[4].at == 6 && !strcmp(g.s[0].look, "Look A"),
+          "a four-column short.tsv: the short list as before (%d looks)", g.ns);
+    g.nlk = wfl_looks_parse(WFL_T_LKSHORT, strlen(WFL_T_LKSHORT), g.lk, WFL_LOOKS_MAX);
+    CHECK(wfl_look_of(g, "Test Lens A 35") == 0 && wfl_look_of(g, "Test Lens A 50") == 0 && wfl_look_of(g, "Test Lens C 85") < 0 &&
+              wfl_look_of(g, "Test Lens") < 0 && wfl_look_of(g, "") < 0,
+          "a look by how the name starts");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG;
+    g_wl_live_ok = -1;
+    wfl_set(g, 0, 100, 100);
+    wfx_set(g, 0, 0, 50, 0, 0); /* natural vignetting 0.5 */
+    /* the Lens row: 1 (A), 2 (B), 3 (C, no look), 6 (F), 8 (K), then 4, 7 */
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 1 && g.xca == 2 && g.xvig == 2 && g.xnatvig == 1,
+          "lens A: aberration 0.5, vignette 0.30, natural vignetting kept (%d %d %d)", g.xca, g.xvig, g.xnatvig);
+    wf_check_page(g, "lens looks, lens A");
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 2 && g.xca == 0 && g.xvig == 4,
+          "lens B: its OFF aberration turns it OFF (as the PC), vignette 0.45 (%d %d)", g.xca, g.xvig);
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 3 && g.xca == 0 && g.xvig == 4, "lens C, no look: kept (%d %d)", g.xca,
+          g.xvig);
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 6 && g.xca == 3 && g.xvig == 3, "lens F: 1, 0.35 (%d %d)", g.xca, g.xvig);
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 8 && g.xca == 0 && g.xvig == 0, "lens K: both nearest OFF: OFF");
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 4 && g.xca == 0 && g.xvig == 0, "lens Z, no look: kept");
+    g.xca = 0, g.xvig = 0;
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && !g.lon && g.xca == 0 && g.xvig == 0 && wf_press(g, WF_R_LENS, 0, true) && g.lon &&
+              g.xca == 0 && g.xvig == 0,
+          "OFF and back ON with no look: nothing");
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 6 && g.xca == 3 && g.xvig == 3, "All lenses: lens F's look");
+    g.xca = 1, g.xvig = 1;
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && !g.lon && g.xca == 1 && g.xvig == 1, "the lens OFF: nothing (%d %d)", g.xca, g.xvig);
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && g.lon && g.lnum == 6 && g.xca == 3 && g.xvig == 3,
+          "back ON: the lens that runs changed, its look again");
+    CHECK(wf_press(g, WF_R_ANA, 1, false) && wf_press(g, WF_R_AMT, 1, false) && (g.xca = 1, g.xvig = 1, true) &&
+              wf_press(g, WF_R_AMT, -1, false) && g.xca == 1 && g.xvig == 1,
+          "Anamorphic, Lens amount: no look");
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 7 && g.xca == 2 && g.xvig == 2,
+          "lens 7 (its name starts as A's, not in the short list): A's look (%d %d)", g.xca, g.xvig);
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 8 && g.xca == 0 && g.xvig == 0, "lens K: both nearest OFF: OFF");
+    /* each cap alone */
+    g_wf_caps = WF_CAP_LENS | WF_CAP_VIG;
+    g.xca = 0, g.xvig = 0;
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 1 && g.xca == 0 && g.xvig == 2, "WF_CAP_VIG alone: the vignette");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_GEO;
+    g.xca = 0, g.xvig = 0;
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && g.lnum == 2 && g.xca == 0 && g.xvig == 0 &&
+              wf_press(g, WF_R_LENSALL, -1, false) && g.lnum == 1 && g.xca == 2 && g.xvig == 0,
+          "WF_CAP_GEO alone: the aberration (B's OFF: nothing)");
+    g_wf_caps = WF_CAP_LENS;
+    g.xca = 0, g.xvig = 0;
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && wf_press(g, WF_R_LENSALL, -1, false) && g.lnum == 1 && g.xca == 0 &&
+              g.xvig == 0,
+          "neither cap: nothing");
+    /* the tab's pick goes through wfl_looks_apply too (stab.inc stab_lens_pick): the lens that runs before */
+    g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG;
+    g.lnum = 6, g.lon = true, g.xca = 0, g.xvig = 0;
+    CHECK(!wfl_looks_apply(g, 6) && g.xca == 0 && wfl_looks_apply(g, 0) && g.xca == 3 && g.xvig == 3 &&
+              !wfl_looks_apply(g, 1) && (g.lon = false, !wfl_looks_apply(g, 6)),
+          "wfl_looks_apply: only when the lens that runs changed to one with a look");
+    /* no looks (an old file): a pick changes nothing else */
+    g.nlk = 0, g.lon = true, g.lnum = 1, g.xca = 0, g.xvig = 0;
+    CHECK(wf_press(g, WF_R_LENSALL, 1, false) && wf_press(g, WF_R_LENSALL, -1, false) && g.xca == 0 && g.xvig == 0,
+          "an old short.tsv: picks leave the aberration and vignette");
+    /* softlens (THIET-KE-SOFTLENS-1218.md 7, 8 C4): short.tsv's 5th column, the look's softness */
+    {
+        static const char *const T5 = "Look A\tTest Lens A\t0.5\t0.3\t0.12\n"  /* 12 */
+                                      "Look B\tTest Lens B\t0\t0.45\t0\r\n"   /* 0: OFF at the pick */
+                                      "Look F\tTest Lens F\t1.0\t0.35\tsoft\n" /* a word: no softness */
+                                      "Look K\tTest Lens K\t0.1\t0.1\t0.16";    /* nearest 0.15 */
+        static wfl_look l5[WFL_LOOKS_MAX];
+        const int n5 = wfl_looks_parse(T5, strlen(T5), l5, WFL_LOOKS_MAX);
+        CHECK(n5 == 4 && l5[0].soft == 12 && l5[0].ca == 50 && l5[0].vig == 30 && l5[1].soft == 0 && l5[1].vig == 45 &&
+                  l5[2].soft == -1 && l5[2].ca == 100 && l5[3].soft == 16 && !strcmp(l5[3].start, "Test Lens K"),
+              "five columns: softness 12, 0, none (a word), 16; CA and vignette as with four (%d)", n5);
+        const int n4 = wfl_looks_parse(WFL_T_LKSHORT, strlen(WFL_T_LKSHORT), l5, WFL_LOOKS_MAX);
+        bool none = n4 == 5;
+        for (int i = 0; i < n4; i++)
+            none = none && l5[i].soft == -1;
+        CHECK(none, "four columns (and the old file's \"soft\" word): no softness in any look");
+        wf_fill(g, 72, "Cine Natural");
+        wfl_fill(g, WFL_T_LKLIST, T5);
+        CHECK(g.ns == 4 && g.s[0].at == 0 && g.s[1].at == 1 && g.s[2].at == 4 && !strcmp(g.s[2].look, "Look F") &&
+                  g.s[3].at == 6,
+              "a five-column short.tsv: the short list as with four (%d)", g.ns);
+        g.nlk = wfl_looks_parse(T5, strlen(T5), g.lk, WFL_LOOKS_MAX);
+        g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG | WF_CAP_SOFT;
+        g_wl_live_ok = -1;
+        wfl_set(g, 0, 100, 100);
+        wfx_set(g, 0, 0, 0, 0, 0, 10);
+        CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 1 && g.xsoft == 3 && g.xca == 2,
+              "lens A: softness 0.12 with its aberration (%d)", g.xsoft);
+        CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 2 && g.xsoft == 0, "lens B: its 0 turns softness OFF");
+        g.xsoft = 5; /* the Lens row: the short list (A, B, F, K), then C, Z, A 50 */
+        CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 6 && g.xsoft == 5 && g.xca == 3,
+              "lens F, a word for softness: softness kept, its aberration set (%d %d)", g.lnum, g.xsoft);
+        CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 8 && g.xsoft == 4, "lens K: 0.16 to the nearest, 0.15 (%d)", g.xsoft);
+        CHECK(wf_press(g, WF_R_LENS, 1, false) && g.lnum == 3 && g.xsoft == 4, "lens C, no look: softness kept (%d)", g.lnum);
+        g_wf_caps = WF_CAP_LENS | WF_CAP_GEO | WF_CAP_VIG; /* without its cap: a pick leaves it */
+        g.lnum = 1, g.lon = true, g.xsoft = 1, g.xca = 0;
+        CHECK(wfl_looks_apply(g, 0) && g.xsoft == 1 && g.xca == 2, "without WF_CAP_SOFT: lens A leaves softness (%d)", g.xsoft);
+        g_wf_caps = WF_CAP_LENS | WF_CAP_SOFT; /* the cap alone: softness only */
+        g.xca = 0, g.xvig = 0, g.xsoft = 0;
+        CHECK(wfl_looks_apply(g, 0) && g.xsoft == 3 && g.xca == 0 && g.xvig == 0,
+              "WF_CAP_SOFT alone: lens A sets softness only (%d %d %d)", g.xsoft, g.xca, g.xvig);
+        g.lnum = 1, g.lon = true, g.xsoft = 0;
+        CHECK(wfl_looks_apply(g, 6) && g.xsoft == 3 && !wfl_looks_apply(g, 1),
+              "wfl_looks_apply: true when only softness changed");
+    }
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = -1;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* FILM3 (THIET-KE-FILM3-1217.md 2): the Halation strength row - behind WF_CAP_HALSTR, on ADVANCED · FILM after LUT EI,
+ * the file's values both ways (x 100, out of 25 .. 300: 1), the presses, greyed with no films, published */
+static void test_wf_halstr(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF;
+    wf_check_page(g, "halstr, no cap");
+    CHECK(wf_row_of(MD_WA, WF_R_HALSTR) < 0 && wf_row_of(MD_WF, WF_R_HALSTR) < 0 && wf_row_of(MD_WL, WF_R_HALSTR) < 0 &&
+              !wf_press(g, WF_R_HALSTR, 1, false) && !wf_press(g, WF_R_HALSTR, 0, true) && g.hstr == WFX_HSTR_DEF,
+          "no cap: no row, a press does nothing");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR;
+    wf_check_page(g, "halstr");
+    CHECK(wf_row_of(MD_WA, WF_R_EI) == 3 && wf_row_of(MD_WA, WF_R_HALSTR) == 4 && wf_row_of(MD_WA, WF_R_BLOOM) == 5 &&
+              wf_row_of(MD_WA, WF_R_GAUGE) == 6 && g_wf_pg[WF_PG_WA].n == 7,
+          "ADVANCED FILM: Halation strength 4, after LUT EI; 7 rows");
+    {
+        const md_item *I = wf_it(WF_R_HALSTR);
+        CHECK(I && !strcmp(I->label, "Halation strength") && I->nvals == WFX_NHSTR && !strcmp(I->vals[0], "0.25") &&
+                  !strcmp(I->vals[3], "1") && !strcmp(I->vals[6], "3") && wf_row_val(g, WF_R_HALSTR) == 3 && !I->greyed,
+              "Halation strength 0.25 .. 3, at 1");
+    }
+    CHECK(WFX_HSTR_PCT[0] == 25 && WFX_HSTR_PCT[1] == 50 && WFX_HSTR_PCT[2] == 75 && WFX_HSTR_PCT[3] == 100 &&
+              WFX_HSTR_PCT[4] == 150 && WFX_HSTR_PCT[5] == 200 && WFX_HSTR_PCT[6] == 300,
+          "the values are the PC's row (wf_hal.h WF_HSTR_PCT)");
+    static const int FIN[][2] = {{100, 3}, {25, 0}, {300, 6}, {110, 3}, {130, 4}, {260, 6}, {24, 3}, {301, 3},
+                                 {0, 3},   {-5, 3}, {60, 1},  {62, 1},  {63, 2},  {175, 4}, {176, 5}};
+    for (const auto &f : FIN)
+    {
+        wfx_set_hstr(g, f[0]);
+        CHECK(g.hstr == f[1], "Halation strength file %d: index %d (want %d)", f[0], g.hstr, f[1]);
+    }
+    for (int i = 0; i < WFX_NHSTR; i++)
+    {
+        wfx_set_hstr(g, WFX_HSTR_PCT[i]);
+        CHECK(g.hstr == i && wfx_hstr_pct(g) == WFX_HSTR_PCT[i], "Halation strength %s back to its file", WFX_HSTR_NAMES[i]);
+    }
+    wfx_set_hstr(g, 100);
+    for (int k = 0; k < 9; k++)
+        wf_press(g, WF_R_HALSTR, 1, false);
+    CHECK(g.hstr == WFX_NHSTR - 1 && !wf_press(g, WF_R_HALSTR, 1, false) && wf_press(g, WF_R_HALSTR, 0, true) && g.hstr == 0 &&
+              !wf_press(g, WF_R_HALSTR, -1, false) && wf_press(g, WF_R_HALSTR, 1, false) && g.hstr == 1,
+          "presses: held at 3, Cross round to 0.25, held there, Right 0.5");
+    wf_publish(g);
+    CHECK(g_wf_live_halstr == 50, "published x 100: %d", g_wf_live_halstr);
+    for (int i = 0; i < WFX_NHSTR; i++)
+    {
+        g.hstr = i;
+        char w[64];
+        snprintf(w, sizeof(w), "halstr %d", i);
+        wf_check_page(g, w);
+    }
+    wf_fill(g, 0, ""); /* no films: greyed with the film's rows */
+    wf_check_page(g, "halstr, no films");
+    CHECK(wf_it(WF_R_HALSTR) && wf_it(WF_R_HALSTR)->greyed && !wf_press(g, WF_R_HALSTR, 1, false),
+          "no films: greyed, no press");
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* FILM3 (THIET-KE-FILM3-1217.md 1): the Film colour input row - behind WF_CAP_INPUT, on ADVANCED · FILM after LUT EI,
+ * the file's values (1 Neutral, anything else sRGB), the presses, its two helps, greyed with no films, published */
+static void test_wf_input(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR;
+    wf_check_page(g, "input, no cap");
+    CHECK(wf_row_of(MD_WA, WF_R_INPUT) < 0 && wf_row_of(MD_WF, WF_R_INPUT) < 0 && wf_row_of(MD_WL, WF_R_INPUT) < 0 &&
+              !wf_press(g, WF_R_INPUT, 1, false) && !wf_press(g, WF_R_INPUT, 0, true) && g.input == 0,
+          "no cap: no row, a press does nothing");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR | WF_CAP_INPUT;
+    wf_check_page(g, "input");
+    CHECK(wf_row_of(MD_WA, WF_R_EI) == 3 && wf_row_of(MD_WA, WF_R_INPUT) == 4 && wf_row_of(MD_WA, WF_R_HALSTR) == 5 &&
+              wf_row_of(MD_WA, WF_R_GAUGE) == 7 && g_wf_pg[WF_PG_WA].n == 8,
+          "ADVANCED FILM: Film colour input 4, after LUT EI; 8 rows");
+    {
+        const md_item *I = wf_it(WF_R_INPUT);
+        CHECK(I && !strcmp(I->label, "Film colour input") && I->nvals == 2 && !strcmp(I->vals[0], "SRGB") &&
+                  !strcmp(I->vals[1], "NEUTRAL") && wf_row_val(g, WF_R_INPUT) == 0 && !I->greyed && I->help == WF_H_INPUT,
+              "Film colour input SRGB / NEUTRAL, at SRGB");
+    }
+    CHECK(wf_press(g, WF_R_INPUT, 1, false) && g.input == 1 && !wf_press(g, WF_R_INPUT, 1, false) &&
+              wf_press(g, WF_R_INPUT, 0, true) && g.input == 0 && !wf_press(g, WF_R_INPUT, -1, false) &&
+              wf_press(g, WF_R_INPUT, 0, true) && g.input == 1,
+          "presses: Right NEUTRAL, held; Cross round to SRGB, Left held, Cross NEUTRAL");
+    wf_publish(g);
+    CHECK(g_wf_live_input == 1, "published: %d", g_wf_live_input);
+    for (int ok = -1; ok <= 1; ok++)
+        for (int v = 0; v < 2; v++)
+        {
+            g_wf_live_input_ok = ok, g.input = v;
+            char w[64];
+            snprintf(w, sizeof(w), "input %d, verdict %d", v, ok);
+            wf_check_page(g, w);
+            const md_item *I = wf_it(WF_R_INPUT);
+            CHECK(I && !I->greyed && I->help == (v == 1 && ok == 0 ? WF_H_INPUT_NONE : WF_H_INPUT),
+                  "%s: not greyed, its help", w);
+        }
+    g_wf_live_input_ok = -1;
+    wf_fill(g, 0, ""); /* no films: greyed with the film's rows */
+    wf_check_page(g, "input, no films");
+    CHECK(wf_it(WF_R_INPUT) && wf_it(WF_R_INPUT)->greyed && !wf_press(g, WF_R_INPUT, 1, false), "no films: greyed, no press");
+    g.input = 0;
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* FILM3 (THIET-KE-FILM3-1217.md 3): the Mist filter row - behind WF_CAP_MIST, on ADVANCED · FILM after Bloom, nine
+ * values, the presses, published, greyed with no films */
+static void test_wf_mist(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR | WF_CAP_INPUT;
+    wf_check_page(g, "mist, no cap");
+    CHECK(wf_row_of(MD_WA, WF_R_MIST) < 0 && wf_row_of(MD_WF, WF_R_MIST) < 0 && wf_row_of(MD_WL, WF_R_MIST) < 0 &&
+              !wf_press(g, WF_R_MIST, 1, false) && !wf_press(g, WF_R_MIST, 0, true) && g.mist == 0,
+          "no cap: no row, a press does nothing");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR | WF_CAP_INPUT | WF_CAP_MIST;
+    wf_check_page(g, "mist");
+    CHECK(wf_row_of(MD_WA, WF_R_BLOOM) == 6 && wf_row_of(MD_WA, WF_R_MIST) == 7 && wf_row_of(MD_WA, WF_R_GAUGE) == 8 &&
+              g_wf_pg[WF_PG_WA].n == 9,
+          "ADVANCED FILM: Mist filter 7, after Bloom; 9 rows");
+    {
+        const md_item *I = wf_it(WF_R_MIST);
+        CHECK(I && !strcmp(I->label, "Mist filter") && I->nvals == 9 && !strcmp(I->vals[0], "OFF") &&
+                  !strcmp(I->vals[1], "WHITE 1/8") && !strcmp(I->vals[4], "WHITE 1") && !strcmp(I->vals[5], "BLACK 1/8") &&
+                  !strcmp(I->vals[8], "BLACK 1") && wf_row_val(g, WF_R_MIST) == 0 && !I->greyed && I->help == WF_H_MIST,
+              "Mist filter OFF, WHITE 1/8 .. 1, BLACK 1/8 .. 1, at OFF");
+    }
+    CHECK(wf_press(g, WF_R_MIST, 1, false) && g.mist == 1 && wf_press(g, WF_R_MIST, -1, false) && g.mist == 0 &&
+              !wf_press(g, WF_R_MIST, -1, false) && g.mist == 0,
+          "presses: Right WHITE 1/8, Left OFF, Left held");
+    for (int k = 0; k < 8; k++)
+        (void)wf_press(g, WF_R_MIST, 1, false);
+    CHECK(g.mist == 8 && !wf_press(g, WF_R_MIST, 1, false) && wf_press(g, WF_R_MIST, 0, true) && g.mist == 0,
+          "Right to BLACK 1, held there; Cross round to OFF");
+    g.mist = 6;
+    wf_publish(g);
+    CHECK(g_wf_live_mist == 6, "published: %d", g_wf_live_mist);
+    wf_fill(g, 0, ""); /* no films: greyed with the film's rows */
+    wf_check_page(g, "mist, no films");
+    CHECK(wf_it(WF_R_MIST) && wf_it(WF_R_MIST)->greyed && !wf_press(g, WF_R_MIST, 1, false), "no films: greyed, no press");
+    g.mist = 0;
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* grainhl (12-18): Even grain in highlights - behind WF_CAP_GRAINHL, on ADVANCED · FILM after Mist (10 rows), five
+ * values, the presses only with the grain at Even (greyed otherwise, the pick kept), published, greyed with no films */
+static void test_wf_grainhl(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    const uint32_t c9 = WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR | WF_CAP_INPUT | WF_CAP_MIST;
+    g_wf_caps = c9;
+    g.grain = 5;
+    wf_check_page(g, "grainhl, no cap");
+    CHECK(wf_row_of(MD_WA, WF_R_GRAINHL) < 0 && wf_row_of(MD_WF, WF_R_GRAINHL) < 0 &&
+              wf_row_of(MD_WL, WF_R_GRAINHL) < 0 && wf_row_of(MD_WA, WF_R_GAUGE) == 8 && g_wf_pg[WF_PG_WA].n == 9 &&
+              !wf_press(g, WF_R_GRAINHL, 1, false) && !wf_press(g, WF_R_GRAINHL, 0, true) && g.grainhl == 0,
+          "no cap: no row (Gauge 8, 9 rows), a press does nothing");
+    g_wf_caps = c9 | WF_CAP_GRAINHL;
+    wf_check_page(g, "grainhl");
+    CHECK(wf_row_of(MD_WA, WF_R_MIST) == 7 && wf_row_of(MD_WA, WF_R_GRAINHL) == 8 && wf_row_of(MD_WA, WF_R_GAUGE) == 9 &&
+              g_wf_pg[WF_PG_WA].n == 10,
+          "ADVANCED FILM: Even grain in highlights 8, after Mist; Gauge 9; 10 rows");
+    {
+        const md_item *I = wf_it(WF_R_GRAINHL);
+        CHECK(I && !strcmp(I->label, "Even grain in lights") && I->nvals == 5 && !strcmp(I->vals[0], "KEPT") &&
+                  !strcmp(I->vals[1], "25 %") && !strcmp(I->vals[4], "100 %") && wf_row_val(g, WF_R_GRAINHL) == 0 &&
+                  !I->greyed && I->help == WF_H_GRAINHL,
+              "Even grain in highlights KEPT, 25 %% .. 100 %%, at KEPT, not greyed at Even");
+    }
+    CHECK(wf_press(g, WF_R_GRAINHL, 1, false) && g.grainhl == 1 && wf_press(g, WF_R_GRAINHL, -1, false) &&
+              g.grainhl == 0 && !wf_press(g, WF_R_GRAINHL, -1, false) && g.grainhl == 0,
+          "presses: Right 25 %%, Left KEPT, Left held");
+    for (int k = 0; k < 4; k++)
+        (void)wf_press(g, WF_R_GRAINHL, 1, false);
+    CHECK(g.grainhl == 4 && !wf_press(g, WF_R_GRAINHL, 1, false) && wf_press(g, WF_R_GRAINHL, 0, true) && g.grainhl == 0,
+          "Right to 100 %%, held there; Cross round to KEPT");
+    g.grainhl = 3;
+    wf_publish(g);
+    CHECK(g_wf_live_grainhl == 3, "published: %d", g_wf_live_grainhl);
+    for (int gr : {0, 1, 3, 7}) /* not Even: greyed, its help, no press, the pick kept */
+    {
+        g.grain = gr;
+        wf_check_page(g, "grainhl, grain not Even");
+        const md_item *I = wf_it(WF_R_GRAINHL);
+        CHECK(I && I->greyed && I->help == WF_H_GRAINHL_NA && !wf_press(g, WF_R_GRAINHL, 1, false) &&
+                  !wf_press(g, WF_R_GRAINHL, 0, true) && g.grainhl == 3 && wf_row_val(g, WF_R_GRAINHL) == 3,
+              "grain %d: greyed, no press, 75 %% kept", gr);
+    }
+    for (int gr : {4, 6})
+    {
+        g.grain = gr;
+        wf_check_page(g, "grainhl, Even");
+        CHECK(wf_it(WF_R_GRAINHL) && !wf_it(WF_R_GRAINHL)->greyed && wf_press(g, WF_R_GRAINHL, -1, false) &&
+                  g.grainhl == 2,
+              "grain %d (Even): a press works", gr);
+        g.grainhl = 3;
+    }
+    wf_fill(g, 0, ""); /* no films: greyed with the film's rows */
+    wf_check_page(g, "grainhl, no films");
+    CHECK(wf_it(WF_R_GRAINHL) && wf_it(WF_R_GRAINHL)->greyed && !wf_press(g, WF_R_GRAINHL, 1, false),
+          "no films: greyed, no press");
+    g.grainhl = 0, g.grain = 0;
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* Step B's rows (B8, THIET-KE-DOF-B-1217.md 8): behind WF_CAP_DOF, their places, the files' values both ways (Focus 0 /
+ * -1 / centimetres; #21 D3: Depth of field's 0 / 1 / 2 its index), the presses, every greyed rule (CINEMATICS as WHOLE
+ * GAME), THE CHARACTER with no source, what is published; md_render of every state through wf_check_page */
+/* lensview (#17, THIET-KE-LENSVIEW-1218.md 8.5): The lens's own view - ADVANCED LENS's first row with WF_CAP_LENS (none
+ * without), never greyed (no lens file, no film), the PC's three as OFF / CINEMATICS / WHOLE GAME, Left / Right held at
+ * the ends, Cross round, its help by the pick, published with the cap only */
+static void test_wf_lview(void)
+{
+    static wf_page g;
+    wf_fill(g, 0, "");
+    g_wf_caps = 0;
+    g.lview = 0;
+    wf_check_page(g, "lens view, caps 0");
+    CHECK(wf_row_of(MD_WL, WF_R_LVIEW) < 0 && !wf_press(g, WF_R_LVIEW, 1, false) && !wf_press(g, WF_R_LVIEW, 0, true) &&
+              g.lview == 0,
+          "caps 0: no row, a press does nothing");
+    g_wf_caps = WF_CAP_LENS;
+    g_wl_live_ok = 0; /* the lens file refused: the lens's rows grey, this one not */
+    wf_check_page(g, "lens view, no lens file, no film");
+    const md_item *it = wf_it(WF_R_LVIEW);
+    CHECK(wf_row_of(MD_WL, WF_R_LVIEW) == 0 && it && !it->greyed && it->nvals == 3 && !strcmp(it->vals[0], "OFF") &&
+              !strcmp(it->vals[1], "CINEMATICS") && !strcmp(it->vals[2], "WHOLE GAME") && md_pill_off(it->vals[0]),
+          "WF_CAP_LENS: first on ADVANCED LENS, not greyed, OFF / CINEMATICS / WHOLE GAME");
+    CHECK(it && strstr(it->label, "own view") && strstr(it->help, "Experimental.") && strstr(it->help, "Aiming still zooms."),
+          "its label and help: \"%s\"", it ? it->help : "");
+    if (it)
+        check_help(it->help, "the lens's own view");
+    const md_item *all = wf_it(WF_R_LENSALL);
+    CHECK(all && all->greyed, "the lens file refused: All lenses greyed");
+    CHECK(wf_press(g, WF_R_LVIEW, 1, false) && g.lview == 1 && wf_press(g, WF_R_LVIEW, 1, false) && g.lview == 2 &&
+              !wf_press(g, WF_R_LVIEW, 1, false) && g.lview == 2,
+          "Right: CINEMATICS, WHOLE GAME, held");
+    CHECK(wf_press(g, WF_R_LVIEW, 0, true) && g.lview == 0 && wf_press(g, WF_R_LVIEW, 0, true) && g.lview == 1,
+          "Cross: round, WHOLE GAME to OFF");
+    CHECK(wf_press(g, WF_R_LVIEW, -1, false) && g.lview == 0 && !wf_press(g, WF_R_LVIEW, -1, false) && g.lview == 0 &&
+              !wf_press(g, WF_R_LVIEW, 0, false),
+          "Left: OFF, held; no press: nothing");
+    g.lview = 1;
+    wf_check_page(g, "lens view, CINEMATICS");
+    it = wf_it(WF_R_LVIEW);
+    CHECK(it && strstr(it->help, "cinematic camera only") && wf_row_val(g, WF_R_LVIEW) == 1,
+          "CINEMATICS: its help says which camera (%s)", it ? it->help : "");
+    if (it)
+        check_help(it->help, "the lens's own view, CINEMATICS");
+    g.lview = 7;
+    CHECK(wf_row_val(g, WF_R_LVIEW) == 0 && wf_press(g, WF_R_LVIEW, 1, false) && g.lview == 1,
+          "out of range: shown OFF, a press from OFF");
+    g.lview = 2;
+    wf_publish(g);
+    CHECK(g_wf_live_lview == 2, "published: WHOLE GAME (%d)", g_wf_live_lview);
+    g_wf_caps = 0;
+    wf_publish(g);
+    CHECK(g_wf_live_lview == 0 && g.lview == 2, "without the cap: 0 published, the pick kept");
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = -1;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+static void test_wf_dof(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    wfl_set(g, 7, 100, 100);
+    g_wl_live_ok = 1;
+    g_wd_live_ok = 1;
+    g_wd_subj_ok = 1;
+    /* without the cap: no row, a press does nothing, nothing published; the pages the same as with other values */
+    for (int caps = 0; caps <= 1; caps++)
+    {
+        g_wf_caps = caps ? WF_CAP_LENS : 0u;
+        wfd_set(g, 0, 100, 140, 0, 0, 30);
+        wf_check_page(g, caps ? "dof, caps LENS" : "dof, caps 0");
+        static wf_pg_rows before[WF_NPG];
+        memcpy(before, g_wf_pg, sizeof(before));
+        for (int id = WF_R_DOF; id <= WF_R_DBOOSTAT; id++)
+            for (int k = 0; k < WF_NPG; k++)
+                CHECK(wf_row_of(WF_PG_PAGE[k], id) < 0, "caps %d: no row %d", caps, id);
+        CHECK(!wf_press(g, WF_R_DOF, 1, false) && !wf_press(g, WF_R_DOF, 0, true) && !wf_press(g, WF_R_DSCALE, 1, false) &&
+                  g.dfile == 0,
+              "caps %d: a press does nothing", caps);
+        wfd_set(g, 2, 600, 1600, -1, 600, 200);
+        wf_publish(g);
+        CHECK(g_wf_live_dof == 0, "caps %d: Depth of field not published (%d)", caps, g_wf_live_dof);
+        md_build_wf_page(g);
+        bool same = true;
+        for (int k = 0; k < WF_NPG; k++)
+        {
+            same = same && before[k].n == g_wf_pg[k].n;
+            for (int i = 0; i < g_wf_pg[k].n && same; i++)
+                same = before[k].id[i] == g_wf_pg[k].id[i] && before[k].it[i].label == g_wf_pg[k].it[i].label &&
+                       before[k].it[i].nvals == g_wf_pg[k].it[i].nvals && before[k].it[i].greyed == g_wf_pg[k].it[i].greyed &&
+                       before[k].it[i].help == g_wf_pg[k].it[i].help;
+        }
+        CHECK(same, "caps %d: the pages do not change with the depth of field's values", caps);
+    }
+    /* with it: the places (design 8: WINDYLIGHTING after Streak, ADVANCED · LENS after Lens amount) */
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF;
+    wfd_set(g, 0, 100, 0, 0, 0, 30);
+    CHECK(g.dfile == 0 && g.dscale == WFD_SCALE_DEF && g.dstop == WFD_STOP_DEF && g.dfocus == 0 && g.dboost == 0 &&
+              g.dboostat == WFD_BOOSTAT_DEF && !strcmp(WFD_STOP_NAMES[g.dstop], "AS THE LENS") &&
+              !strcmp(WFD_BOOSTAT_NAMES[g.dboostat], "0.3") && !strcmp(WFD_SCALE_NAMES[g.dscale], "1"),
+          "the defaults: OFF, 1, AS THE LENS, AUTO, OFF, 0.3");
+    for (int light = 0; light <= 1; light++)
+    {
+        g_wf_light_rs = light ? TC_RS_GAME : -1;
+        wf_check_page(g, light ? "dof, with the lighting" : "dof");
+        const int n = g_wf_pg[WF_PG_WF].n;
+        CHECK(wf_row_of(MD_WF, WF_R_STREAK) == 5 && wf_row_of(MD_WF, WF_R_DOF) == 6 && wf_row_of(MD_WF, WF_R_DSCALE) == 7 &&
+                  n == 8 + (G6_FSR4_F4 ? 1 : 0) + light && n <= MD_MAX_ITEMS,
+              "WINDYLIGHTING: Depth of field 6, Amount of blur 7, %d rows", n);
+        CHECK(wf_row_of(MD_WL, WF_R_AMT) == 2 && wf_row_of(MD_WL, WF_R_DSTOP) == 3 && wf_row_of(MD_WL, WF_R_DFOCUS) == 4 &&
+                  wf_row_of(MD_WL, WF_R_DBOOST) == 5 && wf_row_of(MD_WL, WF_R_DBOOSTAT) == 6 &&
+                  wf_row_of(MD_WL, WF_R_DQUAL) == 7 && g_wf_pg[WF_PG_WL].n == 8 && wf_row_of(MD_WL, WF_R_SSTR) < 0 && wf_row_of(MD_WX, WF_R_SSTR) == 0,
+              "ADVANCED LENS: Aperture 3 .. Boost threshold 6, DOF quality 7, 8 rows (the lens's own view first; the streak's on "
+              "ADVANCED EXTRA since P14)");
+    }
+    g_wf_light_rs = -1;
+    g_wf_caps = WF_CAP_DOF; /* without the lens's rows */
+    wf_check_page(g, "dof without the lens");
+    CHECK(wf_row_of(MD_WF, WF_R_DOF) == 4 && wf_row_of(MD_WL, WF_R_DSTOP) == 0, "caps DOF alone: Depth of field 4, Aperture 0");
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF;
+    {
+        const md_item *D = wf_it(WF_R_DOF), *F = wf_it(WF_R_DFOCUS);
+        CHECK(D && F && !strcmp(D->label, "Depth of field") && D->nvals == 3 && !strcmp(D->vals[0], "OFF") &&
+                  !strcmp(D->vals[1], "CINEMATICS") && !strcmp(D->vals[2], "WHOLE GAME") && !strcmp(F->label, "Focus") &&
+                  F->nvals == WFD_NFOCUS && !strcmp(F->vals[1], "THE CHARACTER") && !strcmp(F->vals[10], "50 M"),
+              "Depth of field OFF / CINEMATICS / WHOLE GAME; Focus AUTO, THE CHARACTER, .. 50 M");
+        CHECK(D && strstr(D->help, "as a real camera.\nCINEMATICS: cutscenes and cinematic cameras, sharp in play."),
+              "Depth of field's help: the PC's about (%s)", D ? D->help : "");
+    }
+    /* dofhalf (FABLE-DOFHALF-DESIGN.md 7 F): DOF quality AUTO / QUARTER / HALF, the file's value its index, QUARTER by
+     * default and out of range; greyed with the depth of field OFF; Left / Right held, Cross round; published; the
+     * no-memory help while Half was refused */
+    {
+        static wf_page q;
+        CHECK(q.dqual == WFD_QUAL_DEF && WFD_QUAL_DEF == 1, "DOF quality: QUARTER by default (%d)", q.dqual);
+        for (int f = -2; f <= 4; f++)
+        {
+            wfd_set_qual(g, f);
+            const int want = f >= 0 && f <= 2 ? f : WFD_QUAL_DEF;
+            wf_publish(g);
+            CHECK(g.dqual == want && wf_row_val(g, WF_R_DQUAL) == want && g_wf_live_dqual == want,
+                  "DOF quality file %d: index %d, published %d (want %d)", f, g.dqual, g_wf_live_dqual, want);
+        }
+        wfd_set(g, 0, 100, 140, 0, 0, 30);
+        wfd_set_qual(g, 1);
+        wf_check_page(g, "dof OFF, quality");
+        const md_item *Q = wf_it(WF_R_DQUAL);
+        CHECK(Q && !strcmp(Q->label, "DOF quality") && Q->nvals == 3 && !strcmp(Q->vals[0], "AUTO") &&
+                  !strcmp(Q->vals[1], "QUARTER") && !strcmp(Q->vals[2], "HALF") && Q->greyed && Q->help == WFD_H_OFF &&
+                  !wf_press(g, WF_R_DQUAL, 1, false),
+              "DOF quality AUTO / QUARTER / HALF, greyed with the depth of field OFF");
+        wfd_set(g, 2, 100, 140, 0, 0, 30);
+        wf_check_page(g, "dof ON, quality");
+        Q = wf_it(WF_R_DQUAL);
+        CHECK(Q && !Q->greyed && Q->help == WFD_H_QUAL && strstr(Q->help, "AUTO: HALF on a PS5 Pro"),
+              "DOF quality open with the depth of field on, its help");
+        CHECK(wf_press(g, WF_R_DQUAL, 1, false) && g.dqual == 2 && !wf_press(g, WF_R_DQUAL, 1, false) &&
+                  wf_press(g, WF_R_DQUAL, -1, false) && wf_press(g, WF_R_DQUAL, -1, false) && g.dqual == 0 &&
+                  !wf_press(g, WF_R_DQUAL, -1, false) && wf_press(g, WF_R_DQUAL, 0, true) && g.dqual == 1 &&
+                  wf_press(g, WF_R_DQUAL, 0, true) && wf_press(g, WF_R_DQUAL, 0, true) && g.dqual == 0,
+              "DOF quality: Right HALF held, Left AUTO held, Cross round");
+        g_wd_half_now = -1;
+        wf_check_page(g, "dof quality, no memory");
+        Q = wf_it(WF_R_DQUAL);
+        CHECK(Q && !Q->greyed && Q->help == WFD_H_QUAL_NOMEM, "DOF quality: the no-memory help while Half is refused");
+        g_wd_half_now = 0;
+        wfd_set_qual(g, WFD_QUAL_DEF);
+        wf_publish(g);
+    }
+    /* Focus's file values, both ways */
+    static const int FIN[][2] = {{0, 0},     {-1, 1},    {100, 2},  {150, 3}, {5000, 10}, {120, 2}, {130, 3},
+                                 {1000, 7},  {99, 0},    {5001, 0}, {-2, 0},  {-100, 0},  {50, 0},  {2000, 9}};
+    for (const auto &f : FIN)
+    {
+        wfd_set(g, 2, 100, 140, f[0], 0, 30);
+        CHECK(g.dfocus == f[1], "Focus file %d: index %d (want %d)", f[0], g.dfocus, f[1]);
+    }
+    for (int i = 0; i < WFD_NFOCUS; i++)
+    {
+        wfd_set(g, 2, 100, 140, WFD_FOCUS_CM[i], 0, 30);
+        CHECK(g.dfocus == i && wfd_focus_cm(g) == WFD_FOCUS_CM[i], "Focus %s: back to the file as %d", WFD_FOCUS_NAMES[i],
+              wfd_focus_cm(g));
+    }
+    /* the other rows' files: out of the effect's range the default, else the nearest */
+    wfd_set(g, 7, 0, 70, 0, 150, 5);
+    CHECK(g.dfile == 0 && g.dscale == WFD_SCALE_DEF && g.dstop == 1 && g.dboost == 1 && g.dboostat == WFD_BOOSTAT_DEF,
+          "files 7 / 0 / 70 / 150 / 5: OFF, 1, F/0.95, 1, 0.3 (%d %d %d %d %d)", g.dfile, g.dscale, g.dstop, g.dboost, g.dboostat);
+    /* #21 D3: Depth of field's file is its index - 0 / 1 / 2 both ways, anything else OFF */
+    for (int f = -2; f <= 4; f++)
+    {
+        wfd_set(g, f, 100, 140, 0, 0, 30);
+        const int want = f >= 0 && f <= 2 ? f : 0;
+        wf_publish(g);
+        CHECK(g.dfile == want && wf_row_val(g, WF_R_DOF) == want && wfd_on(g) == (want != 0) && g_wf_live_dof == want,
+              "Depth of field file %d: index %d, published %d (want %d)", f, g.dfile, g_wf_live_dof, want);
+    }
+    wfd_set(g, 2, 600, 0, 0, 600, 200);
+    CHECK(wfd_on(g) && wfd_scale_x100(g) == 600 && wfd_stop_x100(g) == 0 && wfd_boost_x100(g) == 600 &&
+              wfd_boostat_x100(g) == 200,
+          "files 2 / 600 / 0 / 600 / 200 both ways");
+    /* #21 D3: a Depth of field file of 1 (CINEMATICS ONLY) is active: shown CINEMATICS, the other five open as with 2
+     * (Boost threshold greyed while Bokeh boost is OFF), published 1 */
+    wfd_set(g, 1, 100, 140, 0, 0, 30);
+    wf_check_page(g, "dof file 1");
+    wf_publish(g);
+    CHECK(g.dfile == 1 && wf_row_val(g, WF_R_DOF) == 1 && wfd_on(g) && !wf_it(WF_R_DOF)->greyed &&
+              !wf_it(WF_R_DSCALE)->greyed && !wf_it(WF_R_DSTOP)->greyed && !wf_it(WF_R_DFOCUS)->greyed &&
+              !wf_it(WF_R_DBOOST)->greyed && wf_it(WF_R_DBOOSTAT)->greyed && g_wf_live_dof == 1,
+          "file 1: CINEMATICS, the others open as WHOLE GAME's, published 1 (%d)", g_wf_live_dof);
+    CHECK(wf_press(g, WF_R_DSCALE, 1, false) && wf_press(g, WF_R_DSCALE, -1, false) && g.dscale == WFD_SCALE_DEF,
+          "CINEMATICS: Amount of blur moves");
+    /* the presses: Left / Right one value, held at the ends; Cross the next, round */
+    CHECK(wf_press(g, WF_R_DOF, 1, false) && g.dfile == 2 && !wf_press(g, WF_R_DOF, 1, false) && g.dfile == 2 &&
+              wf_press(g, WF_R_DOF, -1, false) && g.dfile == 1 && wf_press(g, WF_R_DOF, -1, false) && g.dfile == 0 &&
+              !wf_press(g, WF_R_DOF, -1, false) && g.dfile == 0,
+          "Depth of field: Right WHOLE GAME, held; Left CINEMATICS, OFF, held");
+    CHECK(wf_press(g, WF_R_DOF, 0, true) && g.dfile == 1 && wf_press(g, WF_R_DOF, 0, true) && g.dfile == 2 &&
+              wf_press(g, WF_R_DOF, 0, true) && g.dfile == 0 && wf_press(g, WF_R_DOF, 0, true) && g.dfile == 1,
+          "Depth of field: Cross CINEMATICS, WHOLE GAME, OFF, round");
+    wf_check_page(g, "dof CINEMATICS");
+    wf_press(g, WF_R_DOF, 1, false);
+    wf_check_page(g, "dof ON");
+    CHECK(g.dfile == 2 && !wf_it(WF_R_DSCALE)->greyed && !wf_it(WF_R_DFOCUS)->greyed && wf_it(WF_R_DBOOSTAT)->greyed,
+          "ON: the rows open, Boost threshold greyed while Bokeh boost is OFF");
+    /* the presses: one value, held at the ends; Cross round */
+    for (int k = 0; k < 12; k++)
+        wf_press(g, WF_R_DSCALE, 1, false);
+    CHECK(g.dscale == WFD_NSCALE - 1 && !wf_press(g, WF_R_DSCALE, 1, false) && wf_press(g, WF_R_DSCALE, 0, true) &&
+              g.dscale == 0 && !wf_press(g, WF_R_DSCALE, -1, false),
+          "Amount of blur: held at 6, Cross round to 0.5, held there");
+    CHECK(wf_press(g, WF_R_DFOCUS, 1, false) && g.dfocus == WFD_FOCUS_CHAR && wfd_focus_cm(g) == -1, "Focus Right: THE CHARACTER");
+    CHECK(wf_press(g, WF_R_DSTOP, -1, false) && g.dstop == 1 && wf_press(g, WF_R_DSTOP, -1, false) && g.dstop == 0 &&
+              !wf_press(g, WF_R_DSTOP, -1, false),
+          "Aperture Left: F/0.95, AS THE LENS, held");
+    CHECK(wf_press(g, WF_R_DBOOST, 1, false) && g.dboost == 1 && wf_press(g, WF_R_DBOOSTAT, 1, false) && g.dboostat == 2,
+          "Bokeh boost 1 opens Boost threshold: 0.5");
+    wf_check_page(g, "dof, every row moved");
+    wf_publish(g);
+    CHECK(g_wf_live_dof == 2 && g_wf_live_dscale == 50 && g_wf_live_dstop == 0 && g_wf_live_dfocus == -1 &&
+              g_wf_live_dboost == 100 && g_wf_live_dboostat == 50,
+          "published: 2, 50, 0, -1, 100, 50 (%d %d %d %d %d %d)", g_wf_live_dof, g_wf_live_dscale, g_wf_live_dstop,
+          g_wf_live_dfocus, g_wf_live_dboost, g_wf_live_dboostat);
+    /* THE CHARACTER with no source for this game build: not greyed, AUTO said */
+    for (int src = -1; src <= 1; src++)
+    {
+        g_wd_subj_ok = src;
+        wf_check_page(g, "dof, THE CHARACTER");
+        const md_item *F = wf_it(WF_R_DFOCUS);
+        CHECK(F && !F->greyed && (src == 0) == (strstr(F->help, "not found in this game version") != nullptr),
+              "THE CHARACTER, source %d: not greyed, the help %s", src, F ? F->help : "");
+    }
+    g_wd_subj_ok = 0;
+    wf_press(g, WF_R_DFOCUS, 1, false); /* 1 M: the usual help again */
+    wf_check_page(g, "dof, 1 M with no source");
+    CHECK(wf_it(WF_R_DFOCUS) && !strstr(wf_it(WF_R_DFOCUS)->help, "not found"), "1 M: the usual help");
+    g_wd_subj_ok = 1;
+    /* Depth of field OFF: the five greyed, their values shown and kept */
+    wf_press(g, WF_R_DOF, 0, true);
+    wf_check_page(g, "dof OFF, values kept");
+    CHECK(g.dfile == 0, "Cross from WHOLE GAME: OFF (%d)", g.dfile);
+    CHECK(!wfd_on(g) && wf_it(WF_R_DFOCUS)->greyed && wf_it(WF_R_DFOCUS)->nvals == WFD_NFOCUS &&
+              wf_row_val(g, WF_R_DFOCUS) == 2 && strstr(wf_it(WF_R_DSTOP)->help, "Depth of field is OFF") &&
+              !wf_press(g, WF_R_DFOCUS, 1, false) && g.dfocus == 2,
+          "OFF: Focus greyed at 1 M, no press");
+    /* not made this session: all six greyed, one pill */
+    g_wd_live_ok = 0;
+    wf_check_page(g, "dof not made");
+    for (int id = WF_R_DOF; id <= WF_R_DBOOSTAT; id++)
+    {
+        const md_item *I = wf_it(id);
+        CHECK(I && I->greyed && I->nvals == 1 && !strcmp(I->vals[0], WFD_PILL_NONE) && strstr(I->help, "could not be made") &&
+                  wf_row_val(g, id) == 0 && !wf_press(g, id, 1, false) && !wf_press(g, id, 0, true),
+              "not made: row %d greyed, \"%s\", no press", id, I ? I->vals[0] : "");
+    }
+    CHECK(g.dfile == 0 && g.dfocus == 2, "not made: the picks kept");
+    g_wd_live_ok = -1; /* not looked yet: as made */
+    wf_check_page(g, "dof not looked yet");
+    CHECK(!wf_it(WF_R_DOF)->greyed && wf_press(g, WF_R_DOF, 1, false), "not looked yet: the rows work");
+    /* every row value of every row, OFF / CINEMATICS / WHOLE GAME, made and not: wf_check_page renders each row
+     * selected (and checks every greyed rule, CINEMATICS as WHOLE GAME) */
+    for (int made = -1; made <= 1; made++)
+        for (int on = 0; on < WFD_NDOF; on++)
+            for (int b = 0; b < WFD_NBOOST; b += WFD_NBOOST - 1)
+                for (int f = 0; f < WFD_NFOCUS; f++)
+                {
+                    g_wd_live_ok = made;
+                    wfd_set(g, on, WFD_SCALE_X100[f % WFD_NSCALE], WFD_STOP_X100[f % WFD_NSTOP], WFD_FOCUS_CM[f],
+                            WFD_BOOST_X100[b], WFD_BOOSTAT_X100[f % WFD_NBOOSTAT]);
+                    char w[96];
+                    snprintf(w, sizeof(w), "dof made %d on %d boost %d focus %d", made, on, b, f);
+                    wf_check_page(g, w);
+                }
+    /* back to the build's state for the other tests */
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = -1;
+    g_wd_live_ok = -1;
+    g_wd_subj_ok = -1;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* #21 D4 (THIET-KE-PCTAB-1217.md 3.1 / 3.4, Q5: the PC's rule): a lens picked where none ran, with the depth of field
+ * OFF, sets CINEMATICS ONLY (file 1) - by the ViceFX rows (wf_press: Lens, All lenses; Cross, Left, Right) and by the
+ * tab's pick (stab.inc stab_lens_pick: its lens set, then wfl_dof_apply, as here). Both ways: never without the cap or
+ * with the objects refused, never for a lens changed to another, the lens going OFF, the lens's other rows, a lens
+ * not in the list, or a depth of field already on (CINEMATICS kept, WHOLE GAME kept) */
+static void test_wfl_dof(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    g_wl_live_ok = 1;
+    g_wd_live_ok = 1;
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF;
+    auto off = [&](int dof) { /* lens 7 kept OFF, the depth of field's file dof */
+        wfl_set(g, -7, 100, 100);
+        wfd_set(g, dof, 100, 0, 0, 0, 30);
+    };
+    static const struct
+    {
+        int row, d;
+        bool cross;
+        const char *what;
+    } P[] = {{WF_R_LENS, 0, true, "Lens Cross"},
+             {WF_R_LENS, 1, false, "Lens Right"},
+             {WF_R_LENS, -1, false, "Lens Left"},
+             {WF_R_LENSALL, 0, true, "All lenses Cross"},
+             {WF_R_LENSALL, 1, false, "All lenses Right"},
+             {WF_R_LENSALL, -1, false, "All lenses Left"}};
+    for (const auto &q : P)
+    {
+        off(0);
+        CHECK(wfl_live(g) == 0 && wf_press(g, q.row, q.d, q.cross) && wfl_live(g) > 0 && g.dfile == WFD_DOF_CINE,
+              "%s from OFF, the depth of field OFF: lens %d, CINEMATICS ONLY (%d)", q.what, wfl_live(g), g.dfile);
+        wf_check_page(g, q.what);
+        wf_publish(g);
+        CHECK(wf_row_val(g, WF_R_DOF) == WFD_DOF_CINE && wf_it(WF_R_DSCALE) && !wf_it(WF_R_DSCALE)->greyed &&
+                  g_wf_live_dof == WFD_DOF_CINE,
+              "%s: the row shows CINEMATICS, its rows open, published 1 (%d)", q.what, g_wf_live_dof);
+        for (int dof = 1; dof <= 2; dof++)
+        {
+            off(dof);
+            CHECK(wf_press(g, q.row, q.d, q.cross) && wfl_live(g) > 0 && g.dfile == dof,
+                  "%s from OFF, the depth of field %d already: kept (%d)", q.what, dof, g.dfile);
+        }
+    }
+    /* a lens that runs, changed or turned OFF; the lens's other rows; then back ON */
+    off(0);
+    wfl_set(g, 7, 100, 100);
+    CHECK(wf_press(g, WF_R_LENS, 1, false) && wfl_live(g) > 0 && wfl_live(g) != 7 && g.dfile == 0 &&
+              wf_press(g, WF_R_LENSALL, -1, false) && wfl_live(g) > 0 && g.dfile == 0,
+          "a lens changed to another: the depth of field stays OFF (%d)", g.dfile);
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && wfl_live(g) == 0 && g.dfile == 0, "the lens OFF: nothing (%d)", g.dfile);
+    CHECK(wf_press(g, WF_R_ANA, 1, false) && wf_press(g, WF_R_AMT, -1, false) && wfl_live(g) == 0 && g.dfile == 0,
+          "Anamorphic, Lens amount with the lens OFF: nothing (%d)", g.dfile);
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && wfl_live(g) > 0 && g.dfile == WFD_DOF_CINE, "back ON: CINEMATICS ONLY (%d)",
+          g.dfile);
+    CHECK(wf_press(g, WF_R_LENS, 0, true) && wfl_live(g) == 0 && g.dfile == WFD_DOF_CINE,
+          "the lens OFF again: CINEMATICS ONLY stays (%d)", g.dfile);
+    CHECK(wf_press(g, WF_R_DOF, -1, false) && g.dfile == 0 && wf_press(g, WF_R_ANA, 1, false) && g.dfile == 0,
+          "the depth of field OFF by hand, a lens row pressed with no lens running: stays OFF");
+    /* the conditions: the cap and the objects not refused (as the rows shown / the tab's list) - by the ViceFX row and
+     * by the tab's way (its lens set, then wfl_dof_apply with the lens that ran before) */
+    for (int made = -1; made <= 1; made++)
+        for (int cap = 0; cap <= 1; cap++)
+        {
+            g_wd_live_ok = made;
+            g_wf_caps = WF_CAP_LENS | (cap ? WF_CAP_DOF : 0u);
+            const int want = cap && made != 0 ? WFD_DOF_CINE : 0;
+            off(0);
+            CHECK(wf_press(g, WF_R_LENS, 0, true) && wfl_live(g) == 7 && g.dfile == want,
+                  "the ViceFX row, cap %d, objects %d: the depth of field %d (want %d)", cap, made, g.dfile, want);
+            off(0);
+            const int live0 = wfl_live(g);
+            g.lnum = 2, g.lon = true; /* stab_lens_pick's set */
+            const bool ch = wfl_dof_apply(g, live0);
+            CHECK(ch == (want != 0) && g.dfile == want, "the tab's pick, cap %d, objects %d: changed %d, %d (want %d)", cap,
+                  made, ch, g.dfile, want);
+        }
+    g_wf_caps = WF_CAP_LENS | WF_CAP_DOF;
+    g_wd_live_ok = 1;
+    g.dfile = 0, g.lnum = 2, g.lon = true;
+    CHECK(!wfl_dof_apply(g, 7) && g.dfile == 0, "the tab: a lens where one ran: nothing");
+    g.lon = false;
+    CHECK(!wfl_dof_apply(g, 0) && g.dfile == 0, "the tab: none before, none after (OFF picked): nothing");
+    g.lon = true, g.dfile = WFD_DOF_ON;
+    CHECK(!wfl_dof_apply(g, 0) && g.dfile == WFD_DOF_ON, "the tab: WHOLE GAME kept");
+    g.dfile = 0, g.lnum = 99;
+    CHECK(wfl_live(g) == 0 && !wfl_dof_apply(g, 0) && g.dfile == 0, "a lens not in the list does not run: nothing");
+    /* back to the build's state for the other tests */
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = -1;
+    g_wd_live_ok = -1;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* LENSFX's rows (commit 4, THIET-KE-LENSFX-1217.md 8.1): ADVANCED · EXTRA behind WF_CAP_VIG / WF_CAP_GEO, the PC's
+ * values and order, the files' values both ways, the presses, never greyed (no films too), what is published */
+static void test_wf_extra(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    CHECK((WF_CAPS & WF_CAP_VIG) && (WF_CAPS & WF_CAP_GEO) && WF_CAP_VIG == 0x40u && WF_CAP_GEO == 0x80u,
+          "WF_CAPS has LENSFX's two caps");
+    CHECK(WFX_CA_X100[WFX_NCA - 1] == WX_CA_MAX && WFX_VIG_X100[WFX_NVIG - 1] == WX_VIG_MAX &&
+              WFX_NATVIG_X100[WFX_NNATVIG - 1] == WX_NATVIG_MAX && WFX_RADIAL_X100[WFX_NRADIAL - 1] == WX_RADIAL_MAX &&
+              WFX_DISTORT_X100[WFX_NDISTORT - 1] == WX_DISTORT_MAX,
+          "the rows' largest values are wx_fx.h's caps");
+    /* caps 0: no row, an empty page Square skips, a press does nothing, 0 published */
+    for (uint32_t caps : {0u, WF_CAP_LENS | WF_CAP_DOF})
+    {
+        g_wf_caps = caps;
+        wfx_set(g, 100, 30, 50, 25, 6);
+        wf_check_page(g, "extra, no caps");
+        CHECK(g_wf_pg[WF_PG_WX].n == 2 && wf_row_of(MD_WX, WF_R_SSTR) == 0 && wf_row_of(MD_WX, WF_R_SCOL) == 1,
+              "caps %#x: ADVANCED EXTRA the streak's two rows alone (%d rows; P14)", caps, g_wf_pg[WF_PG_WX].n);
+        int tp = -9, tr = -9;
+        CHECK(wf_nav(g, MD_WL, 0, true, false, &tp, &tr) == 1 && tp == MD_WX,
+              "caps %#x: Square on ADVANCED LENS: ADVANCED EXTRA, the streak's rows (%d)", caps, tp);
+        for (int id = WF_R_XCA; id <= WF_R_XDISTORT; id++)
+            CHECK(!wf_press(g, id, 1, false) && !wf_press(g, id, 0, true), "caps %#x: row %d's press does nothing", caps, id);
+        wf_publish(g);
+        CHECK(g_wf_live_xca == 0 && g_wf_live_xvig == 0 && g_wf_live_xnatvig == 0 && g_wf_live_xradial == 0 &&
+                  g_wf_live_xdistort == 0,
+              "caps %#x: nothing published", caps);
+    }
+    /* one cap: its rows alone */
+    g_wf_caps = WF_CAP_VIG;
+    wf_check_page(g, "extra, vignettes");
+    CHECK(g_wf_pg[WF_PG_WX].n == 4 && wf_row_of(MD_WX, WF_R_XVIG) == 2 && wf_row_of(MD_WX, WF_R_XNATVIG) == 3,
+          "WF_CAP_VIG: Lens vignette 2, Natural vignetting 3 (after the streak's two)");
+    wf_publish(g);
+    CHECK(g_wf_live_xvig == 30 && g_wf_live_xnatvig == 50 && g_wf_live_xca == 0 && g_wf_live_xdistort == 0,
+          "WF_CAP_VIG: the vignettes published, the rest 0");
+    g_wf_caps = WF_CAP_GEO;
+    wf_check_page(g, "extra, geometry");
+    CHECK(g_wf_pg[WF_PG_WX].n == 5 && wf_row_of(MD_WX, WF_R_XCA) == 2 && wf_row_of(MD_WX, WF_R_XRADIAL) == 3 &&
+              wf_row_of(MD_WX, WF_R_XDISTORT) == 4,
+          "WF_CAP_GEO: Chromatic aberration 2, Radial blur 3, Barrel distortion 4");
+    /* both: the PC's order, the labels and values */
+    g_wf_caps = WF_CAPS;
+    wf_check_page(g, "extra");
+    CHECK(g_wf_pg[WF_PG_WX].n == 9 && wf_row_of(MD_WX, WF_R_SSTR) == 0 && wf_row_of(MD_WX, WF_R_SCOL) == 1 &&
+              wf_row_of(MD_WX, WF_R_XCA) == 2 && wf_row_of(MD_WX, WF_R_XSOFT) == 3 && wf_row_of(MD_WX, WF_R_XVIG) == 4 &&
+              wf_row_of(MD_WX, WF_R_XNATVIG) == 5 && wf_row_of(MD_WX, WF_R_XRADIAL) == 6 &&
+              wf_row_of(MD_WX, WF_R_XDISTORT) == 7 && wf_row_of(MD_WX, WF_R_EV) == 8,
+          "ADVANCED EXTRA: the PC's order, Streak strength and colour first, Lens softness after the aberration, "
+          "Exposure (EV) last (O17), 9 rows");
+    /* softlens (THIET-KE-SOFTLENS-1218.md 6.1, 8 C2): Lens softness - its cap, label, values, files, presses, publish */
+    {
+        CHECK((WF_CAPS & WF_CAP_SOFT) && WF_CAP_SOFT == 0x1000u && WFX_SOFT_X100[WFX_NSOFT - 1] == WX_SOFT_MAX &&
+                  wfx_row(WF_R_XSOFT) && wfx_cap(WF_R_XSOFT) == WF_CAP_SOFT,
+              "WF_CAPS has WF_CAP_SOFT; its largest value is wx_fx.h's cap");
+        const md_item *S = wf_it(WF_R_XSOFT);
+        CHECK(S && !strcmp(S->label, "Lens softness") && S->nvals == 6 && !strcmp(S->vals[0], "OFF") &&
+                  !strcmp(S->vals[1], "0.08") && !strcmp(S->vals[2], "0.10") && !strcmp(S->vals[3], "0.12") &&
+                  !strcmp(S->vals[4], "0.15") && !strcmp(S->vals[5], "0.18") && !strcmp(S->icon, "\u2248"),
+              "Lens softness: the PC's six values, OFF first");
+        static const int SIN[][2] = {{0, 0}, {8, 1}, {10, 2}, {12, 3}, {15, 4}, {18, 5}, {11, 2}, {99, 5}, {-1, 0}, {13, 3}};
+        for (const auto &f : SIN)
+        {
+            wfx_set(g, 0, 0, 0, 0, 0, f[0]);
+            CHECK(g.xsoft == f[1] && wf_row_val(g, WF_R_XSOFT) == f[1], "softness file %d: index %d (want %d)", f[0], g.xsoft,
+                  f[1]);
+        }
+        for (int i = 0; i < WFX_NSOFT; i++)
+        {
+            wfx_set(g, 0, 0, 0, 0, 0, WFX_SOFT_X100[i]);
+            CHECK(wfx_x100(g, WF_R_XSOFT) == WFX_SOFT_X100[i], "softness %d both ways", WFX_SOFT_X100[i]);
+        }
+        wfx_set(g, 0, 0, 0, 0, 0, 0);
+        CHECK(!wf_press(g, WF_R_XSOFT, -1, false) && g.xsoft == 0, "softness: Left at OFF, no change");
+        for (int k = 1; k < WFX_NSOFT; k++)
+            CHECK(wf_press(g, WF_R_XSOFT, 1, false) && g.xsoft == k, "softness Right: %d", k);
+        CHECK(!wf_press(g, WF_R_XSOFT, 1, false) && wf_press(g, WF_R_XSOFT, 0, true) && g.xsoft == 0,
+              "softness: held at 0.18, Cross round to OFF");
+        wfx_set(g, 0, 0, 0, 0, 0, 12);
+        wf_publish(g);
+        CHECK(g_wf_live_xsoft == 12 && g_wf_live_xca == 0, "softness 0.12 published");
+        g_wf_caps = WF_CAP_SOFT;
+        wf_check_page(g, "extra, softness alone");
+        CHECK(g_wf_pg[WF_PG_WX].n == 3 && wf_row_of(MD_WX, WF_R_XSOFT) == 2, "WF_CAP_SOFT alone: after the streak's two");
+        g_wf_caps = WF_CAP_VIG | WF_CAP_GEO;
+        wf_check_page(g, "extra, no softness");
+        wf_publish(g);
+        CHECK(wf_row_of(MD_WX, WF_R_XSOFT) < 0 && g_wf_live_xsoft == 0 && !wf_press(g, WF_R_XSOFT, 1, false),
+              "without WF_CAP_SOFT: no row, 0 published, a press does nothing");
+        g_wf_caps = WF_CAPS;
+        wfx_set(g, 0, 0, 0, 0, 0, 0);
+        wf_check_page(g, "extra");
+    }
+    {
+        const md_item *A = wf_it(WF_R_XCA), *V = wf_it(WF_R_XVIG), *N = wf_it(WF_R_XNATVIG), *R = wf_it(WF_R_XRADIAL),
+                      *D = wf_it(WF_R_XDISTORT);
+        int pg = -1;
+        CHECK(A && V && N && R && D && wf_it(WF_R_XCA, &pg) && pg == MD_WX, "every LENSFX row on ADVANCED EXTRA");
+        if (A && V && N && R && D)
+            CHECK(!strcmp(A->label, "Chromatic aberration") && A->nvals == 5 && !strcmp(A->vals[0], "OFF") &&
+                      !strcmp(A->vals[4], "2") && !strcmp(V->label, "Lens vignette") && V->nvals == 5 &&
+                      !strcmp(V->vals[1], "0.25") && !strcmp(V->vals[4], "0.45") && !strcmp(N->label, "Natural vignetting") &&
+                      N->nvals == 3 && !strcmp(N->vals[2], "1") && !strcmp(R->label, "Radial blur") && R->nvals == 4 &&
+                      !strcmp(R->vals[3], "0.5") && !strcmp(D->label, "Barrel distortion") && D->nvals == 4 &&
+                      !strcmp(D->vals[1], "0.03") && !strcmp(D->vals[3], "0.1") && !strcmp(A->icon, "\u25c8") &&
+                      !strcmp(V->icon, "\u25c9") && !strcmp(N->icon, "\u2726") && !strcmp(R->icon, "\u224b") &&
+                      !strcmp(D->icon, "\u25a3"),
+                  "the labels, icons and values (design 2-6)");
+    }
+    /* the files' values -> indexes: the nearest (past the largest the largest, as wx_clamp); below 0 OFF */
+    static const int FIN[][6] = {{0, 0, 0, 0, 0, 0},       {100, 3, 30, 2, 50, 1},   {200, 4, 45, 4, 100, 2},
+                                 {30, 1, 28, 2, 80, 2},    {-5, 0, -1, 0, -100, 0},  {201, 4, 46, 4, 101, 2},
+                                 {60, 2, 33, 3, 49, 1}};
+    for (const auto &f : FIN)
+    {
+        wfx_set(g, f[0], f[2], f[4], 0, 0);
+        CHECK(g.xca == f[1] && g.xvig == f[3] && g.xnatvig == f[5], "files %d %d %d: %d %d %d (want %d %d %d)", f[0], f[2],
+              f[4], g.xca, g.xvig, g.xnatvig, f[1], f[3], f[5]);
+    }
+    wfx_set(g, 0, 0, 0, 10, 3);
+    CHECK(g.xradial == 1 && g.xdistort == 1 && wfx_x100(g, WF_R_XRADIAL) == 10 && wfx_x100(g, WF_R_XDISTORT) == 3,
+          "Radial 0.1, Barrel 0.03 both ways");
+    for (int id = WF_R_XCA; id <= WF_R_XDISTORT; id++) /* every value both ways */
+    {
+        const int *x = nullptr;
+        int n = 0;
+        wfx_idx(g, id, &x, &n);
+        for (int i = 0; i < n; i++)
+        {
+            int in[5] = {0, 0, 0, 0, 0};
+            in[id - WF_R_XCA] = x[i];
+            wfx_set(g, in[0], in[1], in[2], in[3], in[4]);
+            CHECK(wf_row_val(g, id) == i && wfx_x100(g, id) == x[i], "row %d value %d both ways", id, x[i]);
+        }
+    }
+    /* presses: Right / Left held at the ends, Cross round; published */
+    wfx_set(g, 0, 0, 0, 0, 0);
+    CHECK(!wf_press(g, WF_R_XCA, -1, false) && g.xca == 0, "Left at OFF: no change");
+    for (int k = 1; k < WFX_NCA; k++)
+        CHECK(wf_press(g, WF_R_XCA, 1, false) && g.xca == k, "Right: %d", k);
+    CHECK(!wf_press(g, WF_R_XCA, 1, false) && g.xca == WFX_NCA - 1, "Right at the end: held");
+    CHECK(wf_press(g, WF_R_XCA, 0, true) && g.xca == 0, "Cross at the end: round to OFF");
+    CHECK(wf_press(g, WF_R_XNATVIG, 0, true) && wf_press(g, WF_R_XNATVIG, 0, true) && g.xnatvig == 2 &&
+              wf_press(g, WF_R_XVIG, 1, false) && wf_press(g, WF_R_XRADIAL, 1, false) &&
+              wf_press(g, WF_R_XDISTORT, 1, false) && wf_press(g, WF_R_XCA, 1, false),
+          "the other rows press");
+    wf_publish(g);
+    CHECK(g_wf_live_xca == 25 && g_wf_live_xvig == 25 && g_wf_live_xnatvig == 100 && g_wf_live_xradial == 10 &&
+              g_wf_live_xdistort == 3,
+          "published x 100: %d %d %d %d %d", g_wf_live_xca, g_wf_live_xvig, g_wf_live_xnatvig, g_wf_live_xradial,
+          g_wf_live_xdistort);
+    /* no films: the film's rows greyed, LENSFX's not, and they still press */
+    wf_fill(g, 0, "");
+    wf_check_page(g, "extra, no films.json");
+    CHECK(wf_press(g, WF_R_XVIG, 1, false), "no films: Lens vignette presses");
+    /* every value of every row drawn (md_render through wf_check_page) */
+    for (int v = 0; v < WFX_NCA; v++)
+    {
+        wfx_set(g, WFX_CA_X100[v], WFX_VIG_X100[v], WFX_NATVIG_X100[v % WFX_NNATVIG], WFX_RADIAL_X100[v % WFX_NRADIAL],
+                WFX_DISTORT_X100[v % WFX_NDISTORT]);
+        wf_check_page(g, "extra, values");
+    }
+    /* back to the build's state for the other tests */
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* car gloss's rows (O7 / O9, notes-2 FABLE-CGROWS-DESIGN.md 2, 3): ADVANCED · CARS behind WF_CAP_CARS (not in this
+ * test's WF_CAPS: CG_HAVE 0 without cargloss.inc), the PC's words and order, never greyed by films; the five's presses
+ * and thousandths, the rows file's values both ways; the mode row an ask (a new word each press, even to the same
+ * mode), greyed by the worker's flags; what is published */
+static void test_wf_cars(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    CHECK(!CG_HAVE && (WF_CAPS & WF_CAP_CARS) == 0u && WF_CAP_CARS == 0x200u &&
+              (WF_CAP_CARS & (WF_CAP_LENS | WF_CAP_DOF | WF_CAP_HALSTR | WF_CAP_INPUT | WF_CAP_MIST | WF_CAP_VIG |
+                              WF_CAP_GEO | WF_CAP_LENSPIC)) == 0u,
+          "WF_CAP_CARS: its own bit, only where cargloss.inc is compiled");
+    /* no cap: an empty page Square skips, presses do nothing, -1 published */
+    g_wf_caps = WF_CAPS;
+    wf_check_page(g, "cars, no cap");
+    {
+        int tp = -9, tr = -9;
+        CHECK(g_wf_pg[WF_PG_WC].n == 0 && wf_nav(g, MD_WX, 0, true, false, &tp, &tr) == 1 && tp == MD_WF,
+              "no WF_CAP_CARS: no car row, Square on ADVANCED EXTRA: WINDYLIGHTING (%d)", tp);
+    }
+    CHECK(!wf_press(g, WF_R_CGAMT, 1, false) && g.cgamt == 0, "no cap: Gloss amount does not press");
+    wf_publish(g);
+    CHECK(g_wf_live_cg[0] == -1 && g_wf_live_cg[4] == -1, "no cap: -1 published");
+    /* the cap: six rows in the PC's order, after ADVANCED EXTRA */
+    g_wf_caps = WF_CAPS | WF_CAP_CARS;
+    wf_check_page(g, "cars");
+    CHECK(g_wf_pg[WF_PG_WC].n == 7 && wf_row_of(MD_WC, WF_R_CGPRESET) == 0 && wf_row_of(MD_WC, WF_R_CGMODE) == 1 &&
+              wf_row_of(MD_WC, WF_R_CGAMT) == 2 && wf_row_of(MD_WC, WF_R_CGSMOOTH) == 3 &&
+              wf_row_of(MD_WC, WF_R_CGFRES) == 4 && wf_row_of(MD_WC, WF_R_CGMETAL) == 5 &&
+              wf_row_of(MD_WC, WF_R_CGREACH) == 6,
+          "ADVANCED CARS: the PC's order, 7 rows (%d)", g_wf_pg[WF_PG_WC].n);
+    {
+        int tp = -9, tr = -9;
+        CHECK(wf_nav(g, MD_WX, 0, true, false, &tp, &tr) == 1 && tp == MD_WC &&
+                  wf_nav(g, MD_WC, 0, true, false, &tp, &tr) == 1 && tp == MD_WF,
+              "Square: ADVANCED EXTRA, ADVANCED CARS, WINDYLIGHTING");
+        const md_item *M = wf_it(WF_R_CGMODE), *A = wf_it(WF_R_CGAMT), *S = wf_it(WF_R_CGSMOOTH), *F = wf_it(WF_R_CGFRES),
+                      *T = wf_it(WF_R_CGMETAL), *R = wf_it(WF_R_CGREACH);
+        CHECK(M && A && S && F && T && R, "every car row on ADVANCED CARS");
+        if (M && A && S && F && T && R)
+            CHECK(!strcmp(M->label, "Glossy cars") && M->nvals == 4 && !strcmp(A->label, "Gloss amount") && A->nvals == 5 &&
+                      !strcmp(S->label, "Sharpness") && S->nvals == 6 && !strcmp(F->label, "Fresnel") &&
+                      F->nvals == 8 && !strcmp(T->label, "Metallic") && T->nvals == 7 && !strcmp(R->label, "Reach") &&
+                      R->nvals == 5 && !strcmp(S->vals[5], "0.99") && !strcmp(F->vals[1], "0.04") &&
+                      !strcmp(R->vals[1], "GLOSSY ONLY") && !M->greyed && !A->greyed && strstr(M->help, "R3 + D-pad Up"),
+                  "the car rows' labels, counts and words");
+    }
+    /* the five: Left / Right held at the ends, Cross round; thousandths; the file's values both ways */
+    const int none[5] = {-1, -1, -1, -1, -1};
+    wfc_set(g, none);
+    CHECK(g.cgamt == 0 && g.cgreach == 0 && wfc_x1000(g, WF_R_CGAMT) == -1 && wfc_x1000(g, WF_R_CGREACH) == -1,
+          "-1: As the mode");
+    CHECK(!wf_press(g, WF_R_CGAMT, -1, false) && g.cgamt == 0, "Left at As the mode: held");
+    for (int k = 1; k < WFC_NAMT; k++)
+        CHECK(wf_press(g, WF_R_CGAMT, 1, false) && g.cgamt == k, "Gloss amount Right: %d", k);
+    CHECK(!wf_press(g, WF_R_CGAMT, 1, false) && wfc_x1000(g, WF_R_CGAMT) == 1000, "Right at 100 %%: held");
+    CHECK(wf_press(g, WF_R_CGAMT, 0, true) && g.cgamt == 0, "Cross at the end: round to As the mode");
+    CHECK(!wf_press(g, WF_R_CGMODE, 1, false) && !wfc_press(g, WF_R_CGMODE, 1, false), "the mode row: not wf_press's");
+    const int pc[5] = {1000, 990, 160, 450, 200}; /* the PC's Mirror-ish picks; 450 -> the nearest 0.4 */
+    wfc_set(g, pc);
+    CHECK(wfc_x1000(g, WF_R_CGAMT) == 1000 && wfc_x1000(g, WF_R_CGSMOOTH) == 990 && wfc_x1000(g, WF_R_CGFRES) == 160 &&
+              (wfc_x1000(g, WF_R_CGMETAL) == 400 || wfc_x1000(g, WF_R_CGMETAL) == 600) &&
+              wfc_x1000(g, WF_R_CGREACH) == 200,
+          "the file's values to the nearest pick: %d %d %d %d %d", wfc_x1000(g, WF_R_CGAMT), wfc_x1000(g, WF_R_CGSMOOTH),
+          wfc_x1000(g, WF_R_CGFRES), wfc_x1000(g, WF_R_CGMETAL), wfc_x1000(g, WF_R_CGREACH));
+    for (int r = WF_R_CGAMT; r <= WF_R_CGREACH; r++)
+    {
+        const int *x = nullptr;
+        int n = 0;
+        (void)wfc_idx(g, r, &x, &n);
+        for (int v = 0; v < n; v++)
+        {
+            int in[5] = {-1, -1, -1, -1, -1};
+            in[r - WF_R_CGAMT] = x[v];
+            wfc_set(g, in);
+            CHECK(wfc_x1000(g, r) == x[v], "row %d value %d: the file's value round trip", r, v);
+            wf_check_page(g, "cars, values");
+        }
+    }
+    wfc_set(g, pc);
+    wf_publish(g);
+    CHECK(g_wf_live_cg[0] == 1000 && g_wf_live_cg[1] == 990 && g_wf_live_cg[2] == 160 && g_wf_live_cg[4] == 200,
+          "published thousandths");
+    /* the mode row: an ask, a new word each time; held at the ends; greyed (no press) by the kill switch / no state */
+    g.cgmode = 0, g.cgask = 0, g.cgflags = 0;
+    CHECK(!wfc_mode_press(g, -1, false) && g.cgask == 0, "Left at Off: no ask");
+    CHECK(wfc_mode_press(g, 1, false) && g.cgmode == 1 && g.cgask == ((1u << 2) | 1u), "Right: Glossy asked (%#x)", g.cgask);
+    const uint32_t a1 = g.cgask;
+    wf_publish(g);
+    CHECK(g_wf_live_cgask == a1, "the ask published");
+    wf_publish(g);
+    CHECK(g_wf_live_cgask == a1, "a publish for another row is no new ask");
+    wfc_mode_ask(g, 1);
+    CHECK(g.cgask != a1 && (g.cgask & 3u) == 1u, "the same mode asked again: a new word");
+    CHECK(wfc_mode_press(g, 0, true) && wfc_mode_press(g, 0, true) && g.cgmode == 3 && !wfc_mode_press(g, 1, false) &&
+              wfc_mode_press(g, 0, true) && g.cgmode == 0,
+          "Cross round: Very glossy, Mirror, Off; Right at Mirror held");
+    for (int fl : {(int)WFC_VF_KILL, (int)WFC_VF_NOSTATE})
+    {
+        g.cgflags = fl;
+        const uint32_t a0 = g.cgask;
+        CHECK(!wfc_mode_press(g, 1, false) && g.cgask == a0, "flags %#x: the mode row does not ask", fl);
+        wf_check_page(g, "cars, greyed");
+        const md_item *M = wf_it(WF_R_CGMODE), *A = wf_it(WF_R_CGAMT);
+        CHECK(M && M->greyed && A && !A->greyed && strstr(M->help, fl == (int)WFC_VF_KILL ? "cargloss-off" : "could not start"),
+              "flags %#x: the mode row greyed with why, the five not", fl);
+    }
+    g.cgflags = WFC_VF_PARAMS;
+    wf_check_page(g, "cars, params");
+    {
+        const md_item *M = wf_it(WF_R_CGMODE), *A = wf_it(WF_R_CGAMT), *R = wf_it(WF_R_CGREACH);
+        CHECK(M && !M->greyed && A && A->greyed && R && R->greyed && strstr(A->help, "params"),
+              "the params file: the five greyed (its numbers win), the mode row not");
+    }
+    CHECK(wf_press(g, WF_R_CGAMT, -1, false) || wf_press(g, WF_R_CGAMT, 1, false), "greyed by params: kept, still presses");
+    /* Car preset (FABLE-CARPRESET-DESIGN.md 5, 8): derived, picks, the grey rule, the own-number pills */
+    g.cgflags = 0, g.cgmode = 0, g.cgbase = 1;
+    wfc_set(g, none);
+    wf_check_page(g, "cars, preset Off");
+    {
+        const md_item *P = wf_it(WF_R_CGPRESET), *M = wf_it(WF_R_CGMODE), *A = wf_it(WF_R_CGAMT);
+        CHECK(P && !strcmp(P->label, "Car preset") && P->nvals == 6 && !strcmp(P->vals[0], "OFF") &&
+                  !strcmp(P->vals[1], "GLOSSY") && !strcmp(P->vals[4], "INI") && !strcmp(P->vals[5], "CUSTOM") &&
+                  wf_row_val(g, WF_R_CGPRESET) == CG_PICK_OFF && !P->greyed && M && !strcmp(M->vals[3], "MIRROR") &&
+                  A && !strcmp(A->vals[0], "AS THE MODE"),
+              "Car preset: Off, six pills; the mode row the first four; Off: AS THE MODE");
+    }
+    CHECK(!wfc_pick_press(g, -1, false) && wfc_pick_press(g, 1, false) && g.cgmode == 1 && (g.cgask & 3u) == 1u &&
+              g.cgbase == 0 && wfc_pick(g) == CG_PICK_GLOSSY,
+          "Right from Off: Glossy asked, base menu");
+    wf_check_page(g, "cars, preset Glossy");
+    {
+        const md_item *A = wf_it(WF_R_CGAMT), *S = wf_it(WF_R_CGSMOOTH), *F = wf_it(WF_R_CGFRES), *R = wf_it(WF_R_CGREACH);
+        CHECK(A && !strcmp(A->vals[0], "85 %") && S && !strcmp(S->vals[0], "0.94") && F && !strcmp(F->vals[0], "0.1") && R &&
+                  !strcmp(R->vals[0], "0.3") && !strcmp(A->vals[1], "25 %"),
+              "Glossy: the preset's own numbers in the As the mode pills (%s %s %s %s)", A ? A->vals[0] : "",
+              S ? S->vals[0] : "", F ? F->vals[0] : "", R ? R->vals[0] : "");
+    }
+    CHECK(wf_press(g, WF_R_CGSMOOTH, 1, false) && wfc_pick(g) == CG_PICK_CUSTOM, "a row changed: Custom");
+    CHECK(wf_press(g, WF_R_CGSMOOTH, 1, false) && wf_press(g, WF_R_CGSMOOTH, 1, false) &&
+              wfc_x1000(g, WF_R_CGSMOOTH) == 940 && wfc_pick(g) == CG_PICK_GLOSSY,
+          "the row at the preset's own 0.94: Glossy again");
+    (void)wf_press(g, WF_R_CGSMOOTH, 1, false);
+    CHECK(wfc_pick(g) == CG_PICK_CUSTOM && !wfc_pick_press(g, 1, false) && wfc_pick_press(g, -1, false) &&
+              g.cgmode == 3 && g.cgsmooth == 0 && wfc_pick(g) == CG_PICK_MIRROR,
+          "Custom on Glossy: Right held (the last), Left Mirror with the five back to its own");
+    CHECK(wfc_pick_press(g, -1, false) && g.cgmode == 2 && wfc_pick(g) == CG_PICK_VERY, "Left: Very glossy");
+    CHECK(wfc_pick_press(g, 1, false) && wfc_pick(g) == CG_PICK_MIRROR && !wfc_pick_press(g, 1, false),
+          "Right at Mirror without an ini or Custom: held");
+    (void)wf_press(g, WF_R_CGMETAL, 1, false);
+    CHECK(wfc_pick(g) == CG_PICK_CUSTOM && !wfc_pick_press(g, 1, false) && wfc_pick_press(g, -1, false) &&
+              wfc_pick(g) == CG_PICK_MIRROR && g.cgmetal == 0,
+          "Custom: Right held; Left Mirror resets the rows");
+    (void)wf_press(g, WF_R_CGMETAL, 1, false);
+    const uint32_t ak = g.cgask;
+    CHECK(wfc_pick_press(g, 0, true) && wfc_pick(g) == CG_PICK_OFF && g.cgmetal != 0 && g.cgask != ak && g.cgmode == 0,
+          "Cross from Custom: Off, rows kept");
+    /* INI: the worker's flags say the ini has keys for mode 2 */
+    g.cgflags = 0x200;
+    g.cgbase = 1;
+    CHECK(wfc_pick_set(g, CG_PICK_INI) && g.cgmode == 2 && g.cgbase == 1 && wfc_pick(g) == CG_PICK_INI,
+          "INI: the ini's mode asked, base ini");
+    wf_check_page(g, "cars, INI");
+    {
+        const md_item *P = wf_it(WF_R_CGPRESET), *A = wf_it(WF_R_CGAMT);
+        CHECK(P && !strcmp(P->vals[wf_row_val(g, WF_R_CGPRESET)], "INI") && A && A->greyed && strstr(A->help, "ini") &&
+                  !strcmp(A->vals[0], "AS THE MODE"),
+              "INI: the five greyed with why, no own pill");
+    }
+    CHECK(wf_press(g, WF_R_CGMETAL, 1, false) && g.cgbase == 0 && wfc_pick(g) == CG_PICK_CUSTOM, "a row under INI: Custom");
+    CHECK(wfc_pick_set(g, CG_PICK_INI) && wfc_pick(g) == CG_PICK_INI && !wfc_pick_set(g, CG_PICK_PARAMS),
+          "INI picked back; Params file never picked");
+    /* Params file: shown, greyed, no press; the kill switch: greyed */
+    g.cgflags = (int)WFC_VF_PARAMS;
+    wf_check_page(g, "cars, preset params");
+    {
+        const md_item *P = wf_it(WF_R_CGPRESET);
+        CHECK(P && P->greyed && P->nvals == 7 && !strcmp(P->vals[wf_row_val(g, WF_R_CGPRESET)], "PARAMS FILE") &&
+                  strstr(P->help, "params") && !wfc_pick_press(g, 1, false) && !wfc_pick_set(g, CG_PICK_OFF),
+              "Params file: greyed, seven pills, no pick");
+    }
+    g.cgflags = (int)WFC_VF_KILL;
+    wf_check_page(g, "cars, preset kill");
+    {
+        const md_item *P = wf_it(WF_R_CGPRESET);
+        CHECK(P && P->greyed && !wfc_pick_set(g, CG_PICK_GLOSSY), "kill switch: Car preset greyed, no pick");
+    }
+    /* no films: the film's rows greyed, the car rows not */
+    g.cgflags = 0;
+    wf_fill(g, 0, "");
+    wf_check_page(g, "cars, no films.json");
+    {
+        const md_item *M = wf_it(WF_R_CGMODE), *A = wf_it(WF_R_CGAMT);
+        CHECK(M && !M->greyed && A && !A->greyed && wf_press(g, WF_R_CGMETAL, 1, false), "no films: the car rows work");
+    }
+    /* back to the build's state for the other tests */
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wf_publish(g);
+}
+/* O17 (THIET-KE-EV-1218.md 6, 7): Exposure (EV) last on ADVANCED · EXTRA behind WF_CAP_EV, the PC's 13 values with
+ * "0.0" the default, the file's hundredths both ways (the nearest; past +-2 EV the end), the presses, never greyed (no
+ * films too), what is published (0 without the cap: the block reads the file then) */
+static void test_wf_ev(void)
+{
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    CHECK((WF_CAPS & WF_CAP_EV) != 0u && WF_CAP_EV == 0x400u && (WF_CAP_EV & (WF_CAP_LENS | WF_CAP_DOF | WF_CAP_STUDIO |
+                                                                               WF_CAP_INPUT | WF_CAP_HALSTR | WF_CAP_MIST |
+                                                                               WF_CAP_VIG | WF_CAP_GEO | WF_CAP_LENSPIC)) == 0u,
+          "WF_CAPS has WF_CAP_EV, a bit of its own");
+    CHECK(g.xev == WFX_EV_DEF && wfx_ev_x100(g) == 0 && !strcmp(wfw_ev(WFX_EV_DEF), "0.0") && !strcmp(wfw_ev(-5), "-2.0") && !strcmp(wfw_ev(99), "+2.0"), "the default: 0.0");
+    /* without the cap: no row, no press, 0 published */
+    g_wf_caps = WF_CAPS & ~WF_CAP_EV;
+    wfx_set_ev(g, 100);
+    wf_check_page(g, "ev, no cap");
+    CHECK(wf_row_of(MD_WX, WF_R_EV) < 0 && g_wf_pg[WF_PG_WX].n == 8, "no WF_CAP_EV: no Exposure row (%d rows)",
+          g_wf_pg[WF_PG_WX].n);
+    CHECK(!wf_press(g, WF_R_EV, 1, false) && !wf_press(g, WF_R_EV, 0, true) && g.xev == 10, "no WF_CAP_EV: no press");
+    wf_publish(g);
+    CHECK(g_wf_live_ev == 0, "no WF_CAP_EV: 0 published (%d)", g_wf_live_ev);
+    /* with it: the row, its label, icon and values */
+    g_wf_caps = WF_CAPS;
+    wf_check_page(g, "ev");
+    const md_item *E = wf_it(WF_R_EV);
+    int pg = -1;
+    CHECK(E && wf_it(WF_R_EV, &pg) && pg == MD_WX && wf_row_of(MD_WX, WF_R_EV) == 8, "Exposure (EV) on ADVANCED EXTRA, last");
+    if (E)
+        CHECK(!strcmp(E->label, "Exposure (EV)") && E->nvals == 13 && !strcmp(E->vals[0], "-2.0") &&
+                  !strcmp(E->vals[6], "0.0") && !strcmp(E->vals[12], "+2.0") && !strcmp(E->icon, "\u2600") && !E->greyed &&
+                  E->help == WFX_H_EV,
+              "the label, icon, 13 values, help");
+    /* the file's hundredths -> index: the nearest, past +-2 EV the end */
+    static const int FIN[][2] = {{0, 6},  {-200, 0}, {200, 12}, {300, 12}, {-999, 0}, {60, 8},
+                                 {-80, 3}, {-12, 6}, {13, 7},   {125, 10}, {176, 12}, {-174, 1}};
+    for (const auto &f : FIN)
+    {
+        wfx_set_ev(g, f[0]);
+        CHECK(g.xev == f[1], "file %d: index %d (want %d)", f[0], g.xev, f[1]);
+    }
+    for (int i = 0; i < WFX_NEV; i++) /* every value both ways */
+    {
+        wfx_set_ev(g, WFX_EV_X100[i]);
+        CHECK(g.xev == i && wf_row_val(g, WF_R_EV) == i && wfx_ev_x100(g) == WFX_EV_X100[i], "value %d both ways",
+              WFX_EV_X100[i]);
+    }
+    /* presses: Left / Right one value, held at the ends; Cross the next, round; published */
+    wfx_set_ev(g, 0);
+    CHECK(wf_press(g, WF_R_EV, 1, false) && g.xev == 7, "Right from 0.0: +0.25");
+    wf_publish(g);
+    CHECK(g_wf_live_ev == 25, "published +25 (%d)", g_wf_live_ev);
+    wfx_set_ev(g, -200);
+    CHECK(!wf_press(g, WF_R_EV, -1, false) && g.xev == 0, "Left at -2.0: held");
+    wfx_set_ev(g, 200);
+    CHECK(!wf_press(g, WF_R_EV, 1, false) && g.xev == 12, "Right at +2.0: held");
+    CHECK(wf_press(g, WF_R_EV, 0, true) && g.xev == 0, "Cross at +2.0: round to -2.0");
+    wf_publish(g);
+    CHECK(g_wf_live_ev == -200, "published -200 (%d)", g_wf_live_ev);
+    /* no films: the film's rows greyed, the exposure not, and it still presses */
+    wf_fill(g, 0, "");
+    wf_check_page(g, "ev, no films.json");
+    E = wf_it(WF_R_EV);
+    CHECK(E && !E->greyed && wf_press(g, WF_R_EV, 1, false), "no films: Exposure (EV) not greyed, presses");
+    /* every value drawn (md_render through wf_check_page) */
+    for (int i = 0; i < WFX_NEV; i++)
+    {
+        wfx_set_ev(g, WFX_EV_X100[i]);
+        wf_check_page(g, "ev, values");
+    }
+    /* back to the build's state for the other tests */
+    g_wf_caps = WF_CAPS;
+    wf_fill(g, 0, "");
+    wfx_set_ev(g, 0);
+    wf_publish(g);
+}
+/* #37 L2 (THIET-KE-PCTAB-1217 4.4-4.7): the lens picture card beside the ViceFX menu (wlp_menu.h) - its memory and
+ * place, the rows that have it, WF_CAP_LENSPIC and the pack, the 150 ms rest, the file, the drawing. Made-up pictures
+ * (one colour each) and the made-up lens list above only */
+static void lp_put32(std::vector<uint8_t> &f, size_t at, uint32_t v)
+{
+    for (int i = 0; i < 4; i++)
+        f[at + (size_t)i] = (uint8_t)(v >> (8 * i));
+}
+/* a pack of n_lens lenses: every lens of WFL_T_LIST a drawing, lens 1 a photo too, entry 0 its drawing; the named
+ * round, sharp, aperture and ana150 (no flare, no streak-warm). Each picture one 565 colour, its seed */
+struct lp_pack
+{
+    std::vector<uint8_t> f;
+    uint32_t photo1, draw[16], named[WLP_NAMED];
+};
+static uint16_t lp_colour(int seed)
+{
+    return (uint16_t)(0x0841u * (uint32_t)(seed % 31 + 1));
+}
+static lp_pack lp_make(void)
+{
+    lp_pack k = {};
+    const uint32_t n = 15, ib = WLP_HEAD + (n + 1u) * 8u + WLP_NAMED * 4u;
+    k.f.assign((ib + 63u) / 64u * 64u, 0);
+    memcpy(&k.f[0], "WLP1", 4);
+    lp_put32(k.f, 4, 1), lp_put32(k.f, 8, WLP_W | WLP_H << 16), lp_put32(k.f, 12, WLP_W | WLP_H << 16);
+    lp_put32(k.f, 16, n), lp_put32(k.f, 20, WLP_NAMED), lp_put32(k.f, 24, 1);
+    auto blob = [&](int seed) {
+        const uint32_t o = (uint32_t)k.f.size();
+        k.f.resize(k.f.size() + WLP_BLOB, 0);
+        for (uint32_t b = 0; b < WLP_BLOB / 8u; b++)
+            k.f[o + 8u * b] = (uint8_t)lp_colour(seed), k.f[o + 8u * b + 1u] = (uint8_t)(lp_colour(seed) >> 8);
+        return o;
+    };
+    static const int LENSES[6] = {1, 2, 7, 9, 12, 15};
+    k.draw[0] = blob(100);
+    lp_put32(k.f, WLP_HEAD + 4u, k.draw[0]);
+    for (int l : LENSES)
+    {
+        k.draw[l] = blob(l);
+        lp_put32(k.f, WLP_HEAD + 8u * (uint32_t)l + 4u, k.draw[l]);
+    }
+    k.photo1 = blob(50);
+    lp_put32(k.f, WLP_HEAD + 8u, k.photo1);
+    for (int nm : {WLP_ROUND, WLP_SHARP, WLP_APERTURE, WLP_ANA150})
+    {
+        k.named[nm] = blob(60 + nm);
+        lp_put32(k.f, WLP_HEAD + 8u * (n + 1u) + 4u * (uint32_t)nm, k.named[nm]);
+    }
+    return k;
+}
+static bool lp_tiles_apart(uint32_t ax, uint32_t ay, uint32_t aw, uint32_t ah, uint32_t bx, uint32_t by, uint32_t bw,
+                           uint32_t bh)
+{
+    return ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay;
+}
+static bool lp_write(const char *path, const std::vector<uint8_t> &f)
+{
+    FILE *const o = fopen(path, "wb");
+    const bool ok = o && fwrite(f.data(), 1, f.size(), o) == f.size();
+    if (o)
+        fclose(o);
+    return ok;
+}
+static void test_lenspic(void)
+{
+    /* memory and place */
+    CHECK(WF_HAVE_LENSPIC == 1 && (WF_CAPS & WF_CAP_LENSPIC) != 0u && WF_CAP_LENSPIC == 0x100u &&
+              (WF_CAP_LENSPIC & (WF_CAP_LENS | WF_CAP_DOF | WF_CAP_STUDIO | WF_CAP_INPUT | WF_CAP_HALSTR | WF_CAP_MIST |
+                                 WF_CAP_VIG | WF_CAP_GEO)) == 0u,
+          "WF_CAP_LENSPIC 0x100 in this tree's WF_CAPS (wlp_menu.h is here), apart from the other caps");
+    CHECK(WLP_MEM_BYTES == 2031616u && WLP_MENU_MEM_BEFORE + WLP_MEM_BYTES == 27197504u,
+          "MENU_MEM_BYTES: 25 165 888 + 1 984 KiB = 27 197 504 (menu.inc asserts the same)");
+    CHECK(WLP_COL_BYTES == 12u * MD_TILE_TEXELS * 4u && WLP_ALPHA_BYTES == 12u * MD_TILE_TEXELS && WLP_IX_BYTES % 64u == 0,
+          "the card's parts: 12 tiles each, multiples of 64 bytes");
+    CHECK(WLP_CV_NEED <= sizeof(g_cv) && WLP_CV_BIG == (size_t)WLP_W * WLP_H * 8u, "the card's room in the one canvas: %zu of %zu",
+          (size_t)WLP_CV_NEED, sizeof(g_cv));
+    CHECK(WLP_TX0 == 16u && WLP_TY0 == 6u && WLP_TX0 + WLP_TW <= MD_BUF_TPR && WLP_TY0 + WLP_TH <= 17u,
+          "the card at tiles (16, 6), 4 x 3, in the display buffer");
+    CHECK(lp_tiles_apart(WLP_TX0, WLP_TY0, WLP_TW, WLP_TH, MD_TX0, MD_TY0, MD_TW, MD_TH) &&
+              lp_tiles_apart(WLP_TX0, WLP_TY0, WLP_TW, WLP_TH, MS_TX0, MS_TY0, MS_TW, MS_TH) &&
+              lp_tiles_apart(WLP_TX0, WLP_TY0, WLP_TW, WLP_TH, MS_BTX0, MS_TY0, MS_TW, MS_TH) &&
+              lp_tiles_apart(WLP_TX0, WLP_TY0, WLP_TW, WLP_TH, MB_TX0, MB_TY_TOP, MB_TW, 1u) &&
+              lp_tiles_apart(WLP_TX0, WLP_TY0, WLP_TW, WLP_TH, MB_TX0, MB_TY_BOTTOM, MB_TW, 1u) &&
+              WLP_TX0 + WLP_TW == MD_TX0,
+          "the card's tiles: beside the panel, clear of the menu, the stats corner and bar, the banner (md_copy_frame: layers "
+          "do not overlap)");
+
+    /* the rows: the PC's nine less none, and All lenses */
+    int pictured = 0;
+    for (int id = 0; id < WF_NIDS; id++)
+        pictured += wlp_row_kind(id) >= 0;
+    CHECK(pictured == 10 && wlp_row_kind(WF_R_LENS) == WLP_K_LENS && wlp_row_kind(WF_R_LENSALL) == WLP_K_LENS &&
+              wlp_row_kind(WF_R_AMT) == WLP_K_AMOUNT && wlp_row_kind(WF_R_ANA) == WLP_K_ANA &&
+              wlp_row_kind(WF_R_STREAK) == WLP_K_STREAK && wlp_row_kind(WF_R_SSTR) == WLP_K_STREAK &&
+              wlp_row_kind(WF_R_SCOL) == WLP_K_STREAK && wlp_row_kind(WF_R_DOF) == WLP_K_BLUR &&
+              wlp_row_kind(WF_R_DSTOP) == WLP_K_APERTURE && wlp_row_kind(WF_R_DSCALE) == WLP_K_APERTURE &&
+              wlp_row_kind(WF_R_FILM) < 0 && wlp_row_kind(WF_R_DFOCUS) < 0 && wlp_row_kind(WF_R_XCA) < 0 &&
+              wlp_row_kind(WF_R_LIGHT) < 0 && wlp_row_kind(-1) < 0,
+          "pictured rows: %d (Lens, All lenses, Lens amount, Anamorphic, the three streak rows, Depth of field, Aperture, "
+          "Amount of blur)",
+          pictured);
+
+    /* wanted: on those rows only, with the cap, the menu open, a WindyFilm page and a pack */
+    const lp_pack k = lp_make();
+    wlp_pack p;
+    CHECK(!wlp_open(p, k.f.data(), k.f.size(), k.f.size()) && p.n_lens == 15, "the made-up pack opens");
+    static wf_page g;
+    wf_fill(g, 72, "Cine Natural");
+    wfl_fill(g, WFL_T_LIST, WFL_T_SHORT);
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = 1;
+    g_wd_live_ok = 1;
+    wfl_set(g, 1, 100, 100);
+    wf_check_page(g, "lens picture card");
+    int rows = 0, cards = 0;
+    for (int pg : {MD_WF, MD_WA, MD_WL, MD_WX})
+    {
+        int n = 0;
+        (void)md_page_items(pg, &n);
+        for (int r = 0; r < n; r++)
+        {
+            const int id = wf_row_id(pg, r);
+            const wlp_card c = wlp_menu_want(WF_CAPS, true, pg, id, g, p);
+            rows++, cards += c.big != 0u;
+            CHECK((c.big != 0u) == (wlp_row_kind(id) >= 0), "page %d row %d (id %d): a card %d", pg, r, id, c.big != 0u);
+            CHECK(!wlp_menu_want(WF_CAPS & ~WF_CAP_LENSPIC, true, pg, id, g, p).big &&
+                      !wlp_menu_want(WF_CAPS, false, pg, id, g, p).big && !wlp_menu_want(WF_CAPS, true, pg, id, g, wlp_pack{}).big,
+                  "page %d row %d: no card without the cap, with the menu closed, or without a pack", pg, r);
+        }
+    }
+    CHECK(cards == 10 && rows > cards, "a card on the 10 pictured rows of the WindyFilm pages (%d of %d rows)", cards, rows);
+    for (int pg : {0, 1, MD_TR, MD_LK, MD_VP})
+        for (int r = 0; r < MD_MAX_ITEMS; r++)
+            CHECK(!wlp_menu_want(WF_CAPS, true, pg, wf_row_id(pg, r), g, p).big, "page %d row %d: no card off the WindyFilm pages", pg, r);
+    auto want = [&](int id) { return wlp_menu_want(WF_CAPS, true, MD_WF, id, g, p); };
+    auto is = [](wlp_card c, uint32_t big, uint32_t corner, int lens) {
+        return c.big == big && c.corner == corner && c.lens == lens;
+    };
+    CHECK(is(want(WF_R_LENS), k.photo1, k.draw[1], 1) && is(want(WF_R_LENSALL), k.photo1, k.draw[1], 1),
+          "lens 1 (a photo): the photo, its drawing in the corner, the lens in the caption");
+    CHECK(is(want(WF_R_AMT), k.draw[1], 0, 1), "Lens amount: the drawing, full size");
+    wfl_set(g, 7, 150, 100);
+    CHECK(is(want(WF_R_LENS), k.draw[7], 0, 7) && is(want(WF_R_ANA), k.named[WLP_ANA150], k.draw[7], 7),
+          "lens 7 (no photo): its drawing full size; Anamorphic 1.5x: ana150 + the drawing");
+    wfl_set(g, -7, 133, 100);
+    CHECK(is(want(WF_R_LENS), k.named[WLP_ROUND], k.draw[0], 0) && is(want(WF_R_ANA), k.draw[0], 0, 0),
+          "lens OFF: the round photo + the plain drawing; Anamorphic 1.33x (no ana133 in the pack): the plain drawing");
+    wfl_set(g, 2, 100, 100);
+    wf_set_streak(g, 0, WL_SSTR_DEF, 0);
+    CHECK(is(want(WF_R_STREAK), k.named[WLP_ROUND], k.draw[2], 2), "no streak: round");
+    wf_set_streak(g, WL_STREAK_FLARE, WL_SSTR_DEF, 0);
+    CHECK(is(want(WF_R_SSTR), k.draw[2], 0, 2), "the flare (none in the pack): the drawing");
+    wf_set_streak(g, 2, 0, 2);
+    CHECK(wlp_named_of([&] { wlp_shot s; wlp_shot_of(WF_R_SCOL, g, s); return s; }()) == WLP_STREAK_WARM,
+          "AMBER, strength 0.25: a warm streak");
+    wf_set_streak(g, 2, 0, 0);
+    CHECK(wlp_named_of([&] { wlp_shot s; wlp_shot_of(WF_R_SCOL, g, s); return s; }()) == WLP_STREAK, "BLUE: the streak");
+    g.dfile = WFD_DOF_ON;
+    CHECK(is(want(WF_R_DOF), k.named[WLP_ROUND], k.draw[2], 2), "depth of field WHOLE GAME: round");
+    g.dfile = WFD_DOF_CINE; /* #21 D3: the PC's lens_shot - its Dof knob on, Cinematics only too */
+    CHECK(is(want(WF_R_DOF), k.named[WLP_ROUND], k.draw[2], 2), "depth of field CINEMATICS: round");
+    g.dfile = 0;
+    CHECK(is(wlp_menu_want(WF_CAPS, true, MD_WL, WF_R_DOF, g, p), k.named[WLP_SHARP], k.draw[2], 2),
+          "depth of field OFF: sharp");
+    CHECK(is(wlp_menu_want(WF_CAPS, true, MD_WL, WF_R_DSTOP, g, p), k.named[WLP_APERTURE], k.draw[2], 2) &&
+              is(want(WF_R_DSCALE), k.named[WLP_APERTURE], k.draw[2], 2),
+          "Aperture, Amount of blur: the aperture photo");
+    wfl_set(g, 1, 100, 100);
+    /* L3: the game's Settings tab's rows want a card by kind (stab_card.h) - the same as the menu's row of that kind */
+    for (int pg : {MD_WF, MD_WA, MD_WL, MD_WX})
+    {
+        int n = 0;
+        (void)md_page_items(pg, &n);
+        for (int r = 0; r < n; r++)
+        {
+            const int id = wf_row_id(pg, r), kind = wlp_row_kind(id);
+            const wlp_card a = wlp_menu_want(WF_CAPS, true, pg, id, g, p), b = wlp_want(WF_CAPS, kind, g, p);
+            CHECK(wlp_same(a, b) && a.lens == b.lens && (kind < 0 || b.big), "page %d row %d (id %d): by kind %d as by row", pg,
+                  r, id, kind);
+        }
+    }
+    for (int kind = WLP_K_LENS; kind <= WLP_K_APERTURE; kind++)
+        CHECK(wlp_want(WF_CAPS, kind, g, p).big && !wlp_want(WF_CAPS & ~WF_CAP_LENSPIC, kind, g, p).big &&
+                  !wlp_want(WF_CAPS, kind, g, wlp_pack{}).big,
+              "kind %d: a card, none without the cap or the pack", kind);
+    CHECK(!wlp_want(WF_CAPS, -1, g, p).big && !wlp_want(WF_CAPS, WLP_K_APERTURE + 1, g, p).big, "no kind: none");
+    /* L3: its place over the game's tab - tiles (22, 11), an assumption until probe K5 */
+    CHECK(WLP_TAB_TX0 == 22u && WLP_TAB_TY0 == 11u && WLP_TAB_TX0 + WLP_TW <= MD_BUF_TPR && WLP_TAB_TY0 + WLP_TH <= 17u &&
+              lp_tiles_apart(WLP_TAB_TX0, WLP_TAB_TY0, WLP_TW, WLP_TH, MS_TX0, MS_TY0, MS_TW, MS_TH) &&
+              lp_tiles_apart(WLP_TAB_TX0, WLP_TAB_TY0, WLP_TW, WLP_TH, MS_BTX0, MS_TY0, MS_TW, MS_TH) &&
+              lp_tiles_apart(WLP_TAB_TX0, WLP_TAB_TY0, WLP_TW, WLP_TH, MB_TX0, MB_TY_TOP, MB_TW, 1u) &&
+              lp_tiles_apart(WLP_TAB_TX0, WLP_TAB_TY0, WLP_TW, WLP_TH, MB_TX0, MB_TY_BOTTOM, MB_TW, 1u) &&
+              !lp_tiles_apart(WLP_TAB_TX0, WLP_TAB_TY0, WLP_TW, WLP_TH, MD_TX0, MD_TY0, MD_TW, MD_TH),
+          "the tab's card at (22, 11): in the display buffer, clear of the stats corner, bar and banner; on the menu's "
+          "tiles, so menu.inc shows it only with the menu closed");
+
+    /* the 150 ms rest */
+    {
+        wlp_rest r = {};
+        const wlp_card A = {1, 2, 1}, B = {3, 4, 2};
+        const uint64_t ms = 1000000ull;
+        CHECK(wlp_rest_step(r, A, 0) == WLP_HOLD && wlp_rest_step(r, A, 149 * ms) == WLP_HOLD &&
+                  wlp_rest_step(r, A, 150 * ms) == WLP_SHOW && wlp_same(r.want, A) && wlp_rest_step(r, A, 900 * ms) == WLP_SHOW,
+              "a card wanted 150 ms: shown, and stays");
+        CHECK(wlp_rest_step(r, B, 1000 * ms) == WLP_HOLD && wlp_rest_step(r, B, 1149 * ms) == WLP_HOLD &&
+                  wlp_rest_step(r, B, 1150 * ms) == WLP_SHOW && wlp_same(r.want, B),
+              "another: the one on show stays 150 ms, then the new one");
+        CHECK(wlp_rest_step(r, wlp_card{}, 1151 * ms) == WLP_HIDE && wlp_rest_step(r, B, 1152 * ms) == WLP_HOLD &&
+                  wlp_rest_step(r, B, 1301 * ms) == WLP_HOLD && wlp_rest_step(r, B, 1302 * ms) == WLP_SHOW,
+              "none: hidden at once; the same one again waits its 150 ms");
+        /* a held Left on the lens list: 14 lenses a second, never shown until it rests */
+        int shows = 0;
+        uint64_t t = 2000 * ms;
+        for (int i = 0; i < 14; i++, t += 70 * ms)
+            shows += wlp_rest_step(r, wlp_card{100u + (uint32_t)i, 0, i}, t) == WLP_SHOW;
+        CHECK(shows == 0 && wlp_rest_step(r, wlp_card{113u, 0, 13}, t + 80 * ms) == WLP_SHOW,
+              "a held Left (70 ms a lens): no card read until it rests (%d)", shows);
+    }
+
+    /* the file */
+    {
+        char path[] = "/tmp/wlp_menu_test_XXXXXX";
+        const int fd = mkstemp(path);
+        CHECK(fd >= 0, "a temp file");
+        if (fd >= 0)
+            close(fd), unlink(path);
+        wlp_file f;
+        static uint8_t ix[WLP_IX_BYTES];
+        CHECK(wlp_file_poll(f, path, ix, 0) && !f.p.ix && f.size == -1 && f.why, "no file: said once, no pack");
+        CHECK(!wlp_file_poll(f, path, ix, WLP_RECHECK_NS - 1) && !wlp_file_poll(f, path, ix, WLP_RECHECK_NS),
+              "no file: not looked at again before 2 s, then still none (not said again)");
+        CHECK(lp_write(path, k.f), "the made-up pack written");
+        CHECK(!wlp_file_poll(f, path, ix, WLP_RECHECK_NS + 1) && wlp_file_poll(f, path, ix, 2 * WLP_RECHECK_NS + 2) &&
+                  f.p.ix == ix && f.p.n_lens == 15 && f.p.n_named == WLP_NAMED && !f.why,
+              "the pack: read at the next look");
+        CHECK(!wlp_file_poll(f, path, ix, 4 * WLP_RECHECK_NS) && f.p.ix == ix, "unchanged: not read again");
+        std::vector<uint8_t> bad = k.f;
+        bad[0] = 'X';
+        bad.resize(bad.size() + 64);
+        CHECK(lp_write(path, bad) && wlp_file_poll(f, path, ix, 6 * WLP_RECHECK_NS) && !f.p.ix && f.why,
+              "a pack refused (%s): no pack", f.why ? f.why : "");
+        CHECK(lp_write(path, k.f) && wlp_file_poll(f, path, ix, 8 * WLP_RECHECK_NS) && f.p.ix, "the pack again");
+        std::vector<uint8_t> big(WLP_BLOB), corner(WLP_BLOB);
+        const wlp_card c = wlp_menu_want(WF_CAPS, true, MD_WF, WF_R_LENS, g, f.p);
+        CHECK(wlp_file_card(path, c, big.data(), corner.data()) &&
+                  !memcmp(big.data(), &k.f[k.photo1], WLP_BLOB) && !memcmp(corner.data(), &k.f[k.draw[1]], WLP_BLOB),
+              "a card's two pictures read from the file");
+        unlink(path);
+        CHECK(!wlp_file_card(path, c, big.data(), corner.data()), "the file gone: no card");
+        CHECK(wlp_file_poll(f, path, ix, 10 * WLP_RECHECK_NS) && !f.p.ix, "... and no pack at the next look");
+    }
+
+    /* the drawing: the made-up pictures through the one canvas, the caption in the strip, converted SDR and HDR */
+    {
+        static uint16_t cv2[(size_t)MD_W * MD_H * 4u];
+        uint8_t *const b = (uint8_t *)g_cv, *const b2 = (uint8_t *)cv2;
+        memcpy(b + WLP_CV_BIG, &k.f[k.photo1], WLP_BLOB), memcpy(b + WLP_CV_CORNER, &k.f[k.draw[1]], WLP_BLOB);
+        memcpy(b2 + WLP_CV_BIG, &k.f[k.photo1], WLP_BLOB), memcpy(b2 + WLP_CV_CORNER, &k.f[k.draw[1]], WLP_BLOB);
+        char cap[96];
+        wlp_caption_of(cap, sizeof(cap), g, 1);
+        CHECK(!strcmp(cap, "1 Alpha 50 Prime"), "the caption: its number and list.tsv name (%s)", cap);
+        wlp_draw_card(g_cv, true, cap);
+        CHECK(g_md_cw == (int)WLP_W && g_md_ch == (int)WLP_H, "drawn at 512 x 384");
+        wlp_compose(cv2, b2 + WLP_CV_BIG, b2 + WLP_CV_CORNER, true, b2 + WLP_CV_TMP); /* the strip, no text */
+        int text = 0, outside = 0;
+        for (uint32_t y = 0; y < WLP_H; y++)
+            for (uint32_t x = 0; x < WLP_W; x++)
+            {
+                const bool differ = memcmp(&g_cv[4u * ((size_t)y * WLP_W + x)], &cv2[4u * ((size_t)y * WLP_W + x)], 8) != 0;
+                const bool in_strip = y >= WLP_RIM && y < WLP_CAP_H && x >= WLP_RIM && x < WLP_W - WLP_RIM;
+                text += differ && in_strip, outside += differ && !in_strip;
+            }
+        CHECK(text > 500 && outside == 0, "caption: %d texels of ink, all inside the strip (%d outside)", text, outside);
+        wlp_caption_of(cap, sizeof(cap), g, 9); /* the made-up list's longest name */
+        CHECK(cap[0] == '9' && md_text_w(MF_HELP, cap, 0.f) <= (float)WLP_W - 2.f * WLP_CAP_X && strlen(cap) > 10,
+              "a long name cut to the strip (%s, %.0f px)", cap, (double)md_text_w(MF_HELP, cap, 0.f));
+        wlp_caption_of(cap, sizeof(cap), g, 7);
+        bool ascii = true;
+        for (const char *q = cap; *q; q++)
+            ascii = ascii && *q >= 0x20 && *q < 0x7f;
+        CHECK(ascii && !strncmp(cap, "7 Catseye f/0.95 ", 17) && strlen(cap) == 2u + strlen(g.l[wfl_index(g, 7)].name),
+              "not ASCII: spaces, one a byte (%s)", cap);
+        wlp_caption_of(cap, sizeof(cap), g, 0);
+        CHECK(!cap[0], "no lens: no caption");
+        wlp_caption_of(cap, sizeof(cap), g, 3);
+        CHECK(!strcmp(cap, "3 "), "a lens not in list.tsv: its number (%s)", cap);
+        static uint32_t col[WLP_COL_BYTES / 4u];
+        static uint8_t alpha[WLP_ALPHA_BYTES];
+        md_init_tiling(); /* as the menu's bring-up (menu.inc) */
+        md_convert(g_cv, col, alpha, false, WLP_W, WLP_H);
+        int opaque = 0;
+        for (size_t i = 0; i < WLP_COL_BYTES / 4u; i++)
+            opaque += (col[i] >> 24) == 255u;
+        CHECK(opaque == (int)(WLP_W * WLP_H), "SDR: every texel of the 12 tiles opaque (%d)", opaque);
+        md_convert(g_cv, col, alpha, true, WLP_W, WLP_H);
+        opaque = 0;
+        for (size_t i = 0; i < WLP_ALPHA_BYTES; i++)
+            opaque += alpha[i] == 255u;
+        CHECK(opaque == (int)(WLP_W * WLP_H), "HDR: every texel opaque (%d)", opaque);
+        g_md_cw = MD_W, g_md_ch = MD_H;
+    }
+    g_wf_caps = WF_CAPS;
+    g_wl_live_ok = -1;
+    g_wd_live_ok = -1;
+}
+static void test_windyfilm(void)
+{
+    static wf_page g;
+    int n = -1;
+    for (int k = 0; k < WF_NPG; k++)
+        if (WF_PG_PAGE[k] >= 0)
+            CHECK(md_page_items(WF_PG_PAGE[k], &n) == g_wf_pg[k].it && n == 0, "WindyFilm page %d before it is built: no rows (%d)",
+                  WF_PG_PAGE[k], n);
+    /* no tables on the console: greyed, nothing moves */
+    wf_fill(g, 0, "");
+    wf_check_page(g, "no films.json");
+    CHECK(!strcmp(g.pill, "NO TABLES") && wf_it(WF_R_FILM)->help == WF_H_NONE, "no films.json: NO TABLES and its help");
+    for (int r = 0; r < WF_NROWS; r++)
+        for (int d = -1; d <= 1; d++)
+            CHECK(!wf_press(g, r, d, true) && !wf_press(g, r, d, false) && g.pick == -1 && g.str == WF_STR_DEF &&
+                      g.con == WF_CON_DEF && g.hdr == WF_HDR_DEF && g.ei == 0,
+                  "no films.json: row %d d %d moves nothing", r, d);
+    /* 72 films, the longest name the list keeps (27 characters) in capitals */
+    wf_fill(g, 72, "Wwwwwwwwwwwwwwwwwwwwwwwwwww");
+    CHECK(strlen(g.e[0].name) == WF_NAME_MAX - 1u, "the widest name: %zu characters", strlen(g.e[0].name));
+    g.pick = 0, g.on = true;
+    md_build_wf_page(g);
+    CHECK(g.pill[strlen(g.pill) - 1] == '.' && md_text_w(MF_PILL, g.pill, 2.f) <= WF_PILL_MAX,
+          "the widest name is cut with a dot: \"%s\"", g.pill);
+    /* WINDYLIGHTING (owner 12-17): the Lighting row last, in every state of tclight.inc's store; none without a table */
+    for (int rs = -1; rs < TC_RS_COUNT; rs++)
+    {
+        g_wf_light_rs = rs;
+        char w2[64];
+        snprintf(w2, sizeof(w2), "WINDYLIGHTING, lighting state %d", rs);
+        wf_check_page(g, w2);
+        int lp = -1;
+        const md_item *Lp = wf_it(WF_R_LIGHT, &lp);
+        if (rs < 0)
+            CHECK(!Lp, "%s: no Lighting row", w2);
+        else
+        {
+            CHECK(Lp && lp == MD_WF && wf_row_of(MD_WF, WF_R_LIGHT) == g_wf_pg[WF_PG_WF].n - 1,
+                  "%s: the Lighting row last on WINDYLIGHTING", w2);
+            if (!Lp)
+                continue;
+            const md_item &L = *Lp;
+            /* the one row that changes it (owner 12-18): Left, Right or Cross, never greyed (menu.inc tc_row_press) */
+            for (int d = -1; d <= 1; d++)
+                for (int c = 0; c < 2; c++)
+                    CHECK(wf_light_press(rs, L, d, c != 0) == ((d || c) && !L.greyed),
+                          "%s: d %d cross %d presses %d", w2, d, c, (int)wf_light_press(rs, L, d, c != 0));
+            CHECK(!wf_light_press(-1, L, 1, true), "%s: no table, no press", w2);
+            CHECK(L.label && !strcmp(L.label, "Lighting") && L.nvals == 2 && !strcmp(L.vals[0], "GAME") &&
+                      !strcmp(L.vals[1], TR_LIGHT_NAME) && L.vals[2] && !strcmp(L.vals[2], TR_LIGHT_HELD) &&
+                      L.greyed == (rs == TC_RS_BLOCKED || rs == TC_RS_OFF || rs == TC_RS_HELD) &&
+                      L.help == (rs == TC_RS_WAIT      ? TR_H_LIGHT_WAIT
+                                 : rs == TC_RS_BLOCKED ? TR_H_LIGHT_BLOCKED
+                                 : rs == TC_RS_OFF     ? TR_H_LIGHT_OFF
+                                 : rs == TC_RS_HELD    ? TR_H_LIGHT_LOOK
+                                                       : TR_H_LIGHT),
+                  "%s: the Lighting row as WORLD's", w2);
+            for (int val = 0; val <= 2; val++) /* 2: LOOK ON, shown only (tc_row_view) */
+            {
+                md_view v = {};
+                v.page = MD_WF, v.sel = wf_row_of(MD_WF, WF_R_LIGHT), v.real_fps = 40, v.gen_fps = 80;
+                v.vals[v.sel] = val;
+                md_render(g_cv, v);
+            }
+        }
+    }
+    g_wf_light_rs = -1;
+    /* WMENU3 L3: a Look holds the film - published id 0, the pick and the other rows kept; Film greyed LOOK ON */
+    {
+        g.pick = 5, g.on = true;
+        md_build_wf_page(g);
+        wf_publish(g);
+        const int id_on = g_wf_live_id, str0 = g_wf_live_str, grain0 = g_wf_live_grain, hal0 = g_wf_live_hal,
+                  streak0 = g_wf_live_streak, con0 = g_wf_live_con;
+        CHECK(id_on == wf_id(g) && id_on > 0, "no hold: the film runs (%d)", id_on);
+        g_wf_hold = 1;
+        wf_check_page(g, "film held by a Look");
+        wf_publish(g);
+        CHECK(g_wf_live_id == 0 && g.on && g.pick == 5 && wf_file_id(g) == id_on && g_wf_live_str == str0 &&
+                  g_wf_live_grain == grain0 && g_wf_live_hal == hal0 && g_wf_live_streak == streak0 &&
+                  g_wf_live_con == con0,
+              "held: id 0 published, the pick %d (file %d) and the rest kept", g.pick, wf_file_id(g));
+        const md_item *F = wf_it(WF_R_FILM);
+        CHECK(F && F->greyed && F->nvals == 1 && !strcmp(F->vals[0], WF_FILM_HELD) && F->help == WF_H_FILM_LOOK &&
+                  md_text_w(MF_PILL, WF_FILM_HELD, 2.f) <= WF_PILL_MAX,
+              "held: Film greyed, LOOK ON");
+        if (F)
+            check_help(F->help, "held: Film's help");
+        CHECK(!wf_press(g, WF_R_FILM, 1, false) && !wf_press(g, WF_R_FILM, -1, false) && !wf_press(g, WF_R_FILM, 0, true) &&
+                  g.on && g.pick == 5,
+              "held: Cross / Left / Right on Film change nothing");
+        static const int MOVES[] = {WF_R_STR, WF_R_GRAIN, WF_R_HAL, WF_R_STREAK};
+        for (int id : MOVES)
+        {
+            const bool m = wf_press(g, id, 1, false) || wf_press(g, id, -1, false);
+            CHECK(m, "held: row %d still moves", id);
+            CHECK(!wf_it(id)->greyed, "held: row %d not greyed", id);
+        }
+        for (int s2 = 0; s2 < g_wf_pg[WF_PG_WF].n; s2++)
+        {
+            md_view v = {};
+            v.page = MD_WF, v.sel = s2, v.real_fps = 40, v.gen_fps = 80;
+            md_render(g_cv, v);
+        }
+        g_wf_hold = 0;
+        md_build_wf_page(g);
+        wf_publish(g);
+        CHECK(g_wf_live_id == wf_id(g) && g_wf_live_id == id_on && !wf_it(WF_R_FILM)->greyed,
+              "the hold gone: the film back (%d)", g_wf_live_id);
+        /* no films: NO TABLES wins over the hold */
+        static wf_page z;
+        wf_fill(z, 0, "");
+        g_wf_hold = 1;
+        md_build_wf_page(z);
+        const md_item *Z = wf_it(WF_R_FILM);
+        CHECK(Z && Z->greyed && Z->help == WF_H_NONE && !strcmp(Z->vals[0], "NO TABLES"), "no films, held: NO TABLES");
+        g_wf_hold = 0;
+        g.pick = 0, g.on = true;
+    }
+    md_build_wf_page(g);
+    char where[96];
+    for (int k = 0; k <= 72; k++) /* 0: OFF (film 1 kept), then every film ON */
+    {
+        g.on = k > 0, g.pick = k > 0 ? k - 1 : 0;
+        snprintf(where, sizeof(where), "72 widest films, %s %d", g.on ? "ON" : "OFF", k);
+        wf_check_page(g, where);
+    }
+    /* the owner's press 12-16: 59, Cross OFF, Cross ON again - back to 59, not to film 1 ("đấy ko vào, về 1") */
+    wf_fill(g, 72, "Cine Natural"); /* 59's name since 12-16 (was Luca Bono) */
+    CHECK(!g.on && wf_pick_id(g) == 59 && wf_id(g) == 0 && wf_file_id(g) == -59, "fresh: OFF, ON would be 59");
+    wf_set(g, 59, 100, 2);
+    for (int k = 0; k < 6; k++)
+    {
+        CHECK(wf_press(g, WF_R_FILM, 0, true), "Cross %d changes", k);
+        const bool on = k % 2 == 1;
+        CHECK(g.on == on && wf_pick_id(g) == 59 && wf_id(g) == (on ? 59 : 0) && wf_file_id(g) == (on ? 59 : -59) &&
+                  g.str == WF_STR_DEF && g.ei == 2,
+              "Cross %d: %s, 59 kept (id %d, file %d)", k, on ? "ON" : "OFF", wf_id(g), wf_file_id(g));
+        md_build_wf_page(g);
+        CHECK(on ? !strcmp(g.pill, "59 CINE NATURAL") : !strcmp(g.pill, "OFF") && strstr(g.help, "back to 59 Cine Natural"),
+              "Cross %d: \"%s\" / \"%s\"", k, g.pill, g.help);
+    }
+    /* Left / Right: the films only, round, and ON - from OFF, from the film kept */
+    CHECK(wf_press(g, WF_R_FILM, 0, true) && !g.on && wf_press(g, WF_R_FILM, 1, false) && g.on && wf_id(g) == 60,
+          "OFF at 59, Right: 60 ON (%d)", wf_id(g));
+    CHECK(wf_press(g, WF_R_FILM, 0, true) && !g.on && wf_press(g, WF_R_FILM, -1, false) && g.on && wf_id(g) == 59,
+          "OFF at 60, Left: 59 ON (%d)", wf_id(g));
+    wf_set(g, 1, 100, 0);
+    int seen = 0;
+    for (int k = 0; k < 72; k++)
+    {
+        CHECK(wf_press(g, WF_R_FILM, 1, false) && g.on, "Right %d changes, ON", k);
+        seen += wf_id(g) == k % 72 + 2 - (k == 71 ? 72 : 0);
+    }
+    CHECK(seen == 72 && wf_id(g) == 1, "Right x 72: every film once, round to 1 (%d, %d)", seen, wf_id(g));
+    CHECK(wf_press(g, WF_R_FILM, -1, false) && wf_id(g) == 72 && wf_press(g, WF_R_FILM, -1, false) && wf_id(g) == 71,
+          "Left from 1: 72, then 71");
+    {
+        wf_page h;
+        wf_fill(h, 38, "Colour only"); /* no 59 in the list: ON goes to the first */
+        CHECK(!h.on && wf_pick_id(h) == 1 && wf_press(h, WF_R_FILM, 0, true) && wf_id(h) == 1, "no 59: Cross -> 1 (%d)",
+              wf_id(h));
+    }
+    /* Strength 30 50 70 85 100 and Contrast 0 25 50 75 100: Left / Right one value, held at the ends; Cross the next,
+     * round. LUT EI: Left / Right clamp at -3 / +6, Cross +1 round */
+    for (int row : {WF_R_STR, WF_R_CON, WF_R_HDR, WF_R_GRAIN, WF_R_GAUGE, WF_R_HAL, WF_R_BLOOM})
+    {
+        int &v = row == WF_R_STR      ? g.str
+                 : row == WF_R_CON    ? g.con
+                 : row == WF_R_HDR    ? g.hdr
+                 : row == WF_R_GRAIN  ? g.grain
+                 : row == WF_R_GAUGE  ? g.gauge
+                 : row == WF_R_HAL    ? g.hal
+                                      : g.bloom;
+        const int m = row == WF_R_STR      ? WF_NSTR
+                      : row == WF_R_CON    ? WF_NCON
+                      : row == WF_R_HDR    ? WF_NHDR
+                      : row == WF_R_GRAIN  ? WF_NGRAIN
+                      : row == WF_R_GAUGE  ? WF_NGAUGE
+                      : row == WF_R_HAL    ? WF_NHAL
+                                           : WF_NBLOOM;
+        v = 0;
+        CHECK(!wf_press(g, row, -1, false) && v == 0, "row %d: Left at the first: nothing", row);
+        for (int k = 1; k < m; k++)
+            CHECK(wf_press(g, row, 1, false) && v == k, "row %d: Right to %d", row, k);
+        CHECK(!wf_press(g, row, 1, false) && v == m - 1, "row %d: Right at the last: nothing", row);
+        CHECK(wf_press(g, row, 0, true) && v == 0 && wf_press(g, row, 0, true) && v == 1, "row %d: Cross round", row);
+    }
+    g.str = WF_STR_DEF, g.con = WF_CON_DEF, g.hdr = WF_HDR_DEF;
+    {
+        wf_page d = wf_page{0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
+        CHECK(d.grain == 0 && d.gauge == 2, "grain defaults: OFF, 35 mm (the stock: the film's)");
+        wf_set_grain(d, 9, 7);
+        CHECK(d.grain == 7 && d.gauge == 3, "wf_set_grain clamps (%d %d): Lab is the last", d.grain, d.gauge);
+        wf_set_grain(d, -2, -1);
+        CHECK(d.grain == 0 && d.gauge == 0, "wf_set_grain clamps low (%d %d)", d.grain, d.gauge);
+        wf_set_grain(d, 2, 0);
+        const int s0 = g_wf_live_seq;
+        wf_publish(d);
+        CHECK(g_wf_live_seq == s0 + 1 && g_wf_live_grain == 2 && g_wf_live_gauge == 0, "wf_publish: grain NORMAL, 8 mm");
+        d.grain = 0, d.gauge = 2;
+        wf_publish(d);
+        CHECK(d.hal == 0 && d.bloom == 0 && g_wf_live_hal == 0 && g_wf_live_bloom == 0,
+              "halation and bloom defaults: OFF, OFF (step 5b: until measured on the console)");
+        wf_set_hal(d, 5, -1);
+        CHECK(d.hal == 4 && d.bloom == 0, "wf_set_hal clamps (%d %d; 5e: LAB the last)", d.hal, d.bloom);
+        wf_set_hal(d, -1, 9);
+        CHECK(d.hal == 0 && d.bloom == 4, "wf_set_hal clamps (%d %d; 5e: LAB the last)", d.hal, d.bloom);
+        wf_set_hal(d, 1, 3);
+        wf_publish(d);
+        CHECK(g_wf_live_hal == 1 && g_wf_live_bloom == 3, "wf_publish: halation WIDE, bloom STRONG");
+        wf_set_hal(d, 4, 0);
+        wf_publish(d);
+        CHECK(g_wf_live_hal == 4, "wf_publish: halation LAB is the value 4 (the PC's numbers, LENSFX 7.3)");
+        wf_set_hal(d, 3, 2);
+        wf_publish(d);
+        CHECK(g_wf_live_hal == 3 && g_wf_live_bloom == 2, "wf_publish: halation WRAP is 3 (the block drops the bloom)");
+        d.hal = 0, d.bloom = 0;
+        wf_publish(d);
+    }
+    CHECK(wf_str_pct(g) == 100 && wf_con_pct(g) == 50 && wf_hdr_pct(g) == WF_HDR_PCT_DEF && g.ei == 0,
+          "defaults (the PC's): strength 100 %%, contrast 50 %%, HDR contrast 100 %% (f0cfd878, 12-20), LUT EI 0");
+    /* Fable 12-16 (3g, test 6): files older than WF_FILES_VER start over at the neutral rows, the film and its strength
+     * kept; the start-over is written back with the version, so a second load changes nothing; files at the version
+     * are kept as they are */
+    {
+        const wf_files a23{0, 12, 85, 2, 50, 80, 2, 1, 1, 2, 1, 4, 2}; /* the all23 owner's tries, no version file */
+        const wf_files m = wf_files_start(a23), m2 = wf_files_start(m);
+        CHECK(m.ver == WF_FILES_VER && m.id == 12 && m.str == 85 && m.ei == 0 && m.con == WF_CON_PCT_DEF && m.hdr == WF_HDR_PCT_DEF &&
+                  m.grain == 0 && m.gauge == WF_GAUGE_DEF && m.hal == 0 && m.bloom == 0 && m.streak == 0 &&
+                  m.sstr == WL_SSTR_DEF && m.scol == 0,
+              "old files: film %d, strength %d kept, the rest neutral (EI %d, %d %%, %d %%)", m.id, m.str, m.ei, m.con,
+              m.hdr);
+        CHECK(!memcmp(&m, &m2, sizeof(m)), "the start-over loaded again: no change");
+        const wf_files off{1, -7, 50, 1, 75, 90, 1, 2, 2, 1, 2, 0, 1}, mo = wf_files_start(off);
+        CHECK(mo.id == -7 && mo.str == 50 && mo.ei == 0 && mo.con == WF_CON_PCT_DEF && mo.hdr == WF_HDR_PCT_DEF && mo.hal == 0,
+              "version 1: a film picked OFF stays OFF (%d), the rest neutral", mo.id);
+        const wf_files now{WF_FILES_VER, 3, 70, -2, 75, 90, 1, 0, 2, 3, 2, 1, 1}, mn = wf_files_start(now);
+        CHECK(!memcmp(&now, &mn, sizeof(now)), "files at version %d: kept as they are", WF_FILES_VER);
+        /* LENSFX 7.3: version 2 -> 3, the Halation file in the PC's numbers - only its 3 (LAB) becomes 4, the rest kept */
+        bool v2 = true;
+        for (int h = 0; h <= 3; h++)
+        {
+            const wf_files o2{2, 3, 70, -2, 75, 90, 1, 0, h, 3, 2, 1, 1}, m2 = wf_files_start(o2), m3 = wf_files_start(m2);
+            wf_files want = o2;
+            want.ver = WF_FILES_VER, want.hal = h == 3 ? 4 : h;
+            v2 = v2 && !memcmp(&m2, &want, sizeof(want)) && !memcmp(&m2, &m3, sizeof(m3));
+        }
+        CHECK(WF_FILES_VER == 3 && v2, "version 2: Halation 3 (LAB) -> 4, 0..2 kept, the rest kept, version 3; loaded again: "
+                                       "no change");
+        {
+            static const char *const HN[5] = {"OFF", "WIDE", "TIGHT", "WRAP", "LAB"};
+            bool hn = WF_NHAL == 5;
+            for (int h = 0; hn && h < 5; h++)
+                hn = !strcmp(WF_HAL_NAMES[h], HN[h]);
+            CHECK(hn, "Halation: five names in the PC's order, the pick its value (LENSFX 7.3)");
+            /* a version 2 file of LAB (3) on the page after the step: LAB; a version 3 WRAP (3): WRAP */
+            const wf_files l2{2, 3, 70, 0, 50, 85, 0, 2, 3, 0, 0, 2, 0}, l3{3, 3, 70, 0, 50, 85, 0, 2, 3, 0, 0, 2, 0};
+            wf_page e = wf_page{0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
+            wf_set_hal(e, wf_files_start(l2).hal, 0);
+            const int h2 = e.hal;
+            wf_set_hal(e, wf_files_start(l3).hal, 0);
+            CHECK(!strcmp(WF_HAL_NAMES[h2], "LAB") && !strcmp(WF_HAL_NAMES[e.hal], "WRAP"),
+                  "files: version 2's 3 shows LAB (%d), version 3's 3 shows WRAP (%d)", h2, e.hal);
+        }
+        wf_page d = wf_page{0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
+        wf_set(d, m.id, m.str, m.ei, m.con, m.hdr), wf_set_grain(d, m.grain, m.gauge), wf_set_hal(d, m.hal, m.bloom),
+            wf_set_streak(d, m.streak, m.sstr, m.scol);
+        CHECK(wf_con_pct(d) == 50 && wf_hdr_pct(d) == WF_HDR_PCT_DEF && d.ei == 0 && d.grain == 0 && d.hal == 0 &&
+                  d.bloom == 0 && d.streak == 0 && wf_str_pct(d) == 85,
+              "the start-over on the page: 50 %%, HDR at its default, EI 0, effects OFF, strength 85 %%");
+    }
+    {
+        static const int SP[][2] = {{30, 0}, {40, 0}, {41, 1}, {50, 1}, {65, 2}, {85, 3}, {93, 4}, {100, 4}, {0, 0}};
+        for (const auto &p : SP)
+        {
+            wf_set(g, 59, p[0], 0, p[0]);
+            CHECK(g.str == p[1], "strength file %d -> index %d (%d)", p[0], p[1], g.str);
+        }
+        static const int CP[][2] = {{0, 0}, {-9, 0}, {12, 0}, {13, 1}, {37, 1}, {50, 2}, {63, 3}, {85, 3}, {88, 4}, {130, 4}};
+        for (const auto &p : CP)
+        {
+            wf_set(g, 59, 100, 0, p[0]);
+            CHECK(g.con == p[1], "contrast file %d -> index %d (%d)", p[0], p[1], g.con);
+        }
+        wf_set(g, 59, 100, 0);
+        CHECK(wf_con_pct(g) == 50 && wf_hdr_pct(g) == WF_HDR_PCT_DEF, "no contrast files: the defaults 50 %%, HDR 100 %%");
+        static const int HP[][2] = {{70, 0}, {40, 0}, {74, 0}, {76, 1}, {83, 2}, {87, 2}, {88, 3}, {96, 4}, {140, 4}};
+        for (const auto &p : HP)
+        {
+            wf_set(g, 59, 100, 0, 50, p[0]);
+            CHECK(g.hdr == p[1], "HDR contrast file %d -> index %d (%d)", p[0], p[1], g.hdr);
+        }
+    }
+    g.ei = 5;
+    CHECK(wf_press(g, WF_R_EI, 1, false) && g.ei == 6 && !wf_press(g, WF_R_EI, 1, false) && g.ei == 6 &&
+              wf_press(g, WF_R_EI, 0, true) && g.ei == -3 && !wf_press(g, WF_R_EI, -1, false) && g.ei == -3 &&
+              wf_press(g, WF_R_EI, 1, false) && g.ei == -2,
+          "LUT EI: clamps, Cross wraps (%d)", g.ei);
+    /* the files' values back: wf_set, and what the block takes (wf_publish) */
+    int seq0 = 0;
+    wf_set(g, 59, 100, 2);
+    CHECK(wf_id(g) == 59 && g.str == WF_STR_DEF && g.ei == 2, "wf_set 59 / 100 / +2");
+    wf_set(g, -12, 100, 2);
+    CHECK(!g.on && wf_pick_id(g) == 12 && wf_file_id(g) == -12, "wf_set -12: OFF, 12 kept");
+    wf_set(g, 0, 100, 2);
+    CHECK(!g.on && wf_pick_id(g) == 59, "wf_set 0 (wf4's OFF): OFF, 59 kept");
+    wf_set(g, 99, 30, 9);
+    CHECK(wf_id(g) == 0 && wf_pick_id(g) == 59 && g.str == 0 && g.ei == 6, "wf_set: a film not in the list is OFF, EI clamped");
+    wf_set(g, 59, 70, 2, 25, 90);
+    seq0 = g_wf_live_seq;
+    wf_publish(g);
+    CHECK(g_wf_live_seq == seq0 + 1 && g_wf_live_str == 70 && g_wf_live_con == 25 && g_wf_live_hdr == 90,
+          "wf_publish: strength 70, contrast 25, HDR contrast 90");
+    wf_set(g, -99, 30, 2);
+    CHECK(wf_id(g) == 0 && wf_pick_id(g) == 59, "wf_set -99: OFF, 59 kept");
+    seq0 = g_wf_live_seq;
+    wf_publish(g);
+    CHECK(g_wf_live_seq == seq0 + 1 && g_wf_live_id == 0, "wf_publish OFF: the block gets 0");
+    wf_set(g, 59, 30, 2);
+    seq0 = g_wf_live_seq;
+    wf_publish(g);
+    CHECK(g_wf_live_seq == seq0 + 1 && g_wf_live_id == 59 && g_wf_live_str == 30 && g_wf_live_ei == 2, "wf_publish");
+    md_build_wf_page(g);
+    CHECK(!strcmp(g.pill, "59 CINE NATURAL") && strstr(g.help, "Film LUT, 10 of 23"), "id 59: \"%s\" / \"%s\"", g.pill,
+          g.help);
+    /* owner 12-17 "để cái cinenatural là film 1": menu.inc puts 59 first (wf_lead_first); shown as 1, the id stays 59,
+     * the others keep their order behind it and are shown one higher; Left from 1 goes round to the last */
+    {
+        wf_page h;
+        wf_fill(h, 72, "Cine Natural");
+        wf_lead_first(h.e, h.n);
+        CHECK(h.e[0].id == 59 && h.e[1].id == 1 && h.e[58].id == 58 && h.e[59].id == 60 && h.e[71].id == 72,
+              "wf_lead_first: %d %d %d %d %d", h.e[0].id, h.e[1].id, h.e[58].id, h.e[59].id, h.e[71].id);
+        CHECK(wf_default_pick(h) == 0, "wf_lead_first: the default pick is the first");
+        wf_set(h, 59, 100, 0);
+        md_build_wf_page(h);
+        CHECK(h.pick == 0 && wf_pick_id(h) == 59 && !strcmp(h.pill, "1 CINE NATURAL") &&
+                  strstr(h.help, "Film LUT, 1 of 23"),
+              "59 first: \"%s\" / \"%s\"", h.pill, h.help);
+        wf_set(h, -59, 100, 0);
+        md_build_wf_page(h);
+        CHECK(!strcmp(h.pill, "OFF") && strstr(h.help, "back to 1 Cine Natural."), "59 first, OFF: \"%s\"", h.help);
+        wf_set(h, 1, 100, 0);
+        md_build_wf_page(h);
+        CHECK(h.pick == 1 && !strcmp(h.pill, "2 CINE NATURAL"), "id 1 second: \"%s\"", h.pill);
+        wf_set(h, 59, 100, 0);
+        wf_step_film(h, -1);
+        CHECK(wf_pick_id(h) == 72 && h.on, "Left from 1 goes to the last: %d", wf_pick_id(h));
+        wf_page one;
+        wf_fill(one, 3, "X"); /* no 59: the order is films.json's */
+        wf_lead_first(one.e, one.n);
+        CHECK(one.e[0].id == 1 && one.e[2].id == 3, "wf_lead_first without 59");
+        wf_lead_first(one.e, 0);
+    }
+    /* Square from every other page opens WINDYLIGHTING at row 0 and Circle goes back there; Square on a WindyFilm page
+     * the next, round: WINDYLIGHTING, ADVANCED · FILM, ADVANCED · LENS, ADVANCED · EXTRA (where it came from kept); Circle on any of
+     * them goes back there; Circle elsewhere: nothing */
+    for (int p = 0; p < MD_PAGES; p++)
+    {
+        int tp = -9, tr = -9;
+        if (wf_page_is_wf(p))
+            continue;
+        CHECK(!wf_nav(g, p, 2, false, true, &tp, &tr), "Circle on page %d: not WindyFilm's", p);
+        CHECK(wf_nav(g, p, 2, true, false, &tp, &tr) == 1 && tp == MD_WF && tr == 0, "Square on page %d", p);
+        CHECK(wf_nav(g, MD_WF, 1, false, true, &tp, &tr) == 1 && tp == p && tr == 2, "Circle back to page %d row 2 (%d %d)",
+              p, tp, tr);
+        CHECK(wf_nav(g, MD_WF, 3, true, false, &tp, &tr) == 1 && tp == MD_WA && tr == 0, "Square on WINDYLIGHTING: ADVANCED FILM");
+        CHECK(wf_nav(g, MD_WA, 3, true, false, &tp, &tr) == 1 && tp == MD_WL && tr == 0, "Square on ADVANCED FILM: ADVANCED LENS");
+        CHECK(wf_nav(g, MD_WL, 1, true, false, &tp, &tr) == 1 && tp == MD_WX && tr == 0, "Square on ADVANCED LENS: ADVANCED EXTRA");
+        CHECK(wf_nav(g, MD_WX, 1, true, false, &tp, &tr) == 1 && tp == MD_WF && tr == 0, "Square on ADVANCED EXTRA: WINDYLIGHTING");
+        for (int q : {MD_WF, MD_WA, MD_WL, MD_WX})
+            CHECK(wf_nav(g, q, 1, false, true, &tp, &tr) == 1 && tp == p && tr == 2,
+                  "Circle on page %d: back to page %d row 2 (%d %d)", q, p, tp, tr);
+        CHECK(wf_nav(g, MD_WL, 1, false, false, &tp, &tr) == 0, "no press on ADVANCED LENS: no move");
+    }
+    /* a page with no rows (a later step's, before it lands) is skipped by Square */
+    {
+        int tp = -9, tr = -9;
+        const int keep = g_wf_pg[WF_PG_WA].n;
+        g_wf_pg[WF_PG_WA].n = 0;
+        CHECK(wf_nav(g, MD_WF, 0, true, false, &tp, &tr) == 1 && tp == MD_WL, "Square past an empty page: %d", tp);
+        g_wf_pg[WF_PG_WA].n = keep;
+        CHECK(wf_nav(g, MD_WF, 0, true, false, &tp, &tr) == 1 && tp == MD_WA, "and to it again: %d", tp);
+    }
+    /* owner 12-17 ("bấm tròn mãi mà ko thoát được"): Circle went round between WINDYFILM and the Trainer for ever. The
+     * pad's order (menu.inc): tr_nav (Triangle / Circle / Cross), then wf_nav (Square / Circle), wf_tr_unloop after a
+     * Circle move; Circle on the main page closes the menu (page -1 here) */
+    {
+        auto press = [&](tr_back &bk, int &page, int &row, bool tri, bool cir, bool cro, bool sq) {
+            int tp = 0, tr = 0;
+            const int n = tr_nav(bk, page, row, tri, cir, cro, &tp, &tr);
+            if (n > 0)
+            {
+                if (cir && !tri)
+                    wf_tr_unloop(g, bk, page, tp);
+                page = tp, row = tr;
+            }
+            else if (n == 0 && wf_nav(g, page, row, sq, cir, &tp, &tr))
+            {
+                if (cir && !sq)
+                    wf_tr_unloop(g, bk, page, tp);
+                page = tp, row = tr;
+            }
+            else if (n == 0 && cir && page == 0)
+                page = -1;
+        };
+        /* the Circles from (page, row) until the menu closes; -1: still open after 12 */
+        auto circles = [&](tr_back &bk, int page, int row, int *first) {
+            for (int k = 1; k <= 12; k++)
+            {
+                press(bk, page, row, false, true, false, false);
+                if (k == 1)
+                    *first = page;
+                if (page < 0)
+                    return k;
+            }
+            return -1;
+        };
+        struct
+        {
+            const char *name;
+            const char *keys; /* T Triangle, X Cross (on TRAINER: its WORLD row), S Square, from the main page */
+            int first;        /* where the first Circle goes */
+        } seqs[] = {{"main > TRAINER > WORLD > Square > Triangle", "TXST", MD_WF},
+                    {"main > Square > Triangle", "ST", MD_WF},
+                    {"main > Triangle > Square", "TS", MD_TR},
+                    {"main > Triangle > Square > Square (ADVANCED FILM) > Triangle", "TSST", MD_WA},
+                    {"main > TRAINER > WORLD > Square", "TXS", MD_TRP + (TR_R_WORLD - TR_R_PLAYER)},
+                    {"main > Triangle > Square > Square", "TSS", MD_TR},
+                    {"main > Triangle > Square x3 (ADVANCED LENS)", "TSSS", MD_TR},
+                    {"main > Triangle > Square x3 > Triangle", "TSSST", MD_WL},
+                    {"main > TRAINER > WORLD > Square x3 > Triangle", "TXSSST", MD_WL},
+                    {"main > Square x4 (ADVANCED EXTRA) > Triangle", "SSSST", MD_WX},
+                    {"main > Square x5 (round) > Triangle", "SSSSST", MD_WF}};
+        for (const auto &q : seqs)
+        {
+            tr_back bk = {0, 0};
+            g.back_page = -1, g.back_row = 0;
+            int page = 0, row = 0;
+            for (const char *c = q.keys; *c; c++)
+            {
+                if (*c == 'X')
+                    row = TR_R_WORLD;
+                press(bk, page, row, *c == 'T', false, *c == 'X', *c == 'S');
+            }
+            int first = -9;
+            const int n = circles(bk, page, row, &first);
+            CHECK(n > 0 && n <= 4 && first == q.first, "%s: Circle closes the menu in %d presses (first to page %d, want %d)",
+                  q.name, n, first, q.first);
+        }
+    }
+    /* the owner's films.json, when given: every film's pill and help fit */
+    const char *luts = getenv("WF_LUTS");
+    if (luts && *luts)
+    {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/films.json", luts);
+        FILE *f = fopen(path, "rb");
+        static char js[32768];
+        const size_t got = f ? fread(js, 1, sizeof(js), f) : 0;
+        if (f)
+            fclose(f);
+        wf_fill(g, 0, "");
+        g.n = wf_list_parse(js, got, g.e, WF_ID_MAX);
+        wf_lead_first(g.e, g.n); /* as menu.inc */
+        CHECK(g.n == 72, "WF_LUTS films.json: %d films", g.n);
+        g.pick = wf_default_pick(g);
+        md_build_wf_page(g);
+        char want[96];
+        snprintf(want, sizeof(want), "Cross: back to 1 %s.", g.pick >= 0 ? g.e[g.pick].name : "?");
+        CHECK(wf_pick_id(g) == 59 && !strcmp(g.pill, "OFF") && strstr(g.help, want), "films.json OFF: \"%s\"", g.help);
+        float widest = 0.f;
+        char widest_s[48] = "";
+        for (int k = 0; k <= g.n; k++)
+        {
+            g.on = k > 0, g.pick = k > 0 ? k - 1 : wf_default_pick(g);
+            snprintf(where, sizeof(where), "films.json %s %d", g.on ? "ON" : "OFF", k);
+            wf_check_page(g, where);
+            const float w = md_text_w(MF_PILL, g.pill, 2.f);
+            if (w > widest)
+                widest = w, snprintf(widest_s, sizeof(widest_s), "%s", g.pill);
+        }
+        printf("WINDYFILM: the owner's %d films, widest pill %.0f px of %.0f (\"%s\")\n", g.n, (double)widest, (double)WF_PILL_MAX, widest_s);
+    }
+}
 static void test_trainer_rows(void)
 {
     const int NW = (int)(sizeof(TR_WANT_ROWS) / sizeof(TR_WANT_ROWS[0]));
@@ -2681,32 +5610,65 @@ static void test_trainer_rows(void)
 }
 
 /* V1 (THIET-KE-VICETUNER-PORT.md 3.1): the Field of view row's eight values, its help, and the live rule - the live
- * word is written only when the launch word says the view code went in; OFF writes 100 */
+ * word is written only when the launch word says the view code went in; 100 % writes 100. PCTAB P9 (THIET-KE-PCTAB
+ * 1.3): the PC's 70 .. 140 % with 100 % in OFF's place; no switch file = 100 % */
+static int g_fov_sw[MD_FOV_NVALS + 1]; /* test_fov's switch files: their percents, 0 ends */
 static void test_fov(void)
 {
     const md_item &it = MD_IT[IT_FOV];
-    static const char *const V[8] = {"OFF", "70 %", "80 %", "90 %", "110 %", "120 %", "130 %", "140 %"};
+    static const char *const V[8] = {"70 %", "80 %", "90 %", "100 %", "110 %", "120 %", "130 %", "140 %"};
     CHECK(it.nvals == 8 && MD_FOV_NVALS == 8, "Field of view: %d values", it.nvals);
     for (int i = 0; i < 8 && i < it.nvals; i++)
     {
         CHECK(it.vals[i] && !strcmp(it.vals[i], V[i]), "Field of view value %d is %s", i, V[i]);
         CHECK(it.vals[i] && md_text_w(MF_PILL, it.vals[i], 2.f) < 330.f, "Field of view value %d fits its pill", i);
-        CHECK(i == 0 ? MD_FOV_PCT[i] == 0 : MD_FOV_PCT[i] == atoi(V[i]), "pick %d -> %d %%", i, MD_FOV_PCT[i]);
+        CHECK(MD_FOV_PCT[i] == atoi(V[i]) && md_fov_on(i) == (i != MD_FOV_GAME), "pick %d -> %d %%", i, MD_FOV_PCT[i]);
     }
+    CHECK(MD_FOV_PCT[MD_FOV_GAME] == 100 && !md_fov_on(-1) && !md_fov_on(8), "100 %%: the game's; out of range: no code");
     CHECK(strlen(it.label) <= 20, "Field of view label");
     check_help(it.help, "IT_FOV");
-    CHECK(strstr(it.help, "narrower or wider") && strstr(it.help, "next launch"), "Field of view help: %s", it.help);
+    CHECK(strstr(it.help, "narrower or wider") && strstr(it.help, "next launch") && strstr(it.help, "100 %"),
+          "Field of view help: %s", it.help);
     uint32_t w = 12345;
     CHECK(!md_fov_live(5, 0, &w) && w == 12345, "launch word 0 (no view code): nothing written");
-    CHECK(!md_fov_live(0, 0, &w) && w == 12345, "launch word 0, OFF: nothing written");
-    CHECK(!md_fov_live(3, 100, &w) && !md_fov_live(3, 141, &w) && !md_fov_live(3, 69, &w) && !md_fov_live(3, 95, &w),
+    CHECK(!md_fov_live(MD_FOV_GAME, 0, &w) && w == 12345, "launch word 0, 100 %%: nothing written");
+    CHECK(!md_fov_live(2, 141, &w) && !md_fov_live(2, 69, &w) && !md_fov_live(2, 1000, &w),
           "a launch word no entry writes: nothing");
-    CHECK(md_fov_live(3, 120, &w) && w == 90, "launched at 120 %%, pick 90 %%: the live word 90 (%u)", w);
+    /* lensview (#17, THIET-KE-LENSVIEW-1218.md 7): fov-100, the lens's own view's entry, writes launch word 100 */
+    CHECK(!md_fov_code_in(0) && !md_fov_code_in(69) && md_fov_code_in(70) && md_fov_code_in(95) && md_fov_code_in(100) &&
+              md_fov_code_in(140) && !md_fov_code_in(141),
+          "md_fov_code_in: 70 .. 140, 100 included");
+    CHECK(md_fov_live(2, 100, &w) && w == 90 && md_fov_live(MD_FOV_GAME, 100, &w) && w == 100,
+          "launched at 100 %% (the lens's own view brought the code): the row is live too (90 %%, then 100 %%: %u)", w);
+    CHECK(md_fov_live(2, 120, &w) && w == 90, "launched at 120 %%, pick 90 %%: the live word 90 (%u)", w);
     CHECK(md_fov_live(7, 120, &w) && w == 140, "launched at 120 %%, pick 140 %%: 140 (%u)", w);
-    CHECK(md_fov_live(0, 120, &w) && w == 100, "launched at 120 %%, OFF: 100, as shipped (%u)", w);
-    CHECK(md_fov_live(1, 70, &w) && w == 70 && md_fov_live(4, 75, &w) && w == 110,
-          "launched at 70 %% or VI-Patch's own 75 %%: live");
-    CHECK(md_fov_live(9, 130, &w) && w == 100, "a pick out of range: 100");
+    CHECK(md_fov_live(MD_FOV_GAME, 120, &w) && w == 100, "launched at 120 %%, 100 %%: 100, as shipped (%u)", w);
+    CHECK(md_fov_live(0, 70, &w) && w == 70 && md_fov_live(4, 75, &w) && w == 110,
+          "launched at 70 %% or VI-Patch's own 75 %%: live (70 %% %u)", w);
+    CHECK(md_fov_live(9, 130, &w) && w == 100 && md_fov_live(-1, 130, &w) && w == 100, "a pick out of range: 100");
+    /* the switch files -> the pick (menu.inc menu_read_values): none 100 %, one its own, two the widest; a stray
+     * patch-fov-100 (no entry writes one) is not a pick */
+    struct sw_case
+    {
+        int sw[4];
+        int pick;
+    };
+    static const sw_case SW[] = {{{0}, MD_FOV_GAME}, {{70, 0}, 0},      {{90, 0}, 2},       {{110, 0}, 4},
+                                 {{140, 0}, 7},      {{80, 130, 0}, 6}, {{100, 0}, MD_FOV_GAME}, {{100, 70, 0}, 0}};
+    for (const sw_case &c : SW)
+    {
+        int n = 0;
+        for (; n < 4 && c.sw[n]; n++)
+            g_fov_sw[n] = c.sw[n];
+        g_fov_sw[n] = 0;
+        const int p = md_fov_from_switches([](int pct) {
+            for (int k = 0; g_fov_sw[k]; k++)
+                if (g_fov_sw[k] == pct)
+                    return true;
+            return false;
+        });
+        CHECK(p == c.pick, "switches %d %d: pick %d, want %d", c.sw[0], c.sw[1], p, c.pick);
+    }
     CHECK(md_row_of(2, IT_FOV) >= 0, "Field of view on Game patches");
 }
 
@@ -2717,9 +5679,10 @@ static void lk_check_page(const char *where)
 {
     int n = -1;
     const md_item *items = md_page_items(MD_LK, &n);
-    CHECK(items == g_lk_items && n == LK_NROWS && LK_NROWS <= MD_MAX_ITEMS, "%s: md_page_items gives %d rows", where, n);
+    CHECK(items == g_lk_items && n == g_lk_count && n >= 2 && n <= LK_NROWS && LK_NROWS <= MD_MAX_ITEMS,
+          "%s: md_page_items gives %d rows", where, n);
     char w[160];
-    for (int r = 0; r < LK_NROWS; r++)
+    for (int r = 0; r < g_lk_count; r++)
     {
         const md_item &it = g_lk_items[r];
         snprintf(w, sizeof(w), "%s row %d", where, r);
@@ -2745,20 +5708,24 @@ static void lk_check_page(const char *where)
                 CHECK(md_glyph(MF_PILL, cp) != nullptr, "%s: value \"%s\" has a character the pill face lacks", w,
                       it.vals[v]);
             }
-            /* the row selected: its label whole (the regular face at worst) beside the pill (md_render's geometry) */
+            /* the row selected: its label whole (the regular face at worst) beside the pill (md_render's geometry).
+             * Beside the greyed UNAVAILABLE pill, md_render's long-name rule (PCTAB P7, as WindyFilm's rows): the pill
+             * down to the value + 82 - FABLE-VPVT-PCALIGN-1219 C8's TIMECYCLE BLOOM is 12 px over the full one there */
             char caps[64];
-            const float pw = md_text_w(MF_PILL, it.vals[v], 2.f) + 70.f + 36.f;
+            const float tw = md_text_w(MF_PILL, it.vals[v], 2.f);
+            const float pw = !strcmp(it.vals[v], "UNAVAILABLE") ? (float)(int)(tw + 82.f) : tw + 70.f + 36.f;
             const float room = (MD_W - MD_L + 6.f) - pw - 20.f - (MD_L + 82.f);
-            CHECK(md_text_w(MF_ROW, md_caps(it.label, caps, sizeof(caps)), 0.f) <= room, "%s: value \"%s\" too wide", w,
-                  it.vals[v]);
+            const float need = md_text_w(MF_ROW, md_caps(it.label, caps, sizeof(caps)), 0.f);
+            CHECK(need <= room, "%s: value \"%s\" too wide (label %.1f px, room %.1f)", w, it.vals[v], (double)need,
+                  (double)room);
         }
     }
-    for (int sel = 0; sel < LK_NROWS; sel++)
+    for (int sel = 0; sel < g_lk_count; sel++)
     {
         md_view v = {};
         v.page = MD_LK, v.sel = sel, v.real_fps = 40, v.gen_fps = 80;
-        for (int r = 0; r < LK_NROWS; r++)
-            v.vals[r] = (r + sel) % 3;
+        for (int r = 0; r < g_lk_count; r++)
+            v.vals[r] = g_lk_items[r].nvals > 0 ? (r + sel * 5) % g_lk_items[r].nvals : 0;
         md_render(g_cv, v);
     }
 }
@@ -2780,43 +5747,282 @@ static void test_lookworld(void)
               "LSFG in HDR: Tuning %d rows, Look & world last", g_md_rcount[1]);
         build_main();
     }
-    lk_vals v = lk_defaults();
+    /* DESIGN-GAMEBLOOM-1219 D1: ORIGINAL GAME SETTINGS - (Look,) Saturation, Exposure, Warmth, Timecycle bloom (was
+     * Game bloom: FABLE-VPVT-PCALIGN-1219 C8), Film grain, Lens effects, Quality lock, LOD lock; an FSR4 build has the
+     * Look on WINDYLIGHTING */
+    {
+        lk_page_state ps = {LK_ST_STOCK};
+        md_build_lk_page(lk_defaults(), ps);
+        static const char *const labels[] = {"Saturation", "Exposure",     "Warmth",       "Timecycle bloom",
+                                             "Film grain", "Lens effects", "Quality lock", "LOD lock"};
+        static const int ids[] = {LK_R_SAT, LK_R_EXP, LK_R_WARM, LK_R_GBLOOM, LK_R_GRAIN, LK_R_LENS, LK_R_QLOCK, LK_R_LLOCK};
+        const int first = G6_FSR4_F4 ? 0 : 1;
+        bool rows_ok = g_lk_count == 8 + first && g_lk_count <= MD_MAX_ITEMS &&
+                       (first == 0 || (g_lk_rowid[0] == LK_R_LOOK && !strcmp(g_lk_items[0].label, "Look")));
+        for (int r = 0; rows_ok && r < 8; r++)
+            rows_ok = g_lk_rowid[first + r] == ids[r] && !strcmp(g_lk_items[first + r].label, labels[r]);
+        CHECK(rows_ok, "ORIGINAL GAME SETTINGS: %d rows (want %d), in the design's order", g_lk_count, 8 + first);
+        const md_item &tb = g_lk_items[first + 3];
+        CHECK(tb.help && !strncmp(tb.help, "The game's bloom (timecycle). Lower: a smaller glow.\n", 53),
+              "Timecycle bloom's help: \"%s\"", tb.help ? tb.help : "(none)");
+        lk_check_page("Timecycle bloom's label and help");
+        CHECK(!strcmp(MD_IT[IT_LOOKWORLD].label, "Original game") && strlen(MD_IT[IT_LOOKWORLD].label) == 13 &&
+                  !strcmp(MD_IT[IT_LOOKWORLD].help,
+                          "The game's own colour, bloom, grain and lens, and the\ntwo quality locks. From ViceTuner by HSgod."),
+              "Tuning's row \"%s\" and its help", MD_IT[IT_LOOKWORLD].label);
+        const float end = MD_L + 2 + md_text_w(MF_SUB, "ORIGINAL GAME SETTINGS", 7.f);
+        CHECK(end < 747.f, "the title ORIGINAL GAME SETTINGS ends at x %.1f (the sun at 747)", end);
+    }
+    /* the six rows in every state x a spread of values: labels, helps, pills (lk_check_page), greyed UNAVAILABLE where
+     * the payload refused the site (the locks not); the help's second line by the state */
+    {
+        struct spread
+        {
+            int gsat, gexp, gwarm, gbloom, ggrain, glens;
+        } sp[] = {{100, 0, 0, 100, 1, 1},    {0, -150, -100, 0, 0, 0},   {180, 150, 100, 200, 1, 0},
+                  {110, -30, 20, 50, 0, 1},  {90, 30, -20, 10, 1, 1},    {170, -10, -50, 125, 0, 0},
+                  {100, 0, 0, 150, 1, 1},    {10, 10, 10, 25, 1, 1},     {180, -150, 100, 75, 0, 1}};
+        for (int look = 0; look <= 9; look += 9)
+            for (const spread &s : sp)
+                for (int st = 0; st < LK_ST_COUNT; st++)
+                {
+                    lk_vals lv = lk_defaults();
+                    lk_pick(lv, look);
+                    lv.gsat = s.gsat, lv.gexp = s.gexp, lv.gwarm = s.gwarm, lv.gbloom = s.gbloom, lv.ggrain = s.ggrain,
+                    lv.glens = s.glens;
+                    lk_page_state ps = {st};
+                    md_build_lk_page(lv, ps);
+                    char w[96];
+                    snprintf(w, sizeof(w), "ORIGINAL GAME SETTINGS look %d rows %d/%d/%d/%d/%d/%d state %d", look, s.gsat,
+                             s.gexp, s.gwarm, s.gbloom, s.ggrain, s.glens, st);
+                    lk_check_page(w);
+                    for (int r = 0; r < g_lk_count; r++)
+                    {
+                        const int id = g_lk_rowid[r];
+                        const md_item &it = g_lk_items[r];
+                        const bool six = id >= LK_R_SAT && id <= LK_R_LENS;
+                        if (id == LK_R_LOOK)
+                            continue;
+                        if (!six)
+                        {
+                            CHECK(!it.greyed && it.nvals == 2, "%s row %d: a lock, never greyed", w, r);
+                            continue;
+                        }
+                        if (st == LK_ST_BYTES)
+                        {
+                            CHECK(it.greyed && it.nvals == 1 && !strcmp(it.vals[0], "UNAVAILABLE"),
+                                  "%s row %d: greyed UNAVAILABLE", w, r);
+                            continue;
+                        }
+                        const char *second = it.help ? strchr(it.help, '\n') : nullptr;
+                        const char *want = st == LK_ST_READY    ? "\nLive."
+                                           : st == LK_ST_NEXT   ? "\nRestart the game once to put it in; then it is live."
+                                           : st == LK_ST_NOTICK ? "\nWaiting: no game frame for 5 s. Back by itself."
+                                                                : "\nThe first change needs a restart; after that, live.";
+                        CHECK(!it.greyed && second && !strcmp(second, want), "%s row %d: the help's second line by state", w, r);
+                        const int val = lk_row_val(lv, id);
+                        CHECK(val >= 0 && val < it.nvals, "%s row %d: value %d of %d", w, r, val, it.nvals);
+                    }
+                }
+        /* the pills' texts */
+        lk_vals lv = lk_defaults();
+        lv.gsat = 180, lv.gexp = -150, lv.gwarm = -100, lv.gbloom = 0, lv.ggrain = 0, lv.glens = 0;
+        lk_page_state ps = {LK_ST_READY};
+        md_build_lk_page(lv, ps);
+        auto pill = [&](int id) -> const char * {
+            for (int r = 0; r < g_lk_count; r++)
+                if (g_lk_rowid[r] == id)
+                    return g_lk_items[r].vals[g_lk_items[r].nvals > 1 ? lk_row_val(lv, id) : 0];
+            return "";
+        };
+        CHECK(!strcmp(pill(LK_R_SAT), "180 %") && !strcmp(pill(LK_R_EXP), "-1.5") && !strcmp(pill(LK_R_WARM), "-100") &&
+                  !strcmp(pill(LK_R_GBLOOM), "OFF") && !strcmp(pill(LK_R_GRAIN), "OFF") && !strcmp(pill(LK_R_LENS), "OFF"),
+              "the pills at one end: %s %s %s %s %s %s", pill(LK_R_SAT), pill(LK_R_EXP), pill(LK_R_WARM), pill(LK_R_GBLOOM),
+              pill(LK_R_GRAIN), pill(LK_R_LENS));
+        lv.gsat = 110, lv.gexp = 30, lv.gwarm = 20, lv.gbloom = 200, lv.ggrain = 1, lv.glens = 1;
+        md_build_lk_page(lv, ps);
+        CHECK(!strcmp(pill(LK_R_SAT), "110 %") && !strcmp(pill(LK_R_EXP), "+0.3") && !strcmp(pill(LK_R_WARM), "+20") &&
+                  !strcmp(pill(LK_R_GBLOOM), "200 %") && !strcmp(pill(LK_R_GRAIN), "GAME") && !strcmp(pill(LK_R_LENS), "GAME"),
+              "the pills: %s %s %s %s %s %s", pill(LK_R_SAT), pill(LK_R_EXP), pill(LK_R_WARM), pill(LK_R_GBLOOM),
+              pill(LK_R_GRAIN), pill(LK_R_LENS));
+        lv = lk_defaults();
+        md_build_lk_page(lv, ps);
+        CHECK(!strcmp(pill(LK_R_SAT), "100 %") && !strcmp(pill(LK_R_EXP), "0.0") && !strcmp(pill(LK_R_WARM), "0") &&
+                  !strcmp(pill(LK_R_GBLOOM), "100 %"),
+              "the pills at the game's own");
+        /* FABLE-VPVT-PCALIGN-1219 C7: Saturation on a 5 grid (the ViceTuner tab's 75 / 125 %): its pill, Left / Right
+         * by 5, the file's value kept */
+        lv.gsat = 75;
+        md_build_lk_page(lv, ps);
+        CHECK(!strcmp(pill(LK_R_SAT), "75 %"), "Saturation 75 %%: \"%s\"", pill(LK_R_SAT));
+        lk_check_page("Saturation 75 %");
+        {
+            lk_vals a = lv, b = lv, c = lk_defaults();
+            CHECK(lk_step(a, LK_R_SAT, -1, false) && a.gsat == 70 && lk_step(b, LK_R_SAT, 1, false) && b.gsat == 80,
+                  "Saturation 75 %%: Left 70, Right 80 (%d %d)", a.gsat, b.gsat);
+            CHECK(lk_parse("profile=0 gsat=125", c) == 1 && c.gsat == 125, "gsat=125 kept (%d)", c.gsat);
+        }
+        lv = lk_defaults();
+        /* every Timecycle bloom pill on the page, selected */
+        for (int i = 0; i < LK_NGBLOOM; i++)
+        {
+            lv.gbloom = LK_GBLOOM_PCT[i];
+            md_build_lk_page(lv, ps);
+            CHECK(!strcmp(pill(LK_R_GBLOOM), LK_GBLOOM_NAMES[i]), "Timecycle bloom %d %%: \"%s\"", LK_GBLOOM_PCT[i],
+                  pill(LK_R_GBLOOM));
+            lk_check_page("Timecycle bloom's pills");
+        }
+    }
+    /* WMENU3 3.1: the Look holds the film and Windy Natural while picked, unless the payload refused it */
+    {
+        lk_vals off = lk_defaults(), on = lk_defaults();
+        lk_pick(on, 6);
+        CHECK(!lk_holds(off, false) && !lk_holds(off, true) && lk_holds(on, false) && !lk_holds(on, true),
+              "lk_holds: OFF never, a look unless refused");
+        lk_vals kept = on;
+        (void)lk_step(kept, LK_R_LOOK, 0, true);
+        CHECK(!lk_holds(kept, false) && kept.kept == 6, "OFF with 6 kept: no hold");
+    }
+#if G6_FSR4_F4
+    /* WMENU3 L6: the Look on WINDYLIGHTING, right before Lighting (last without a lighting table), every caps */
+    {
+        CHECK(WF_R_AMT == WF_R_LOOK - 1 && WF_R_DOF == WF_R_LOOK + 1 && WF_R_DBOOSTAT == WF_R_LOOK + 6 &&
+                  WF_R_HALSTR == WF_R_DBOOSTAT + 1 && WF_R_INPUT == WF_R_HALSTR + 1 && WF_R_MIST == WF_R_INPUT + 1 &&
+                  WF_R_XCA == WF_R_MIST + 1 && WF_R_XDISTORT == WF_R_XCA + 4 && WF_R_CGPRESET == WF_R_XDISTORT + 1 &&
+                  WF_R_CGMODE == WF_R_CGPRESET + 1 &&
+                  WF_R_CGREACH == WF_R_CGMODE + 5 && WF_R_XSOFT == WF_R_CGREACH + 1 && WF_R_LVIEW == WF_R_XSOFT + 1 &&
+                  WF_R_DQUAL == WF_R_LVIEW + 1 && WF_R_GRAINHL == WF_R_DQUAL + 1 &&
+                  WF_R_EV == WF_R_GRAINHL + 1 && WF_R_EV == WF_NIDS - 1 && WF_R_FILM == 0,
+              "WF_R_LOOK after Lens amount, Step B's six after it, FILM3's after them, LENSFX's five, car gloss's seven, "
+              "softlens's, lensview's, DOF quality, grainhl, O17's last, none moved");
+        static wf_page g;
+        for (int films = 0; films <= 1; films++)
+            for (int caps = 0; caps <= 1; caps++)
+                for (int light = 0; light <= 1; light++)
+                    for (int st = 0; st < LK_ST_COUNT; st++)
+                        for (int on = 0; on <= 1; on++)
+                        {
+                            wf_fill(g, films ? 72 : 0, films ? "Cine Natural" : "");
+                            g_wf_caps = caps ? WF_CAP_LENS : 0u;
+                            g_wf_light_rs = light ? TC_RS_GAME : -1;
+                            lk_vals lv = lk_defaults();
+                            lk_pick(lv, on ? 9 : 0);
+                            g_wf_look_item = lk_look_item(lv, st);
+                            g_wf_look_val = lk_row_val(lv, LK_R_LOOK);
+                            g_wf_hold = lk_holds(lv, st == LK_ST_BYTES) ? 1 : 0;
+                            char w[160];
+                            snprintf(w, sizeof(w), "WINDYLIGHTING Look: films %d caps %d light %d state %d on %d", films,
+                                     caps, light, st, on);
+                            wf_check_page(g, w);
+                            const int lr = wf_row_of(MD_WF, WF_R_LOOK), n = g_wf_pg[WF_PG_WF].n;
+                            CHECK(lr >= 0 && lr == (light ? n - 2 : n - 1) && wf_row_id(MD_WF, 0) == WF_R_FILM,
+                                  "%s: Look at %d of %d", w, lr, n);
+                            CHECK(n == (light ? 1 : 0) + (caps ? 7 : 5), "%s: %d rows", w, n);
+                            const md_item *L = wf_it(WF_R_LOOK);
+                            if (!L)
+                                continue;
+                            CHECK(!strcmp(L->label, "Look") && L->greyed == (st == LK_ST_BYTES) &&
+                                      (st == LK_ST_BYTES ? L->nvals == 1 : L->nvals == 16 && !strcmp(L->vals[0], "OFF")),
+                                  "%s: the Look row (not greyed by the films)", w);
+                            const md_item *F = wf_it(WF_R_FILM);
+                            CHECK(F && F->greyed == (!films || g_wf_hold), "%s: Film greyed %d", w, F ? F->greyed : -1);
+                            md_view v = {};
+                            v.page = MD_WF, v.sel = lr, v.real_fps = 40, v.gen_fps = 80;
+                            for (int r = 0; r < n; r++)
+                                v.vals[r] = wf_row_val(g, wf_row_id(MD_WF, r));
+                            CHECK(v.vals[lr] == (on ? 9 : 0), "%s: the Look's value %d", w, v.vals[lr]);
+                            md_render(g_cv, v);
+                        }
+        g_wf_caps = WF_CAPS, g_wf_light_rs = -1, g_wf_look_item = md_item{}, g_wf_look_val = 0;
+        g_wf_hold = 0;
+        wf_fill(g, 0, "");
+        md_build_wf_page(g);
+        /* the Look's pill and the help the hold gives Film fit WINDYLIGHTING */
+        for (int p = 0; p < VT_PRESET_COUNT; p++)
+            CHECK(md_text_w(MF_PILL, lk_look_caps(p), 2.f) <= WF_PILL_MAX, "look %d's pill", p);
+    }
+#endif
     for (int look = 0; look < VT_PRESET_COUNT; look++)
         for (int st = 0; st < LK_ST_COUNT; st++)
         {
             lk_vals lv = lk_defaults();
             lk_pick(lv, look);
-            if (look == 3)
-                lv.exp = -150, lv.warm = -100, lv.bloom = 250; /* the widest texts */
             lk_page_state ps = {st};
             md_build_lk_page(lv, ps);
             char w[48];
             snprintf(w, sizeof(w), "LOOK & WORLD look %d state %d", look, st);
             lk_check_page(w);
         }
+    CHECK(md_text_w(MF_SUB, "LOOK & WORLD", 0.f) > 0.f && md_glyph(MF_SUB, '&') != nullptr, "the title's '&'");
+    /* the locks: any press toggles, the values follow */
+    lk_vals v = lk_defaults();
     {
         lk_page_state ps = {LK_ST_READY};
         md_build_lk_page(v, ps);
     }
-    CHECK(md_text_w(MF_SUB, "LOOK & WORLD", 0.f) > 0.f && md_glyph(MF_SUB, '&') != nullptr, "the title's '&'");
-    /* Film grain and Lens effects: ON is the game's own (index 0), any press toggles */
-    CHECK(lk_row_val(v, LK_R_GRAIN) == 0 && lk_row_val(v, LK_R_LENS) == 0, "grain and lens ON by default");
-    CHECK(lk_step(v, LK_R_GRAIN, 1, false) && v.grain == 0 && lk_row_val(v, LK_R_GRAIN) == 1, "Film grain OFF");
-    CHECK(lk_step(v, LK_R_LENS, 0, true) && v.lens == 0 && lk_row_val(v, LK_R_LENS) == 1, "Lens effects OFF");
-    CHECK(!lk_step(v, LK_R_STATE, 1, true), "State: no press changes it");
-    v = lk_defaults();
-    /* the locks: any press toggles, the values follow */
     CHECK(lk_step(v, LK_R_QLOCK, 1, false) && v.qlock == 1 && lk_row_val(v, LK_R_QLOCK) == 1, "Quality lock ON");
     CHECK(lk_step(v, LK_R_QLOCK, 0, true) && v.qlock == 0, "Quality lock OFF with Cross");
     CHECK(lk_step(v, LK_R_LLOCK, -1, false) && v.llock == 1 && lk_row_val(v, LK_R_LLOCK) == 1, "LOD lock ON");
     CHECK(!lk_step(v, LK_R_LLOCK, 0, false) && v.llock == 1, "no press, no change");
-    CHECK(strstr(g_lk_items[LK_R_QLOCK].help, "next launch") && strstr(g_lk_items[LK_R_LLOCK].help, "Next launch"),
-          "the locks say next launch");
+    CHECK(lk_row_val(v, LK_R_LOOK) == 0 && v.profile == 0, "the locks leave the Look alone");
+    for (int r = 0; r < g_lk_count; r++)
+        if (g_lk_rowid[r] == LK_R_QLOCK || g_lk_rowid[r] == LK_R_LLOCK)
+            CHECK(strstr(g_lk_items[r].help, g_lk_rowid[r] == LK_R_QLOCK ? "next launch" : "Next launch"),
+                  "the locks say next launch");
     {
         md_view mv = {};
         mv.page = MD_LK, mv.sel = 0;
         md_render(g_cv, mv);
     }
+}
+
+/* DESIGN-GAMEBLOOM-1219 commit 3: Upscaling's Original game row in the place of Game graphics (that one back with
+ * /data/ps5-fg-menu-gamegfx: the page has no room for both); Graphics menu stays; Circle on ORIGINAL GAME SETTINGS
+ * goes back to the row it was opened from */
+static void test_origgame(void)
+{
+    const md_item &it = MD_IT[IT_ORIGGAME];
+    CHECK(!strcmp(it.label, "Original game") && it.nvals == 0 && !strcmp(it.help, MD_IT[IT_LOOKWORLD].help),
+          "IT_ORIGGAME: an action row \"%s\", Tuning's help", it.label);
+    check_help(it.help, "IT_ORIGGAME");
+    for (int sw = 0; sw <= 1; sw++)
+        for (int pro = 0; pro <= 1; pro++)
+            for (int top = -1; top <= 0; top++)
+            {
+                md_state s = {};
+                s.gamegfx_row = sw != 0, s.pro = pro != 0, s.render_top = top;
+                s.npresets = 1, s.preset_names[0] = "AUTO", s.preset_names[1] = "CUSTOM";
+                md_build_pages(s);
+                const int gt0 = md_row_of(4, IT_GFXTAB), gg = md_row_of(4, IT_GAMEGFX), og = md_row_of(4, IT_ORIGGAME);
+                const int gt = MD_GFXTAB_ROW ? gt0 : md_row_of(4, IT_ULKEEP); /* all39d: the row before it */
+                CHECK(gt >= 0 && (MD_GFXTAB_ROW || gt0 < 0) && (sw ? gg == gt + 1 && og < 0 : og == gt + 1 && gg < 0) && g_md_rcount[4] <= MD_MAX_ITEMS,
+                      "switch %d pro %d render %d: Graphics menu %d, Game graphics %d, Original game %d (%d rows)", sw, pro,
+                      top, gt, gg, og, g_md_rcount[4]);
+                CHECK(md_row_of(4, IT_F4TAA) == (G6_FSR4_F4 ? (sw ? gg : og) + 1 : -1),
+                      "switch %d: Game TAA under FSR4 right after it", sw);
+                CHECK(md_row_of(1, IT_LOOKWORLD) == g_md_rcount[1] - 1, "switch %d: Tuning's Original game stays", sw);
+                int pages = 0;
+                for (int pg = 0; pg < MD_PAGES; pg++)
+                    pages += md_row_of(pg, IT_ORIGGAME) >= 0;
+                CHECK(pages == (sw ? 0 : 1), "switch %d: Upscaling's Original game on %d pages", sw, pages);
+                /* the page drawn with the row selected */
+                md_view v = {};
+                v.page = 4, v.sel = sw ? gg : og, v.real_fps = 40, v.gen_fps = 80;
+                md_render(g_cv, v);
+                /* Circle on ORIGINAL GAME SETTINGS: back to the row it was opened from */
+                int row = -9;
+                if (!sw)
+                    CHECK(lk_back_to(4, IT_ORIGGAME, &row) == 4 && row == og, "opened from Upscaling: back to its row (%d)",
+                          row);
+                row = -9;
+                CHECK(lk_back_to(1, IT_LOOKWORLD, &row) == 1 && row == md_row_of(1, IT_LOOKWORLD),
+                      "opened from Tuning: back to its row (%d)", row);
+                row = -9;
+                if (sw)
+                    CHECK(lk_back_to(4, IT_ORIGGAME, &row) == 1 && row == md_row_of(1, IT_LOOKWORLD),
+                          "the opening row gone: Tuning's (%d)", row);
+            }
+    build_main();
 }
 
 /* the Menu button row (menu_key.h; owner 12-13): beside Anti-Lag on Tuning in every state that leaves room - every
@@ -2920,6 +6126,20 @@ static void test_menukey(void)
 /* F4t (THIET-KE-F4T-LSFG.md 4.2): LSFG beside FSR4 - the Generator row's press (md_f4_gen_next: menu.inc's rule of
  * 6c716a8 to the value while LSFG is not offered; MOTION -> FSR3 -> LSFG when it is), LSFG's help by its state, and the
  * row as before while it is not offered (f4t_gen -1) */
+/* G1 (THIET-KE-FILMOFF-1218.md 5): the film's effects run with the film colour OFF too - their helps say so; two lines
+ * each, as before */
+static void test_filmoff_help(void)
+{
+    for (const char *h : {WF_H_GRAIN, WF_H_HAL, WF_H_MIST, WF_H_BLOOM, WL_H_STREAK, WL_H_FLARE})
+    {
+        const char *nl = strchr(h, '\n');
+        CHECK(!strstr(h, "nly with a film") && (strstr(h, "film ON or OFF") || strstr(h, "Film ON or OFF") ||
+                                                 strstr(h, "film\nON or OFF")) &&
+                  nl && !strchr(nl + 1, '\n'),
+              "filmoff help: \"%s\"", h);
+    }
+}
+
 static void test_f4t_menu(void)
 {
     /* all4: picking FSR3 or LSFG with the Frame gen row OFF turns it back ON at the layout it had; MOTION and ON leave it */
@@ -3111,6 +6331,7 @@ int main(int argc, char **argv)
     if (argc == 3 && strcmp(argv[1], "--dump") == 0)
         return dump_main(argv[2]);
     test_f4t_menu();
+    test_filmoff_help();
     test_f4w_menu();
     test_menukey();
     test_f6g_frame_gen();
@@ -3133,15 +6354,37 @@ int main(int argc, char **argv)
 #if MD_VICE
     test_vice(); /* before test_trainer: it needs the Trainer page not built yet */
 #endif
+    test_pill_signs();
+    test_pctab_pills();
     test_trainer();
     test_trainer_rows();
+    test_tr_light();
+    test_windyfilm();
+    test_windylens();
+    test_wf_lens();
+    test_wf_lens_extra();
+    test_wf_lens_bio();
+    test_wfl_looks();
+    test_wf_lview();
+    test_wf_dof();
+    test_wfl_dof(); /* #21 D4 */
+    test_wf_halstr();
+    test_wf_input();
+    test_wf_mist();
+    test_wf_grainhl();
+    test_wf_extra();
+    test_wf_cars();
+    test_wf_ev();
+    test_lenspic();
     test_fov();
     test_lookworld();
+    test_origgame();
     test_vp_hub();
     test_vp_groups();
     test_vp_built_in();
     test_vp_picks();
     test_vp_rules();
+    test_vp_set();
     test_vp_codemem();
     test_vp_render();
     printf("widest help line: %.1f px of 848 (\"%s\")\n", g_help_max, g_help_max_s);

@@ -408,7 +408,60 @@ static void f4v_arm(int want)
     g_f4v.said_slow = false;
     g_f4v.want = want;
     g_f4v.t_arm = tsc();
+    wfm_ask(); /* WindyFilm PROMPT-5: the k meter at the next FSR4 block (written beside the shot) */
     __atomic_store_n(&g_f4v.st, F4V_ARMED, __ATOMIC_RELEASE);
+}
+/* WindyFilm PROMPT-5 step 1: the k meter's samples beside the shot (fsr4_f4.inc g_wfm) - pre.f32, 128 x 128 float32
+ * little-endian, row by row: the luminance of the game's colour before its tonemap at ((x + 0.5) / 128,
+ * (y + 0.5) / 128) of the image; the "pre=" line has what that block had, an "acand" line each A candidate as read
+ * there (o: by offset from the texel, a: at its own address). The worker's, before done=1. */
+static void wfm_write(void)
+{
+    const int st = __atomic_load_n(&g_wfm.st, __ATOMIC_ACQUIRE);
+    if (st != WFM_READY)
+    {
+        f4v_mf("pre=0 why=%s", st == WFM_LOST && g_wfm.why ? g_wfm.why
+                               : st == WFM_ARMED           ? "not-back-in-1.5s"
+                                                           : "no-FSR4-block-in-1.5s");
+        F4L("WindyFilm k meter: none with shot %u (%s)\n", g_f4v.n,
+            st == WFM_LOST && g_wfm.why ? g_wfm.why : st == WFM_ARMED ? "not back in 1.5 s" : "no FSR4 block in 1.5 s");
+        __atomic_store_n(&g_wfm.st, WFM_IDLE, __ATOMIC_RELEASE);
+        return;
+    }
+    char path[112];
+    snprintf(path, sizeof(path), "%s/pre.f32", g_f4v.dir);
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    const ssize_t want = (ssize_t)(WF_M_N * 4u);
+    const ssize_t got = fd >= 0 ? write(fd, g_wfm.l, (size_t)want) : -1;
+    if (fd >= 0)
+        close(fd);
+    const float *const h = &g_wfm.l[WF_M_N];
+    const float r = g_wfm.r4[0];
+    f4v_mf("pre=%d file=pre.f32 n=%u kind=luminance src=%dx%d seq=%llu exp=%.6g mean=%.6g glog=%.4f r=%.6g r1=%.6g "
+           "r2=%.6g r3=%.6g base=%#llx chain_log2ev=%.4f chain_glog=%.4f chain_alog=%.4f film=%d fw=%#x k=%.6g kb=%.6g "
+           "ka=%.6g use=%d lock=%d A=%.6g loff=%lld acands=%u anouse=%d kr=%.6g w=%.3f ak=%.2f hm=%#x ev=%+d",
+           got == want ? 1 : 0, WF_M_SIDE, (int)h[1], (int)h[2], (unsigned long long)g_wfm.seq, (double)h[3],
+           (double)h[4], (double)h[5], (double)r, (double)g_wfm.r4[1], (double)g_wfm.r4[2], (double)g_wfm.r4[3],
+           (unsigned long long)g_wfm.base, (double)g_wfm.cv[0], (double)g_wfm.cv[1], (double)g_wfm.cv[2],
+           g_wfm.fw != 0u ? 1 : 0, g_wfm.fw, (double)g_wfm.fkf, (double)g_wfm.fkb, (double)g_wfm.fka, g_wfm.use,
+           g_wfm.lock, (double)g_wfm.A, (long long)g_wfm.loff, g_wfm.nc,
+           __atomic_load_n(&g_wfa_nouse_on, __ATOMIC_ACQUIRE), (double)g_wfa.kr, (double)g_wfa.w,
+           (double)g_wfa_ak, __atomic_load_n(&g_f4_hm_last, __ATOMIC_ACQUIRE),
+           __atomic_load_n(&g_f4_ev_last, __ATOMIC_ACQUIRE));
+    for (uint32_t i = 0; i < g_wfm.nc && i < WF_A_NCAND; i++)
+    {
+        const wfm_cand &c = g_wfm.c[i];
+        f4v_mf("acand i=%u off=%lld abs=%#llx o=%d qo=%.7g,%.7g,%.7g,%.7g a=%d qa=%.7g,%.7g,%.7g,%.7g ho=%u mo=%u ha=%u "
+               "ma=%u vary=%u",
+               i, (long long)c.off, (unsigned long long)c.abs, c.oko, (double)c.qo[0], (double)c.qo[1],
+               (double)c.qo[2], (double)c.qo[3], c.oka, (double)c.qa[0], (double)c.qa[1], (double)c.qa[2],
+               (double)c.qa[3], c.ho, c.mo, c.ha, c.ma, c.vary);
+    }
+    F4L("WindyFilm k meter: shot %u - %s (%s), the colour %dx%d, r %.5g, the film %s k %.4g, A candidates %u, A %s\n",
+        g_f4v.n, got == want ? "pre.f32 written" : "pre.f32 SHORT", g_f4v.dir, (int)h[1], (int)h[2], (double)r,
+        g_wfm.fw ? "ON" : "OFF", (double)g_wfm.fkf, g_wfm.nc,
+        g_wfm.lock != 0 ? (g_wfm.use ? "found, used" : "found, not used") : "not found yet");
+    __atomic_store_n(&g_wfm.st, WFM_IDLE, __ATOMIC_RELEASE);
 }
 /* the writer is done: staging back, the shot's last lines, the switches removed */
 static void f4v_finish(void)
@@ -426,6 +479,7 @@ static void f4v_finish(void)
     const bool ok = g_f4v.written == (int64_t)g_buf_bytes;
     const char *kind = g_f4v.ctx.kind ? "gen" : "real";
     const unsigned long long total_ms = (unsigned long long)(TSC_NS(g_f4v.t_arm, tsc()) / 1000000ull);
+    wfm_write(); /* WindyFilm PROMPT-5: the k meter's samples, before done=1 */
     f4v_mf("done=1 images=%d failed=%d total_ms=%llu skips=%llu gw=%llu gt=%llu late=%llu miss=%llu pres_before_us=%llu "
            "pres_during_us=%llu kfree0=%llu kfree1=%llu",
            ok ? 1 : 0, ok ? 0 : 1, total_ms, skips, gw, gt, late, miss, (unsigned long long)(g_f4v.pres_before / 1000ull),
@@ -515,7 +569,8 @@ static void f4v_tick(void)
         }
         break;
     case F4V_DONE:
-        f4v_finish();
+        if (wfm_settled(now)) /* WindyFilm PROMPT-5: the k meter in, or 1.5 s waited */
+            f4v_finish();
         break;
     default:
         break;

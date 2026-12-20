@@ -67,6 +67,8 @@ static uint8_t g_obj[4096] __attribute__((aligned(16)));
 #define GS_SS_TAB_HI 0xe7c7e00u
 #define GS_UP_DIR "gfxset_up_" /* F4z3: the fuse's files in the test's folder (run_gfxset_test.sh: a scratch folder) */
 #define GS_KEYS_FILE "gfxset_keys.txt"
+static bool g_vr_holds = false; /* issue #16: upscale_live.inc's rule holds Unclamped at 1 */
+#define GS_VOLRES_HOLDS() g_vr_holds
 #include "../gfxset.inc"
 
 static int fails = 0, checks = 0;
@@ -457,6 +459,23 @@ static void series_s_cases(void)
     for (int i = 0; i < 5; i++)
         ss_tick();
     CHECK(g_log.empty(), "quiet: %zu lines", g_log.size());
+    /* issue #16: Unclamped at 1 (the table lowers it to 0) - not held: no longer; held by the rule: in effect */
+    mgr_set("VolumetricsRaymarchResolutionUnclamped", 1);
+    ss_tick();
+    CHECK(find("no longer: VolumetricsRaymarchResolutionUnclamped is") != nullptr, "Unclamped not held: %s",
+          find("in effect") ? find("in effect")->c_str() : "none");
+    g_vr_holds = true;
+    g_log.clear();
+    ss_tick();
+    CHECK(find("series-s: in effect 39/39 (1 outside their range, not counted)") != nullptr &&
+              count("no longer") == 0,
+          "Unclamped held by the rule: %s", find("in effect") ? find("in effect")->c_str() : "none");
+    g_vr_holds = false;
+    mgr_set("VolumetricsRaymarchResolutionUnclamped", 0);
+    ss_tick();
+    g_log.clear();
+    ss_tick();
+    CHECK(g_log.empty(), "quiet again: %zu lines", g_log.size());
     /* the game puts a value back (at the manager's offset: the L13 formula) */
     mgr_set("ShadowSoftShadows", 3);
     ss_tick();

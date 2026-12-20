@@ -280,8 +280,9 @@ static volatile bool g_f4n_gave = false; /* F4n: MOTION stopped for Output 4K th
 enum { F4Q_G_IDLE = 0, F4Q_G_STEP1 = 1, F4Q_G_WAITK = 2, F4Q_G_OPEN = 3 };
 static volatile bool g_f4q_4k_go = false;      /* Output 4K may ask the game's reset (closed until the gate passes) */
 static volatile int g_f4q_step_r = -1;         /* the staged route's render (UL_1080) in place of "as launched"; -1 none */
-/* MOTION / FSR3 refuse a render above the size their passes were built for (mvfg.inc fg_render_size: FG_RW x FG_RH,
- * 1920x1080 beside FSR4): real frames only. Set by every size check; the menu's Frame gen row says so (menu.inc) */
+/* MOTION / FSR3 refuse a render above what pass 0 can take down (mvfg.inc fg_render_size, fg_down.h: 2560x1440 into
+ * the 1920x1080 ring beside FSR4; /data/ps5-fg-nodown: above the ring): real frames only. Set by every size check;
+ * the menu's Frame gen row says so (menu.inc) */
 static volatile bool g_fg_size_blocked = false;
 static volatile int g_f4q_gate = F4Q_G_IDLE;   /* the gate's state (the menu's Output help) */
 static volatile bool g_f4q_step_fail = false;  /* the render step did not come: Output went back to 1440P (help) */
@@ -371,6 +372,10 @@ extern "C" void lsfg_heap_scope(int delta);                   /* heap.cpp: +1 / 
 extern "C" void lsfg_heap_arena_stats(size_t *size, size_t *used, size_t *live, size_t *peak, unsigned long long *allocs,
                                       unsigned long long *full);
 extern "C" void lsfg_heap_arena_misses(unsigned long long *bytes, size_t *largest); /* heap.cpp: no-room requests */
+/* heap.cpp (2026-12-17, the TLSF arena): this scope's high of bytes in use and asked for, the extensions now / at most /
+ * taken, the largest free block, frees of no live block */
+extern "C" void lsfg_heap_arena_more(size_t *scope_peak, size_t *scope_asked, size_t *ext_now, size_t *ext_peak,
+                                     int *ext_taken, size_t *largest_free, unsigned long long *bad_free);
 /* the arena's counters once LSFG's pipelines are built: MOTION's line then gives its own share */
 static unsigned long long g_arena_allocs_lsfg = 0, g_arena_full_lsfg = 0, g_arena_full_bytes_lsfg = 0;
 extern "C" void lsfg_heap_add_chunk(void *base, size_t size); /* heap.cpp: a chunk the module hands over */
@@ -2113,7 +2118,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         lsfg_heap_arena_misses(&g_arena_full_bytes_lsfg, &a_miss_max);
         flog("/data/ps5-framegen-logs/ps5-worker.txt",
              "heap: arena for the shader compiler %zu MiB: LSFG's pipelines took %llu blocks, %zu KiB at the most, "
-             "%zu KiB still held, %zu KiB cut, %llu requests it had no room for (%llu KiB, the largest %zu bytes)\n",
+             "%zu KiB still held, %zu KiB high water, %llu requests it had no room for (%llu KiB, the largest %zu bytes)\n",
              a_size >> 20, g_arena_allocs_lsfg, a_peak >> 10, a_live >> 10, a_used >> 10, g_arena_full_lsfg,
              g_arena_full_bytes_lsfg >> 10, a_miss_max);
     }
@@ -2446,8 +2451,8 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
              * is held and what is cut count both, the largest request without room too */
             flog("/data/ps5-framegen-logs/ps5-worker.txt",
                  "heap: arena for the shader compiler %zu MiB: MOTION's pipelines took %llu blocks, %zu KiB at the most "
-                 "so far, %zu KiB still held, %zu KiB cut, %llu requests it had no room for (%llu KiB, the largest so "
-                 "far %zu bytes)\n",
+                 "so far, %zu KiB still held, %zu KiB high water, %llu requests it had no room for (%llu KiB, the largest "
+                 "so far %zu bytes)\n",
                  a_size >> 20, a_allocs - g_arena_allocs_lsfg, a_peak >> 10, a_live >> 10, a_used >> 10,
                  a_full - g_arena_full_lsfg, (a_miss_bytes - g_arena_full_bytes_lsfg) >> 10, a_miss_max);
         }

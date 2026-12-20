@@ -28,7 +28,8 @@ FACES = [
     ('MF_STAT', BOLD, 26, CAPS + '-./°%' + 'pxz|→~()'),  # F4z: the OnionHEN-look bar (1080p, 1920x1080, MHz, |, →, ~2572, (APPLYING))
     ('MF_ROW', REG, 42, ASCII + '’'),
     ('MF_ROWB', BOLD, 42, ASCII + '’'),
-    ('MF_PILL', BOLD, 30, CAPS + '%×-.°→' + '&+:'),  # '&' '+': LOOK & WORLD's look names and signed values (ViceTuner port V4); ':': the VI-Patch page's Ultrawide values (21:9, 32:9)
+    ('MF_PILL', BOLD, 30, CAPS + '%×-.°→' + '&+:' + '/,\'’'),  # PCTAB P1: '/' (-2/3 EV, WHITE 1/8, F/0.95), ',' and the
+    # apostrophes (the PC's value names: LENS FLARE, UDS STYLE; THE LIGHT'S) - a sign with no glyph is skipped silently  # '&' '+': LOOK & WORLD's look names and signed values (ViceTuner port V4); ':': the VI-Patch page's Ultrawide values (21:9, 32:9)
     ('MF_ICON', REG, 46, ICONS),
     ('MF_CHEV', BOLD, 56, '›'),
     ('MF_SPARK', REG, 92, '✦'),

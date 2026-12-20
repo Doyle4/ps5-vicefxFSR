@@ -52,13 +52,20 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
  * is its launch size at a 1440p output). A smaller render fills the top-left pc.rw x pc.rh of each slot, the keys and
  * the images; the stride stays RW.
  * F4i (MOTION beside FSR4): the same passes at a 1920x1080 ring (gen_mvfg_spv_h.sh MVFG_RW=1920 MVFG_RH=1080 ->
- * mvfg_spv_f4i.h), 128 MiB instead of 222: the FSR4 build runs 1080p / 720p renders. mvfg.inc sizes its buffers and
- * images from the header's MVFG_SPV_RW / MVFG_SPV_RH, so the two always agree. */
+ * mvfg_spv_f4i.h), 128 MiB instead of 222: the FSR4 build runs 1080p / 720p renders at their size, and a 2560x1440
+ * render taken down to the ring by PASS 0 (MVFG_DOWNSNAP, option C). mvfg.inc sizes its buffers and images from the
+ * header's MVFG_SPV_RW / MVFG_SPV_RH, so the two always agree. */
 #ifndef MVFG_RW
 #define MVFG_RW 2560u
 #define MVFG_RH 1440u
 #endif
 const uint RW = MVFG_RW, RH = MVFG_RH, RN = RW * RH;
+/* option C (THIET-KE-FGC-1440-1217.md): PASS 0 can take a source larger than the ring down to it - the game's own
+ * 2560x1440 render into the 1920x1080 ring beside FSR4 (gen_mvfg_spv_h.sh sets it with that ring). A plain integer:
+ * the u-suffixed MVFG_RW cannot be tested by the preprocessor */
+#ifndef MVFG_DOWNSNAP
+#define MVFG_DOWNSNAP 0
+#endif
 /* F5h (THIET-KE-F4Y-UI.md 9, Y6): FSR3's vector field, which PASS 13 reads - 1280x720 (3 px of the 4K screen a cell)
  * beside MOTION's own ring; 960x540 (4 px a cell) on F4q's diet store beside FSR4 (fsr3_spv_f4s.h). gen_mvfg_spv_h.sh
  * passes 960x540 with the 1920x1080 ring (mvfg_spv_f4i.h) and names the field in the header (MVFG_SPV_UIMO_DMW / _DMH),
@@ -101,7 +108,8 @@ layout(push_constant) uniform PC
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
-    uint rh;     //   pyramid passes: the finer level's size (the coarser one is half, rounded up)
+    uint rh;     //   pyramid passes: the finer level's size (the coarser one is half, rounded up). Pass 0 with
+                 //   MVFG_DOWNSNAP: half_ = the source's size ((w << 16) | h) when it is larger than rw x rh, else 0
     float s;     // 3840 / rw: render pixels -> 4K output pixels
     float vib;   // pass 9's restore (v0.9): the sharpening pass's colour grade (post_rcas.comp apply_color, SDR), or 0
     float con;
@@ -183,6 +191,61 @@ void main()
     barrier();
     if (o.x < pc.rw && o.y < pc.rh)
     {
+#if MVFG_DOWNSNAP
+        /* option C (fg_down.h, host-tested; tests/fg_down_gpu_test.cpp checks this pass against it): with pc.half_ set,
+         * the source (sw x sh, the game's images) is larger than the ring texels this pass writes (pc.rw x pc.rh). The
+         * texel o takes the source texels its area touches - x0..x1 x y0..y1, 2x2 at most - and of those the nearest
+         * depth (reversed Z: the largest; the first on a tie; NaN / Inf never beat a finite depth). Motion and depth
+         * both come from that texel; the motion goes into ring pixels (x rw / sw) unless it is NaN / Inf (-> the
+         * marker) or longer than the source is wide (the -10000 marker among them: kept bit for bit, counted long).
+         * Four straight taps, no loop or indexed array (the console's compiler). half_ 0: the texel o, as before */
+        const bool down = pc.half_ != 0u;
+        ivec2 q = ivec2(o);
+        float lim = float(pc.rw) * float(pc.rw);
+        float k = 1.0;
+        float d;
+        if (down)
+        {
+            const uint sw = pc.half_ >> 16, sh = pc.half_ & 0xffffu;
+            const uint x0 = (o.x * sw) / pc.rw, y0 = (o.y * sh) / pc.rh;
+            const uint x1 = min(((o.x + 1u) * sw - 1u) / pc.rw, sw - 1u);
+            const uint y1 = min(((o.y + 1u) * sh - 1u) / pc.rh, sh - 1u);
+            q = ivec2(x0, y0);
+            d = texelFetch(depth_tex, q, 0).x;
+            const float d1 = texelFetch(depth_tex, ivec2(x1, y0), 0).x;
+            if (d1 > d || (bad_float(d) && !bad_float(d1)))
+            {
+                q = ivec2(x1, y0);
+                d = d1;
+            }
+            const float d2 = texelFetch(depth_tex, ivec2(x0, y1), 0).x;
+            if (d2 > d || (bad_float(d) && !bad_float(d2)))
+            {
+                q = ivec2(x0, y1);
+                d = d2;
+            }
+            const float d3 = texelFetch(depth_tex, ivec2(x1, y1), 0).x;
+            if (d3 > d || (bad_float(d) && !bad_float(d3)))
+            {
+                q = ivec2(x1, y1);
+                d = d3;
+            }
+            lim = float(sw) * float(sw);
+            k = float(pc.rw) / float(sw);
+        }
+        else
+            d = texelFetch(depth_tex, q, 0).x;
+        vec2 mv = texelFetch(motion_tex, q, 0).xy;
+        if (bad_float(mv.x) || bad_float(mv.y))
+        {
+            mv = NO_MOTION;
+            atomicAdd(s_bad, 1u);
+        }
+        else if (dot(mv, mv) > lim)
+            atomicAdd(s_long, 1u);
+        else if (down)
+            mv *= k;
+#else
         vec2 mv = texelFetch(motion_tex, ivec2(o), 0).xy;
         if (bad_float(mv.x) || bad_float(mv.y))
         {
@@ -192,6 +255,7 @@ void main()
         else if (dot(mv, mv) > float(pc.rw) * float(pc.rw))
             atomicAdd(s_long, 1u);
         const float d = texelFetch(depth_tex, ivec2(o), 0).x;
+#endif
         const uint slot = slot_of(pc.seq + 1u);
         snap.px[slot * RN + o.y * RW + o.x] = uvec2(packHalf2x16(mv), floatBitsToUint(d));
         if (o.x == 0u && o.y == 0u)

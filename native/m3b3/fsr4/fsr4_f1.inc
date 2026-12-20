@@ -320,10 +320,14 @@ static bool f1_pipeline(const char *name, const uint32_t *spv, uint32_t words, c
     unsigned long long a_allocs = 0, a_full = 0, a_miss_bytes = 0;
     lsfg_heap_arena_stats(&a_size, &a_used, &a_live, &a_peak, &a_allocs, &a_full);
     lsfg_heap_arena_misses(&a_miss_bytes, &a_miss_max);
-    F1L("  compile %-18s -> %d in %llu ms | arena used %zu/%zu KiB, live peak %zu KiB, %llu misses (%llu KiB, "
-        "largest %zu)\n",
-        name, (int)r, (unsigned long long)(TSC_NS(t0, t1) / 1000000ull), a_used >> 10, a_size >> 10, a_peak >> 10,
-        a_full, a_miss_bytes >> 10, a_miss_max);
+    size_t m_peak = 0, m_asked = 0, m_ext = 0, m_ext_peak = 0, m_free = 0;
+    int m_taken = 0;
+    unsigned long long m_bad = 0;
+    lsfg_heap_arena_more(&m_peak, &m_asked, &m_ext, &m_ext_peak, &m_taken, &m_free, &m_bad);
+    F1L("  compile %-18s -> %d in %llu ms | arena this compile %zu KiB (asked %zu), high water %zu/%zu KiB, live peak "
+        "%zu KiB, extensions %zu KiB (at most %zu), %llu misses (%llu KiB, largest %zu)\n",
+        name, (int)r, (unsigned long long)(TSC_NS(t0, t1) / 1000000ull), m_peak >> 10, m_asked >> 10, a_used >> 10,
+        a_size >> 10, a_peak >> 10, m_ext >> 10, m_ext_peak >> 10, a_full, a_miss_bytes >> 10, a_miss_max);
     if (r != VK_SUCCESS)
         return false;
     g_f1.npipe++;

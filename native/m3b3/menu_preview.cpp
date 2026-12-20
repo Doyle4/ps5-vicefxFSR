@@ -103,7 +103,8 @@ static void vp_samples(bool file)
 static void vp_view(int arg)
 {
     g_pvp.view = arg == 6 || arg == 12 ? MD_VPV_HUB : arg == 11 ? MD_VPV_BUILTIN : MD_VPV_GROUP;
-    g_pvp.group = VP_G_CAMERA + (arg - 7), g_pvp.off = 0, g_pvp.refused = -1;
+    static const int G[4] = {VP_G_CAMERA, VP_G_CHARS, VP_G_GORE, VP_G_PICTURE}; /* all39e: the groups are the PC's now */
+    g_pvp.group = arg >= 7 && arg <= 10 ? G[arg - 7] : VP_G_CAMERA, g_pvp.off = 0, g_pvp.refused = -1;
     md_vp_build(g_pvp, g_pvp.view == MD_VPV_HUB ? MD_VP : MD_VPG);
 }
 /* page 3's rows as menu.inc's mx_build_rows makes them, from a sample list */
@@ -259,6 +260,8 @@ int main(int argc, char **argv)
     v.page = argc > 6 ? atoi(argv[6]) : 0;
     const int arg = v.page;
     const bool trainer = arg >= 6 && arg <= 10;
+    const bool windyfilm = arg == 18; /* WINDYFILM (wf_menu.h): film 59, strength 100 %, LUT EI +2 - the names from
+                                       * $WF_LUTS/films.json when given, else a sample list */
     if (trainer)
         v.page = MD_TR + (arg - 6);
     /* the VI-Patch views: 11..17 here, VI-Patch's own numbering below (6 hub .. 12 hub with no file) */
@@ -281,6 +284,29 @@ int main(int argc, char **argv)
         v.vals[i] = v.page == 3 ? (i == 1 || i == 5) : ival[g_md_rowid[v.page][i]];
     if (trainer)
         tr_samples(v.page, v.vals);
+    if (windyfilm)
+    {
+        static wf_page g = {0, {}, -1, false, WF_STR_DEF, WF_CON_DEF, WF_HDR_DEF, 0, 0, 0, "", ""};
+        static char js[32768];
+        const char *luts = getenv("WF_LUTS");
+        char path[512];
+        snprintf(path, sizeof(path), "%s/films.json", luts ? luts : "");
+        FILE *jf = luts ? fopen(path, "rb") : nullptr;
+        const size_t got = jf ? fread(js, 1, sizeof(js), jf) : 0;
+        if (jf)
+            fclose(jf);
+        g.n = got ? wf_list_parse(js, got, g.e, WF_ID_MAX) : 0;
+        for (; g.n < 72; g.n++) /* the sample list */
+        {
+            g.e[g.n].id = g.n + 1;
+            snprintf(g.e[g.n].name, sizeof(g.e[g.n].name), "%s %d", g.n + 1 == 59 ? "Cine Natural" : "Film", g.n + 1);
+        }
+        wf_set(g, 59, 100, 2);
+        md_build_wf_page(g);
+        v.page = MD_WF;
+        for (int i = 0; i < MD_MAX_ITEMS; i++) /* by the row's id (wf_menu.h wf_row_id) */
+            v.vals[i] = wf_row_val(g, wf_row_id(MD_WF, i));
+    }
     v.real_fps = 40, v.gen_fps = 80;
 
     /* the help lines must fit between the panel's margins: every item's, every value's */
@@ -408,6 +434,7 @@ int main(int argc, char **argv)
         sv.real_fps = 35, sv.total_fps = 50, sv.cpu_c = 66, sv.cpu_pct = 26, sv.gpu_c = 48, sv.gpu_mhz = 2230;
         sv.fan_pct = 55, sv.power_w = 222;
         sv.f4 = true, sv.fg_on = true, sv.real_x100 = 3460, sv.frame_x100 = 4950;
+        sv.fg_eng = 3, sv.fg_gens = 1; /* FG LSFG X2 */
         sv.ups = 2, sv.ul = 0, sv.rin_w = 1920, sv.rin_h = 1080, sv.rout_w = 2560, sv.rout_h = 1440;
         sv.draws = 2572, sv.dapx = 0, sv.prims = 1143000, sv.papx = 0, sv.hdr = v.hdr ? 1 : 0;
         if (worst)
@@ -416,6 +443,7 @@ int main(int argc, char **argv)
             sv.real_x100 = 11994, sv.frame_x100 = 23988, sv.draws = 12572, sv.dapx = 12, sv.ul = 2;
             sv.prims = 3999995000ll, sv.papx = 12; /* "~4000.00M": rstat_pm4.h RS_PRIMS_CAP */
             sv.rin_w = 1708, sv.rin_h = 1067, sv.rout_w = 3840, sv.rout_h = 2400;
+            sv.fg_eng = 1, sv.fg_gens = 3; /* FG MOTION X4 */
         }
         sv.bottom = bar == 2;
         const int rows = md_render_bar(scv, sv);

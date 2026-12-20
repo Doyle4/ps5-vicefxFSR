@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// wf_wrap_test.comp: the composite's Halation Wrap (wf_hal.glsl wf_wrap, as f4_rcas.comp calls it) at a list of output
+// pixels, for wf_hal_test.cpp: an item is three uvec4 - (x, y, output w, h), (Ld r g b as float bits, the grain word),
+// (L0 r g b as float bits, 0)
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Hal { uint wf_h[]; };
+layout(set = 0, binding = 1, std430) readonly buffer In { uvec4 it[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Out { vec4 o[]; };
+layout(push_constant) uniform Pc { uint n; };
+#define WF_HBUF wf_h
+#include "../wf_hal.glsl"
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= n)
+        return;
+    const uvec4 a = it[3u * i], b = it[3u * i + 1u], c = it[3u * i + 2u];
+    o[i] = vec4(wf_wrap(uintBitsToFloat(b.xyz), uintBitsToFloat(c.xyz), ivec2(a.xy), a.zw, b.w), 0.0);
+}

@@ -28,8 +28,8 @@ minimap and the payload's stats bar as shown.</sub></p>
 
 **ps5-mvfg** adds frame generation to a PS5 game on a jailbroken PS5 or PS5 Pro: **40 → 120 fps** on a 120 Hz screen,
 **30 → 60** on a 60 Hz one. Its own generator, **MOTION**, builds the in-between frames from the game's own motion
-vectors and depth, the same inputs FSR 3 and DLSS frame generation use. AMD's **FSR 3.1** frame interpolation and
-**Lossless Scaling's LSFG** (with your own `Lossless.dll`) are one menu row away.
+vectors and depth, the same inputs FSR 3 and DLSS frame generation use. AMD's **FSR 3.1** frame interpolation is one
+menu row away.
 
 Everything is set from an in-game menu, nothing needs a PC after the first send, and the whole project is open source
 under the GPL-3.0.
@@ -38,7 +38,7 @@ under the GPL-3.0.
 
 | Feature | What you get |
 |---|---|
-| ⚡ **Three generators, one a session** | **MOTION** (the game's motion vectors and depth), **FSR3** (AMD FidelityFX FSR 3.1 optical flow + frame interpolation) and **LSFG** (Lossless Scaling's LSFG 3.1, with your own `Lossless.dll`). The Generator row picks the one for the next launch. |
+| ⚡ **Two generators, switched live** | **MOTION** (the game's motion vectors and depth) and **FSR3** (AMD FidelityFX FSR 3.1 optical flow + frame interpolation). |
 | ✦ **A clean picture where it counts** | The HUD and menus come from the real frame through exact masks of the game's own UI layer. The character guard keeps the player free of ghosting, and menus, pauses and camera cuts show real frames. |
 | ☰ **An in-game menu** | **L1 + R1 + touchpad**, or the buttons you pick in Tuning > Menu button. Presets, modes, sharpening and colour, upscaling and game patches, all while you play. |
 | ▦ **Upscaling under your control** | On a Pro: PSSR at 35 % or the game's own TAA. Output 1440p or 4K, render 1440p / 1080p / 720p changed live, and texture detail that follows the render. |
@@ -57,55 +57,72 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 <p align="center"><sub>F7 on a base PS5: FSR4-SOLIZ 1080p → 1440p with FSR3 x3 frame generation, 33.3 real fps + 66.6 generated
 = 99.9 on screen. A generated frame, grabbed remotely with the payload's stats bar as shown.</sub></p>
 
-### New in F8 (17 December 2026)
+### New in 1.0.0 (20 December 2026)
 
-**New ✨**
+**Supports:** GTA VI **01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro, any firmware (ELF loader on port 9021,
+kstuff running). Checked on a base PS5, FW 10.40. Other game versions are not supported. Everything since F7c, in full:
+**[CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md)**.
 
-* ✅ FSR4 is still supported, all of it: FSR4-SOLIZ LITE, FSR4 FULL, 720p → 4K with FSR4's Ultra Performance model, Native AA, and MOTION / FSR3 frame generation x2 – x4 beside it. Everything below comes on top
-* ⚡ LSFG beside FSR4: Lossless Scaling's LSFG 3.1 is the third generator (Generator row: MOTION / FSR3 / LSFG), at Output 1440p and 4K, so render 1080p → 2160p works with it. Bring your own `Lossless.dll` (Lossless Scaling 3.2.2.0) and copy it to `/data/ps5-lsfg/`: see [LSFG (Lossless Scaling)](#lsfg-lossless-scaling). No ViceFX file carries it
-* 🔁 One generator a session: the Generator row picks the one for the next launch (restart the game to apply) and the others are never loaded, which leaves the memory for LSFG and Output 4K (`f4o-live` in Settings brings the old live row back)
-* 🔛 Picking FSR3 or LSFG turns the Frame gen row back ON
-* 🧩 ViceTuner merged in (HSgod): a LOOK & WORLD page with 16 looks (Vice City Neon, Filmic Cinema, Neo-Noir B&W, ...), Saturation, Exposure, Warmth, Bloom, Film grain and Lens effects, all live
-* 🧩 VI-Patch merged in (ZiZc3): its own menu page runs your VI-Patch file row by row (First person, Freecam, Gyro aim, Play as Mandy / Vicky, No clothing, ...), with a code-room check so frame generation still fits
-* 🔎 Your VI-Patch file is recognised from any 5 of its rows, older files included
-* 🎮 Trainer, four pages: PLAYER (God mode, Never wanted, Wanted level, Heal, Infinite stamina, Run speed, Invisible, Super jump), WEAPONS (Infinite ammo, Refill ammo, three weapon sets), VEHICLE and WORLD
-* 🚗 Spawn 16 vehicles: each one lands on its wheels in front of you (car 9 m, bike 4 m, helicopter 16 m, plane 35 m); Repair, Vehicle god mode, Flip upright
-* 🌦️ WORLD: Hour, Freeze time, Weather, Season, Slow motion, Traffic, Pedestrians, To map waypoint and four saved places
-* 🧭 More trainer rows: Go to place (16 spots; names from Menyoo, MIT), No ragdoll, Ignored by police / everyone, vehicle Top speed +25 / +50 / +100 %, Seatbelt and Wash
-* 🌧️ Rain that really rains, at each row's own strength: DRIZZLE / RAIN / SHOWER / THUNDERSTORM set the game's own rain amount (0.40 / 0.60 / 0.20 / 1.00)
-* 🟣 PS5 Pro: frame generation starts again (FSR4's module goes first in the launch pool; issues #5, #12), and a Pro in TAA mode can pick FSR4 on the Upscaling page
-* 🧷 Frame gen not starting at a 1440p render (reported on FW 10.01): the Frame gen row now says ON: NEEDS 1080P instead of staying quiet, and its help says what to change
-* 🌴 A new menu look: Vice City colours, a dusk sky, stars, a striped sun and palms
-* 🔭 Field of view 70–140 %, live
-* 🏔️ Quality lock and LOD lock: the game stops cutting shadow quality in action and draw distance at speed
-* 🕹️ Menu button: open the menu with L1 + R1 + touchpad, a 1 s hold, L3 + R3 or an L3 + R3 hold
-* △ Triangle opens the Trainer from any menu page
-* 👣 MOTION x2 shadow fix (issue #4), on by default: moving car and pedestrian shadows no longer jump back and forth on generated frames (`noshadowfade` in Settings turns it off)
-* 🎯 Frame gen off? The game paces its own frames again, with no limiter of ours (issue #6)
-* ☀️ FSR4 in HDR, less flicker (issue #6): the exposure holds steady in a still scene and moves only when the scene really changes; when it moves, FSR4's history moves with it; a frame the game skips no longer makes a flash; Sharpness leaves bright HDR highlights alone
-* 🔍 Focus (L3 + R3) keeps FSR4 and your Color preset (issue #11): the game no longer drops back to its own TAA picture while you focus
-* 📊 Overlay position (Tuning): TOP / BOTTOM / AUTO, live. The stats bar no longer jumps to the bottom because of OnionHEN Mod's settings file when OnionHEN Mod isn't running
-* 🌙 Less grain at night: Sharpness now backs off where the game renders little light (dark streets), and keeps lamps, windows and daylight as sharp as before
-* 📜 Your XML patches: entries that can't be used are hidden, and the loader log says why
-* 🏷️ A new name, ViceFX: logo, Payload Manager name and icon, and links to windystrife/ps5-vicefx (the old ps5-mvfg-fsr4 links lead here)
-* 📦 PS5 Payload Manager source: `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`
+<p align="center"><img src="docs/readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI at night on a base PS5 with ViceFX 1.0.0: Jason shirtless on a pavement, sharp, against a blurred street; the street lamps and car lights behind him are soft bokeh discs and thin blue lens-flare streaks cross the frame. The stats bar reads REAL 23.6, UPS FSR4-SOLIZ 1440p to 2160p, OUT HDR 10-BIT" width="100%"></p>
+<p align="center"><sub>1.0.0 on a base PS5 at night: FSR4-SOLIZ 1440p → 4K, WINDYLIGHTING depth of field with the Petzval
+lens's bokeh and WINDYFILM's lens-flare streaks. Grabbed on the console with the stats bar as shown.</sub></p>
 
-**Known ⚠️**
+<p align="center"><img src="docs/readme/fsr4/pc-lmb-windyfilm-4k-dlaa-5090.webp" alt="The PC version for comparison: Jason in a cap leaning on a wooden railing, sharp, against blurred trees and sky, with film grain and a warm film look" width="100%"></p>
+<p align="center"><sub>For comparison, the PC mods ViceFX's menus follow (LMB + WindyFilm) at 4K DLAA on an RTX 5090, with the same
+settings as the PS5 shot above except the film LUT (none on the PC shot).</sub></p>
 
-* Trainer, Look & world and the VI-Patch page are test features: story mode on 01.002.001 only, so copy your save first
-* VI-Patch: bring your own `PPSA38500.xml` (nothing of VI-Patch ships with this mod). With many of its code entries on, frame generation may not fit: the Code room row then says NO ROOM
-* Season changes over a few minutes, and not while a mission owns the weather
-* Don't run ViceTuner beside this payload: both hook the flip, the pad and the display
-* Quality lock and LOD lock cost GPU time; with LOD lock the game may stall 1–2 s when driving
-* At night lights glow larger with FSR4 than with the game's TAA at 1080p: FSR4 (AMD's model as well as SOLIZ) keeps a small light's brightness, TAA dims it more the lower it renders, and the game's bloom comes after the upscaler
-* Thin wires and leaves against a bright sky still shimmer at render 1080p (the game's TAA too); render 1440p calms them
-* In Focus (L3 + R3) frame generation pauses (real frames only) and comes back on its own under a second after. Waink It uses the same Focus fix but hasn't been checked on a console yet
-* FSR3 X3 / X4 hold Output at 1440p (4K + x3 is about 50 MB short of memory on a base PS5); at Output 4K, FSR3, MOTION and LSFG run x2
-* LSFG makes one frame per real frame (x2), from the picture alone: the HUD and fast edges may smear a little more than with MOTION or FSR3
-* No `Lossless.dll` in `/data/ps5-lsfg/`: an LSFG session shows real frames only (it loads no MOTION) and the Generator row's help asks for the DLL. Copy it, or pick MOTION / FSR3 and restart
-* Changing the generator takes a game restart
-* The PS5 Pro fix hasn't been checked on a Pro yet (there is none here)
-* The MOTION x2 shadow fix is checked on the host so far, not in a long console run yet
+- **WINDYFILM / WINDYLIGHTING as the PC mods** (VODKA 0.7.7 / LMB 0.6.3): the same choice lists and rows, 112 lenses
+  with 17 looks, film stocks and LUTs, halation, film bloom, mist filters, lens-flare streaks and film grain.
+- **Depth of field, as on the PC** (WINDYLIGHTING > Depth of field):
+  - `CINEMATICS ONLY` (the default when on): blur only in cutscenes and the game's cinematic cameras; while you play
+    the picture stays sharp and the blur costs nothing. `WHOLE GAME` blurs all the time, `OFF` never. No button: it
+    comes on by itself when the game's cinematic camera takes over and goes off when you play; with Focus `AUTO` it
+    holds what the cinematic shot puts in the middle, with `THE CHARACTER` it stays on your character.
+  - Bokeh in the lens's own shape: each lens with a bokeh map (Helios 44-2, Petzval, ...) draws its out-of-focus lights
+    in that lens's shape, turned along the field so they swirl toward the corners; the others draw round discs.
+  - Focus `THE CHARACTER` (always yours, even off centre), `AUTO` (the middle) or a held distance; Aperture, Blur
+    amount, Bokeh boost.
+  - DOF quality `AUTO` / `QUARTER` / `HALF`: QUARTER makes the blur at a quarter of the output (960x540 at 4K), about
+    +4.2 ms on a base PS5; HALF has finer edges for about +10 ms; AUTO is HALF on a PS5 Pro, QUARTER on a base PS5.
+- **Glossy cars:** R3 + D-pad Up steps Off → Gloss → Very glossy → Mirror on the cars' own paint.
+- **WINDY NATURAL 1.0 lighting** (WINDYLIGHTING > Lighting): the game's own time cycle retuned, based on the style of
+  NaturalVision Enhanced (NVE) on PC.
+- **Trainer** (Triangle in the menu), **ViceTuner** and **VI-Patch** merged in, and their pages in the game's own
+  Settings menu as on the PC (below).
+- **LSFG** (Lossless Scaling frame generation) as a third generator, with your own `Lossless.dll` (below).
+- **Game TAA under FSR4 = SKIP:** the game's own TAA stops running under FSR4, about 3 ms back at 4K (experimental).
+- **Fixed:** the grey flicker at night with FSR4, lens-flare streaks pumping, squares over trees below 1440p (issue #16),
+  switching FSR4-SOLIZ ↔ FSR4 FULL live closing the game, Film LUT colours, purple / green specks in bright grain.
+- The game's Graphics settings tab is hidden until it is shown to work.
+
+**What each effect costs** (base PS5, render 1080p → output 4K, GPU timestamps, 15 s averages): FSR4 upscale 4.7 ms,
+Film LUT +1.2, grain Even +0.3 / Fine +0.6 / Lab +0.5 to +0.8, Halation +0.9 to +1.1, Film bloom +1.1 to +1.2, Mist
++0.8, Lens flare +0.6, Anamorphic streak +0.7, Sharpness +0.5, depth of field QUARTER +4.2 / HALF about +10.
+
+**At render 1440p → output 4K** (FSR4-SOLIZ, measured the same way in the photo studio): FSR4-SOLIZ + Film LUT 5.6 ms,
+Halation WRAP +1.0, grain Even Strong +0.6, Anamorphic streak UDS FLARE +0.7, Film bloom +0.1 with Halation on, Mist
+Black 1/4 +0.7: all of them together 8.6 ms; depth of field QUARTER (WHOLE GAME) +3.9, so 12.5 ms with everything on.
+
+#### LSFG (Lossless Scaling)
+
+LSFG 3.1 is the third generator (Main > Generator: `MOTION` / `FSR3` / `LSFG`), at Output 1440p and 4K, about 1.75 ms
+of GPU a generated frame at 4K on a base PS5. No ViceFX file carries Lossless Scaling's DLL: bring your own.
+
+1. Copy `Lossless.dll` (Lossless Scaling 3.2.2.0, from the app's Steam folder) over FTP to `/data/ps5-lsfg/` on the PS5.
+2. Pick `LSFG` on the Generator row and restart the game. One generator runs a session; the others are not loaded.
+
+On the Tuning page: **LSFG flow scale** `AUTO` / `50%` / `75%` / `100%` (optical-flow resolution, lower is faster;
+ next launch), **LSFG in HDR** (experimental, checked on a base PS5 only) and **Character guard**, which keeps the
+ player from the real frame with LSFG too. `/data/ps5-fg-f4t-no4k` holds an LSFG session at Output 1440p.
+
+Without the DLL an LSFG session shows real frames only, and the Generator row's help asks for it. LSFG makes one frame
+per real frame (x2), from the picture alone: the HUD and fast edges may smear a little more than with MOTION or FSR3.
+
+**Coming next** (planned, not in 1.0.0): FSR4-SOLIZ trained again, with less ghosting at fast speed; a new
+FSR4-SOLIZ LITE for 1440p → 4K that keeps the film effects on at 30 fps; the cars' paint shader rewritten as ENB and
+NVE did on PC, lighter and less noisy with the reflections kept; the game's settings down to Series S / Series S low,
+checked on the console; the game's ray-tracing options, to tune or turn off.
+R&D: depth of field that follows the game's own cutscene camera (its focus distance, as on the PC), and eye focus.
 
 ### New in F7c (13 December 2026)
 
@@ -330,7 +347,7 @@ the repository's latest release, or add its payload manager source:
 
 ## How it works
 
-<p align="center"><img src="docs/readme/fsr4/how-it-works-fsr4.png" alt="How this fork works: the game renders 1080p at 40 frames a second; FSR4-SOLIZ LITE (or the full FSR 4.1.2) upscales each frame to 1440p or 4K in place of the game's TAA, then the game adds its post-processing, HUD and menus; FSR3 frame generation (x2, x3 or x4, or MOTION or LSFG) builds frames in between from the motion vectors, depth and optical flow, keeping the HUD from the real frame; the TV shows 120 frames a second" width="100%"></p>
+<p align="center"><img src="docs/readme/fsr4/how-it-works-fsr4.png" alt="How this fork works: the game renders 1080p at 40 frames a second; FSR4-SOLIZ LITE (or the full FSR 4.1.2) upscales each frame to 1440p or 4K in place of the game's TAA, then the game adds its post-processing, HUD and menus; FSR3 frame generation (x2, x3 or x4, or MOTION) builds frames in between from the motion vectors, depth and optical flow, keeping the HUD from the real frame; the TV shows 120 frames a second" width="100%"></p>
 
 The payload hooks two places in the game: the call that hands each frame to the display, and the upscaler call that
 already receives the frame's **motion vectors and depth**. In this fork **FSR4 runs at that upscaler call, in place of
@@ -342,8 +359,7 @@ a frame, frame generation runs as part of the game's own GPU work and paces the 
 **MOTION** moves both real frames along the game's motion vectors to the in-between moment and uses depth to decide
 what is in front. Background that a moving object uncovers comes from the one real frame that shows it. The HUD,
 menus and the player's own outline are kept from the real frame, so text stays sharp and nothing trails behind the
-player. **FSR3** does the same job with AMD's optical flow, and **LSFG** with Lossless Scaling's, which needs no motion
-vectors at all.
+player. **FSR3** does the same job with AMD's optical flow.
 
 ## The in-game menu
 
@@ -355,9 +371,9 @@ launch.
 
 | Page | Rows |
 |---|---|
-| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3` / `LSFG`, for the next launch), Sharpness, Color & contrast |
-| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (a generator's own rows show only while it is picked), Look & world (opens the LOOK & WORLD page) |
-| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Game graphics, Game TAA under FSR4, Capture comparison, Capture frame gen set |
+| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
+| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (a generator's own rows show only while it is picked), Original game (opens the ORIGINAL GAME SETTINGS page) |
+| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches ([VI-Patch](#vi-patch-from-the-menu)'s page first, then your own) |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
@@ -463,44 +479,92 @@ compared with Menyoo DX12 ([github.com/joeplenty/menyoo-dx12](https://github.com
 [github.com/larpingvibecoder/gta-vi-scripthook](https://github.com/larpingvibecoder/gta-vi-scripthook).
 ViceTuner (HSgod, GPL-3.0) is credited above for Season; nothing new was taken from it for these pages.
 
-### Look & world (test)
+### Original game settings (test)
 
-Tuning's last row, **Look & world**, opens the LOOK & WORLD page, ported from
+Tuning's last row and Upscaling's **Original game** open the ORIGINAL GAME SETTINGS page, ported from
 [ViceTuner](https://github.com/HSgod/ViceTuner) v2.3.0 by HSgod (GPL-3.0). Game version 01.002.001.
 
-- **Look** (ViceTuner's 16 looks, with their names and values: VICE CITY NEON, FILMIC CINEMA, NEO-NOIR B&W, ...),
-  **Saturation**, **Exposure**, **Warmth**, **Bloom**, **Film grain** and **Lens effects** change the game's own
-  colour settings (its timecycle) each frame, at once. Picking a look sets the rows under it as the look says; then
-  each row moves on its own. Color & contrast (Main) stacks with a look.
+| Row | Values | What it changes (the game's own timecycle, each frame) |
+|---|---|---|
+| Look (not in an FSR4 build: it is on WINDYLIGHTING there) | OFF, ViceTuner's 15 looks (VICE CITY NEON, FILMIC CINEMA, NEO-NOIR B&W, ...) | a look with its own values; holds the film and Windy Natural while ON |
+| Saturation | 0 % .. 180 %, steps of 5, 100 % the game's own | the colour, times the look's |
+| Exposure | -1.5 .. +1.5, steps of 0.1, 0.0 the game's own | the game's exposure target, added to the look's |
+| Warmth | -100 .. +100, steps of 10, 0 the game's own | cooler / warmer white balance, added to the look's |
+| Timecycle bloom | OFF, 10, 25, 50, 75, 100 (the game's own), 125, 150, 200 % | the game's own glow around lights, times the look's (OFF sends 2 %) |
+| Film grain | GAME / OFF | the game's own grain (not WindyFilm's) |
+| Lens effects | GAME / OFF | the game's colour fringes and lens distortion at the screen's edges |
+| Quality lock, LOD lock | OFF / ON, next launch | game patches: the game stops cutting shadow quality in action, and draw distance at speed. Both cost GPU time; with LOD lock the game may slow for 1-2 s when driving |
+
+- The six rows are your own adjustment, on top of a look or of the game with the Look OFF; picking a look keeps them.
+  They do not turn the film or Windy Natural off. No GPU cost from us: the game's passes run with other numbers.
 - They need the look tick, which goes in at a launch only with `/data/ps5-fg-look`. The page writes that switch while
-  any of those rows is not at the game's own and removes it when they all are; the rows are kept in
-  `/data/ps5-fg-look.txt`. Without the switch the game's code is not touched. The State row says READY, NEXT LAUNCH,
-  OFF (the game's code differs at the tick's place: nothing is written) or STOCK.
-- **Quality lock** and **LOD lock** are game patches (off by default, next launch): the game stops cutting shadow
-  quality in action, and draw distance at speed. Both cost GPU time; with LOD lock the game may slow for 1-2 s when
-  driving.
-- Log: the `look:` lines of `ps5-fg-loader.txt` and `ps5-worker.txt`.
+  a look is ON or any of the six rows is not at the game's own, and removes it when none is; the rows are kept in
+  `/data/ps5-fg-look.txt` (`gsat= gexp= gwarm= gbloom= ggrain= glens=`, each only when not at the game's own). The
+  first change needs one restart of the game; after that each change is live. Without the switch the game's code is
+  not touched. A row's help says READY (live), NEXT LAUNCH, waiting (no frame from the game for 5 s) or, where the
+  game's code differs at the tick's place, the rows show UNAVAILABLE.
+- Log: the `look:` lines of `ps5-fg-loader.txt` and `ps5-worker.txt` (the rows and Timecycle bloom's real multiplier).
 
 Running ViceTuner beside this payload is not a supported pair (both hook the flip, the pad and the display
 registration): turn its frame generation, 120 Hz, FOV and weather off, or use one of the two.
 
 <p align="center"><img src="docs/readme/stats-bar.png" alt="The stats bar, drawn by the payload's own code over a game frame with sample readings: FRAME 49.5, REAL 34.6, GEN 14.9, CPU 66 °C 26 %, GPU 48 °C 2230 MHz, FAN 55 %, RENDER 1920x1080, DRAW 2572, PRIM 1.14M; second row UPS FSR4-SOLIZ 1080p to 1440p, APU 222 W, OUT SDR 8-BIT" width="100%"></p>
 
+### VI-Patch and ViceTuner in the game's Settings menu (test, not yet checked on a console)
+
+The game's own **Settings** menu gets two more tabs after WindyLighting's, drawn by the game: **VI-Patch** (titled
+**VI-Patch (ViceFX)** where VI-Patch's own Settings tab is there too) and **ViceTuner**. They change the same values
+as the ViceFX menu, in the same files.
+
+- **VI-Patch**: the PC's six sections (Camera, Gyro aim, Gore, World, Picture, Character), then VI-Patch on PS5
+  (Untested entries, Code room). A VI-Patch row picks the same `vp-<slot>` entry as
+  [the menu's VI-Patch page](#vi-patch-from-the-menu), by the same rules (untested entries, the code room, one member
+  of a family); Weather fix, Dark screen edges, Aim and speed vignette, Motion blur and No lens flare are the ViceFX
+  menu's own switches for those game patches. A pick there applies at the next launch.
+- A row that cannot change shows why as its one value: `No VI-Patch file`, `Not in the VI-Patch file`,
+  `Untested (see last row)`, `Not in VI-Patch for PS5` (First-person FOV and the gyro's two sensitivities: VI-Patch
+  for PS5 has no value for them) or `Not on PS5` (Vignette, and Game bloom after No bloom: on the PC it scales the
+  bloom in the game's final picture; on PS5, Timecycle bloom on the ViceTuner tab sets the game's glow). Code room
+  reads `Fits`, `No room` or `Not known`.
+- **ViceTuner**: the PC's sections, rows and steps, then the PS5's own. **Exposure** (Exposure, Highlights),
+  **Colour** (Desaturation, Vignette), **Bloom and lens** (Timecycle bloom, Lens flares), **Sky and light** (Stars,
+  Moon, Sun light, Sky ambient), **Distance** (Shadow distance, Far clip, Detail at distance), then **Look** (State,
+  Look: Off or one of ViceTuner's 15 looks) and **More on PS5** (Contrast, Warmth, Black level, Neon boost, Film
+  grain, Lens effects). Every row is your own value on top of the look; its game's own value reads `The game's`.
+- Exposure, Desaturation, Warmth, Timecycle bloom, Film grain and Lens effects are the ORIGINAL GAME SETTINGS page's
+  Exposure, Saturation, Warmth, Timecycle bloom, Film grain and Lens effects. Exposure and Desaturation show the PC's
+  steps (half stops; 0 / 50 / 75 / 125 / 150 %): a finer value set on the ViceFX page shows as the nearest step here
+  and is kept until you pick one. The others are on this tab only and kept in the same `/data/ps5-fg-look.txt`
+  (`gcon= gneon= gblack= ghdrw= gshadow= glod= gfar= gvig= gstars= gsun=`, each only when not at the game's own).
+- Lens flares, Moon and Sky ambient read `Not on PS5 yet`: ViceTuner's public source has no number for those game
+  values. No lens flare on the VI-Patch tab switches the flares off.
+- All rows are live once the look tick is in; **State** says `Live`, `Restart the game once`, `Waiting for the
+  game`, `Off: the game's values` or `Not on this game version` (then every row shows that and nothing changes).
+- Vignette 0 % is ViceTuner's switch (none); 25 .. 150 % scale the game's own. A look without a vignette keeps none.
+  The aim and speed vignette is the VI-Patch tab's.
+- Shadow distance, Detail at distance and Far clip over the game's cost GPU time (the last two CPU time too, Detail
+  at distance also memory); under it they save it. Their tops stay at 120 / 120 / 130 % until measured. With Quality
+  lock or LOD lock on, Shadow distance or Detail at distance may do less. Sun light is the direct light: the game's
+  exposure adapts, so it mostly changes contrast. Stars goes up to 800 %; with Clear Night, which brightens the stars
+  itself, the two together stop at 800 %.
+
 ## Getting started
 
 **You need:**
 
 - a jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running);
-- the game at version 01.002.001;
+- the game at version 01.002.001 (other versions are not supported); any firmware;
 - if no logs show up in `/data/ps5-framegen-logs/` after a launch, the game cannot reach `/data` on your setup: start
-  ShadowMount+ first;
-- for LSFG only: your own `Lossless.dll` ([LSFG](#lsfg-lossless-scaling)).
+  ShadowMount+ first.
 
 **Install:**
 
 1. Download the latest **[release](https://github.com/Swordpdf/ps5-mvfg/releases/latest)**. Its notes say which file
-   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-fg-f8.elf` (F8) from
+   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-vicefx-1.0.0.elf` (1.0.0) from
    **[this fork's releases](https://github.com/windystrife/ps5-vicefx/releases)** instead.
+   For the lenses (WINDYLIGHTING > Lens, lens bokeh and the lens pictures), also take `ps5-vicefx-1.0.0-lenses.zip`
+   from the same release, unzip it and copy its `ps5-fg-lens` folder over FTP to `/data/` on the PS5, so the files sit
+   in `/data/ps5-fg-lens/` (`list.tsv`, `windylens.wld`, `pictures.wlp`, ...). Without it the Lens row has no lenses.
 2. Close the game, then send the `.elf` to port 9021. It stays in the background and catches every launch until the
    console restarts.
 3. Start the game and load your save. Frame generation starts once you are in the world, and the banner says
@@ -514,20 +578,6 @@ registration): turn its frame generation, 120 Hz, FOV and weather off, or use on
 release from the console and get its updates there:
 `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`. It lists the same file as the latest
 release, with its SHA-256, so the manager checks each download. Start it with the game closed, as in step 2.
-
-### LSFG (Lossless Scaling)
-
-LSFG 3.1 is the third generator beside FSR4. It works from the picture alone (no motion vectors), at Output 1440p and
-4K. Lossless Scaling is a paid PC app, so no ViceFX file carries its `Lossless.dll`: bring your own.
-
-1. On your PC, open Lossless Scaling's folder (in Steam: right-click Lossless Scaling → Manage → Browse local files),
-   usually `C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\`, and take `Lossless.dll` (tested with
-   Lossless Scaling 3.2.2.0: 7,521,280 bytes).
-2. Copy it over FTP to the PS5 as `/data/ps5-lsfg/Lossless.dll` (make the `ps5-lsfg` folder if it isn't there).
-3. In the menu, set **Generator** to **LSFG**, then restart the game: one generator runs a session, picked at launch.
-
-Without the DLL the Generator row's help asks for it and that session shows real frames only. `/data/ps5-fg-f4t-no4k`
-holds LSFG at Output 1440p; `/data/ps5-fg-f4t-off` takes it off the Generator row.
 
 ## Consoles and firmware
 
@@ -550,7 +600,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
   ```
   name=Night drive
   mode=40-120          # 40-120 | 60-120 | 30-60 | unlocked | off
-  generator=fsr3       # motion | fsr3 | lsfg
+  generator=fsr3       # motion | fsr3
   sharpness=med        # off | low | med | high
   color=cinema         # off | subtle | vivid | cinema
   ```
@@ -577,7 +627,9 @@ the payload writes is checked against the game's own bytes first and skipped if 
   kittygasm's `settings.ini`. Every row only goes cheaper than the game’s own value. `SERIES X` also raises two rows
   (tinted shadows, grass distance) once one launch has noted the free memory, and stops raising them by itself
   after two early ends in a row or when memory runs short (`/data/ps5-fg-gfx-up-tripped.txt`; picking `SERIES X` again
-  clears it).
+  clears it). Since 12-19 the menu shows this row only with `/data/ps5-fg-menu-gamegfx` (made by hand; at the launch):
+  without it Upscaling has **Original game** in its place (the page has no room for both). The switches and files
+  above keep working either way.
   `/data/ps5-fg-patch-gamegfx-full` adds the full list: 99 settings, with the Textures and Post and more pages.
 - **Something wrong?** Close the game and send `/data/ps5-fg/report.zip` with your console, firmware and mode. It holds
   the session's logs and your settings, nothing else.
@@ -597,7 +649,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
 | Close game fix | No hang (CE-108255-1) closing the game after a save; on by default | Eizovoid |
 | Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. On by itself on a base PS5, off on a Pro; no menu row (`/data/ps5-fg-patch-lightgfx-off` leaves it out, `/data/ps5-fg-patch-lightgfx` puts it on a Pro); next launch. While it is on, the Graphics menu's sun shadow and volumetrics rows change nothing | Lilpez (LPZ Framegen), Roospi22 |
 | Graphics menu | The game's own hidden Graphics page as the first tab, `Graphics Settings`, of its Settings menu: its video, advanced graphics and graphics settings, named. Off by default, experimental; next launch | OverkillLabs3 (the settings' names), ZiZc3 |
-| Quality lock, LOD lock | The game stops cutting shadow quality in action / draw distance at speed (the LOOK & WORLD page). Off by default; next launch | OverkillLabs3, HSgod |
+| Quality lock, LOD lock | The game stops cutting shadow quality in action / draw distance at speed (the ORIGINAL GAME SETTINGS page). Off by default; next launch | OverkillLabs3, HSgod |
 | GPU memory -1 GiB | Room for frame generation on a base PS5, or beside PSSR on a Pro (automatic) | Lilpez (the approach), artjsalina5 |
 | PSSR at 35 % | PSSR's own settings tuned for frame generation on a Pro | bsk193 |
 
@@ -671,9 +723,8 @@ SoftCastleCode (Freecam), Raul. Their patches, their file; this mod only runs it
 ## Building
 
 See **[BUILD.md](BUILD.md)**. In short: a Linux or WSL shell (macOS works too), a PS5 payload SDK with its LLVM
-toolchain and the Vulkan headers. The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`) puts no `Lossless.dll` in the
-payload: LSFG reads the player's own copy from `/data/ps5-lsfg/` for its shaders at run time (`G6_FSR4_LSFG=1`, the
-release build).
+toolchain and the Vulkan headers. The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`) needs no `Lossless.dll` and puts
+none in the payload; at run time the LSFG generator reads the player's own copy from `/data/ps5-lsfg/`.
 
 | Folder | What is in it |
 |---|---|
@@ -760,7 +811,7 @@ This project is built on its contributors' work. Thank you:
 - **[@Kemerd](https://github.com/Kemerd)** ([Broadside-RT](https://github.com/Kemerd/Broadside-RT), GPL-3.0): the
   projection filter and widen rule the "Field of view" code is built on.
 - **[@HSgod](https://github.com/HSgod)** ([ViceTuner](https://github.com/HSgod/ViceTuner), GPL-3.0): the "Dynamic
-  weather" patch sites (its weather fix and 181-cycle fix); the Look & world page - the timecycle hook site, the
+  weather" patch sites (its weather fix and 181-cycle fix); the Original game settings page - the timecycle hook site, the
   override table, the 16 looks with their names and values and the slider rules (ported from its `vt_timecycle.c`),
   the Quality lock and LOD lock patch tables (`vt_antidowngrade.c`), the season cycles of the Trainer's Season row
   (`heap_patch.c`), the narrow Field of view values, and how the console's model is read for the loader log.

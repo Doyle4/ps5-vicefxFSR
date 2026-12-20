@@ -29,7 +29,7 @@ minimap của game và thanh thông số của payload như lúc hiển thị.</
 **ps5-mvfg** thêm frame generation cho game PS5 trên máy PS5 hoặc PS5 Pro đã jailbreak: **40 → 120 fps** trên màn 120 Hz,
 **30 → 60** trên màn 60 Hz. Bộ tạo khung hình riêng của nó, **MOTION**, dựng các khung hình xen giữa từ chính motion
 vector và depth (độ sâu) của game, đúng những đầu vào mà frame generation của FSR 3 và DLSS sử dụng. Nội suy khung hình **FSR 3.1** của AMD
-và **LSFG của Lossless Scaling** (với `Lossless.dll` của riêng bạn) cũng chỉ cách một dòng trong menu.
+cũng chỉ cách một dòng trong menu.
 
 Mọi thứ đều chỉnh từ menu trong game, sau lần gửi payload đầu tiên thì không cần đến PC nữa, và toàn bộ dự án là mã nguồn mở
 theo giấy phép GPL-3.0.
@@ -38,7 +38,7 @@ theo giấy phép GPL-3.0.
 
 | Tính năng | Bạn được gì |
 |---|---|
-| ⚡ **Ba bộ tạo khung hình, mỗi lần chơi một bộ** | **MOTION** (dùng motion vector và depth của game), **FSR3** (optical flow + nội suy khung hình của AMD FidelityFX FSR 3.1) và **LSFG** (LSFG 3.1 của Lossless Scaling, với `Lossless.dll` của riêng bạn). Hàng Generator chọn bộ cho lần mở game sau. |
+| ⚡ **Hai bộ tạo khung hình, đổi ngay khi đang chơi** | **MOTION** (dùng motion vector và depth của game) và **FSR3** (optical flow + nội suy khung hình của AMD FidelityFX FSR 3.1). |
 | ✦ **Hình sạch ở những chỗ quan trọng** | HUD và menu được lấy từ khung hình thật thông qua mask chính xác của lớp UI riêng của game. Character guard giữ cho nhân vật không bị ghosting (bóng ma), còn menu, lúc tạm dừng và lúc camera chuyển cảnh thì hiện khung hình thật. |
 | ☰ **Menu ngay trong game** | **L1 + R1 + touchpad**, hoặc các nút bạn chọn ở Tuning > Menu button. Preset, chế độ, làm nét và màu sắc, upscale và bản vá game, tất cả chỉnh ngay khi đang chơi. |
 | ▦ **Upscale theo ý bạn** | Trên Pro: PSSR ở 35 % hoặc TAA của chính game. Xuất 1440p hoặc 4K, render 1440p / 1080p / 720p đổi ngay khi đang chơi, và độ chi tiết texture tự đi theo độ phân giải render. |
@@ -57,55 +57,72 @@ khi FSR4 chạy). Mọi thứ khác của ps5-mvfg vẫn giữ nguyên, và đã
 <p align="center"><sub>F7 trên PS5 thường: FSR4-SOLIZ 1080p → 1440p với frame generation FSR3 x3, 33.3 fps thật + 66.6 tạo thêm
 = 99.9 trên màn hình. Một khung hình tạo thêm, chụp từ xa, kèm thanh thông số của payload như lúc hiển thị.</sub></p>
 
-### Có gì mới trong F8 (17 tháng 12 năm 2026)
+### Có gì mới trong 1.0.0 (20 tháng 12 năm 2026)
 
-**Có gì mới ✨**
+**Hỗ trợ:** GTA VI **01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak, firmware nào cũng được (ELF loader
+ở cổng 9021, kstuff đang chạy). Đã kiểm trên PS5 thường, FW 10.40. Các phiên bản game khác không được hỗ trợ. Toàn bộ
+thay đổi từ F7c: **[CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md)** (tiếng Anh).
 
-* ✅ Vẫn đủ FSR4: FSR4-SOLIZ LITE, FSR4 FULL, 720p → 4K bằng model Ultra Performance của FSR4, Native AA, cùng frame generation MOTION / FSR3 x2 – x4. Mọi thứ dưới đây là thêm vào
-* ⚡ LSFG chạy cùng FSR4: LSFG 3.1 của Lossless Scaling là bộ tạo khung hình thứ ba (hàng Generator: MOTION / FSR3 / LSFG), chạy ở Output 1440p lẫn 4K, nên render 1080p → 2160p cũng dùng được. Tự mang `Lossless.dll` của bạn (Lossless Scaling 3.2.2.0) và chép vào `/data/ps5-lsfg/`: xem [LSFG (Lossless Scaling)](#lsfg-lossless-scaling). Không file nào của ViceFX kèm DLL này
-* 🔁 Mỗi lần chơi một bộ tạo khung hình: hàng Generator chọn bộ cho lần mở game sau (khởi động lại game để áp dụng), các bộ còn lại không được nạp, nhờ vậy còn bộ nhớ cho LSFG và Output 4K (`f4o-live` trong Settings trả lại hàng đổi ngay như cũ)
-* 🔛 Chọn FSR3 hoặc LSFG sẽ tự bật lại hàng Frame gen
-* 🧩 Gộp ViceTuner (HSgod): trang LOOK & WORLD với 16 look (Vice City Neon, Filmic Cinema, Neo-Noir B&W, ...), Saturation, Exposure, Warmth, Bloom, Film grain và Lens effects, đổi ngay khi chơi
-* 🧩 Gộp VI-Patch (ZiZc3): trang menu riêng chạy file VI-Patch của bạn theo từng hàng (First person, Freecam, Gyro aim, Play as Mandy / Vicky, No clothing, ...), có kiểm chỗ trống cho code để frame generation vẫn vừa
-* 🔎 File VI-Patch được nhận ra từ 5 hàng bất kỳ, kể cả file cũ
-* 🎮 Trainer bốn trang: PLAYER (God mode, Never wanted, Wanted level, Heal, Infinite stamina, Run speed, Invisible, Super jump), WEAPONS (Infinite ammo, Refill ammo, ba bộ vũ khí), VEHICLE và WORLD
-* 🚗 Gọi 16 loại xe: xe nào cũng đứng bằng bánh ngay trước mặt bạn (ô tô 9 m, xe máy 4 m, trực thăng 16 m, máy bay 35 m); Repair, Vehicle god mode, Flip upright
-* 🌦️ WORLD: Hour, Freeze time, Weather, Season, Slow motion, Traffic, Pedestrians, To map waypoint và bốn chỗ đã lưu
-* 🧭 Thêm hàng trainer: Go to place (16 điểm; tên lấy từ Menyoo, MIT), No ragdoll, Ignored by police / everyone, Top speed xe +25 / +50 / +100 %, Seatbelt và Wash
-* 🌧️ Mưa ra mưa, đúng mức từng hàng: DRIZZLE / RAIN / SHOWER / THUNDERSTORM đặt lượng mưa của chính game (0.40 / 0.60 / 0.20 / 1.00)
-* 🟣 PS5 Pro: frame generation chạy lại (module FSR4 nằm đầu pool lúc khởi động; issue #5, #12), và máy Pro ở chế độ TAA chọn được FSR4 ở trang Upscaling
-* 🧷 Frame gen không chạy khi render 1440p (báo trên FW 10.01): hàng Frame gen giờ ghi ON: NEEDS 1080P thay vì im lặng, và phần help nói cần đổi gì
-* 🌴 Giao diện menu mới: màu Vice City, trời hoàng hôn, sao, mặt trời kẻ sọc và hàng dừa
-* 🔭 Field of view 70–140 %, đổi ngay
-* 🏔️ Quality lock và LOD lock: game thôi hạ chất lượng bóng khi đánh nhau và hạ tầm nhìn khi chạy nhanh
-* 🕹️ Nút mở menu: L1 + R1 + touchpad, giữ 1 giây, L3 + R3 hoặc giữ L3 + R3
-* △ Nút Tam giác mở Trainer từ bất kỳ trang menu nào
-* 👣 Sửa bóng cho MOTION x2 (issue #4), bật sẵn: bóng xe và người đang di chuyển không còn nhảy qua lại trên khung tạo ra (`noshadowfade` trong Settings tắt nó)
-* 🎯 Tắt Frame gen? Game lại tự giữ nhịp khung hình, không qua bộ giới hạn của mình (issue #6)
-* ☀️ FSR4 ở HDR bớt nhấp nháy (issue #6): độ sáng đứng yên khi cảnh đứng yên và chỉ đổi khi cảnh thật sự đổi; khi đổi, history của FSR4 đổi theo; khung game bỏ qua không còn gây chớp; Sharpness để yên các điểm sáng HDR
-* 🔍 Focus (L3 + R3) giữ FSR4 và preset Color (issue #11): game không còn quay về hình TAA của nó khi focus
-* 📊 Overlay position (Tuning): TOP / BOTTOM / AUTO, đổi ngay. Thanh stats không còn nhảy xuống dưới vì file cài đặt của OnionHEN Mod khi OnionHEN Mod không chạy
-* 🌙 Bớt hạt ban đêm: Sharpness giờ dịu lại chỗ game render ít sáng (phố tối), còn đèn, cửa sổ và ban ngày vẫn sắc như trước
-* 📜 Bản vá XML của bạn: mục nào không dùng được thì ẩn đi, và log loader ghi lý do
-* 🏷️ Tên mới, ViceFX: logo, tên và icon trong Payload Manager, các link trỏ về windystrife/ps5-vicefx (link ps5-mvfg-fsr4 cũ vẫn dẫn về đây)
-* 📦 Nguồn cho PS5 Payload Manager: `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`
+<p align="center"><img src="docs/readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI ban đêm trên PS5 thường với ViceFX 1.0.0: Jason cởi trần đứng trên vỉa hè, nét, trước con phố bị làm mờ; đèn đường và đèn xe phía sau thành các đốm bokeh mềm, có vệt lens flare mảnh màu xanh vắt ngang khung hình. Thanh thông số ghi REAL 23.6, UPS FSR4-SOLIZ 1440p to 2160p, OUT HDR 10-BIT" width="100%"></p>
+<p align="center"><sub>1.0.0 trên PS5 thường ban đêm: FSR4-SOLIZ 1440p → 4K, xoá phông của WINDYLIGHTING với bokeh của ống
+Petzval và vệt lens flare của WINDYFILM. Chụp trên máy, kèm thanh thông số.</sub></p>
 
-**Đã biết ⚠️**
+<p align="center"><img src="docs/readme/fsr4/pc-lmb-windyfilm-4k-dlaa-5090.webp" alt="Bản PC để so sánh: Jason đội mũ lưỡi trai tựa lan can gỗ, nét, trước hàng cây và bầu trời bị làm mờ, có hạt film và tông màu film ấm" width="100%"></p>
+<p align="center"><sub>Để so sánh: các mod PC mà menu của ViceFX làm theo (LMB + WindyFilm), 4K DLAA trên RTX 5090, cùng
+setting với ảnh PS5 ở trên, chỉ khác là không có film LUT.</sub></p>
 
-* Trainer, Look & world và trang VI-Patch là tính năng thử nghiệm: chỉ story mode trên 01.002.001, nên hãy chép save trước
-* VI-Patch: tự mang `PPSA38500.xml` của bạn (bản mod này không kèm gì của VI-Patch). Bật nhiều mục code của nó thì frame generation có thể không vừa: hàng Code room khi đó ghi NO ROOM
-* Season đổi trong vài phút, và không đổi khi nhiệm vụ đang giữ thời tiết
-* Đừng chạy ViceTuner cùng payload này: cả hai cùng hook flip, tay cầm và màn hình
-* Quality lock và LOD lock tốn thời gian GPU; với LOD lock game có thể khựng 1–2 giây khi lái xe
-* Ban đêm đèn toả to hơn với FSR4 so với TAA của game ở 1080p: FSR4 (model của AMD cũng như SOLIZ) giữ độ sáng của đèn nhỏ, TAA làm đèn tối đi càng nhiều khi render càng thấp, và bloom của game chạy sau upscaler
-* Dây điện và lá mảnh trên nền trời sáng vẫn lấp lánh ở render 1080p (TAA của game cũng vậy); render 1440p làm chúng dịu lại
-* Trong Focus (L3 + R3) frame generation tạm dừng (chỉ khung thật) và tự chạy lại chưa tới một giây sau. Waink It dùng chung bản sửa Focus nhưng chưa kiểm trên máy
-* FSR3 X3 / X4 giữ Output ở 1440p (4K + x3 thiếu khoảng 50 MB bộ nhớ trên PS5 thường); ở Output 4K, FSR3, MOTION và LSFG chạy x2
-* LSFG tạo một khung cho mỗi khung thật (x2), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn một chút so với MOTION hay FSR3
-* Không có `Lossless.dll` trong `/data/ps5-lsfg/`: lượt chơi LSFG chỉ có khung thật (lượt đó không nạp MOTION) và phần trợ giúp của hàng Generator nhắc chép DLL. Chép DLL vào, hoặc chọn MOTION / FSR3 rồi khởi động lại game
-* Đổi bộ tạo khung hình cần khởi động lại game
-* Bản sửa PS5 Pro chưa kiểm trên máy Pro (ở đây không có máy Pro)
-* Sửa bóng MOTION x2 mới kiểm trên máy host, chưa chạy dài trên máy
+- **WINDYFILM / WINDYLIGHTING giống mod PC** (VODKA 0.7.7 / LMB 0.6.3): cùng danh sách lựa chọn và các dòng, 112 ống
+  kính với 17 kiểu look, film stock và LUT, halation, film bloom, mist filter, vệt lens flare và hạt film.
+- **Xoá phông (depth of field) giống bản PC** (WINDYLIGHTING > Depth of field):
+  - `CINEMATICS ONLY` (mặc định khi bật): chỉ làm mờ trong cutscene và các góc máy cinematic của game; lúc chơi hình vẫn
+    nét và không tốn gì. `WHOLE GAME` làm mờ suốt, `OFF` tắt. Không cần bấm gì: tự bật khi góc máy cinematic của game
+    nhận hình và tự tắt khi bạn chơi tiếp; Focus `AUTO` thì lấy nét thứ khung cinematic đặt ở giữa, `THE CHARACTER`
+    thì luôn nét nhân vật của bạn.
+  - Bokeh theo hình của chính ống kính: ống nào có bokeh map (Helios 44-2, Petzval, ...) thì đốm sáng ngoài nét có hình
+    của ống đó, xoay theo trường ảnh nên xoáy dần ra các góc; ống không có map cho đốm tròn.
+  - Lấy nét `THE CHARACTER` (luôn là nhân vật của bạn, kể cả lệch tâm), `AUTO` (vật ở giữa) hoặc một khoảng cách cố
+    định; Aperture, Blur amount, Bokeh boost.
+  - DOF quality `AUTO` / `QUARTER` / `HALF`: QUARTER làm mờ ở 1/4 độ phân giải output (960x540 khi 4K), khoảng +4,2 ms
+    trên PS5 thường; HALF viền mịn hơn, khoảng +10 ms; AUTO là HALF trên PS5 Pro, QUARTER trên PS5 thường.
+- **Xe bóng:** R3 + D-pad Lên chuyển Off → Gloss → Very glossy → Mirror trên chính lớp sơn xe.
+- **Ánh sáng WINDY NATURAL 1.0** (WINDYLIGHTING > Lighting): chỉnh lại time cycle của chính game, dựa trên style của
+  NaturalVision Enhanced (NVE) bản PC.
+- **Trainer** (Tam giác trong menu), **ViceTuner** và **VI-Patch** được gộp vào, kèm các trang của chúng trong menu
+  Settings của game giống bản PC (bên dưới).
+- **LSFG** (frame generation của Lossless Scaling) là generator thứ ba, dùng `Lossless.dll` của riêng bạn (bên dưới).
+- **Game TAA under FSR4 = SKIP:** TAA của game thôi chạy khi dùng FSR4, lấy lại khoảng 3 ms ở 4K (thử nghiệm).
+- **Đã sửa:** nhấp nháy xám ban đêm với FSR4, vệt lens flare nhấp nháy, ô vuông trên cây dưới 1440p (issue #16), đổi
+  FSR4-SOLIZ ↔ FSR4 FULL khi đang chơi làm văng game, màu Film LUT, đốm tím / xanh ở hạt film chỗ sáng.
+- Tab Graphics settings của game được ẩn cho tới khi chứng minh được nó hoạt động.
+
+**Mỗi hiệu ứng tốn bao nhiêu** (PS5 thường, render 1080p → output 4K, timestamp GPU, trung bình 15 s): FSR4 4,7 ms,
+Film LUT +1,2, hạt Even +0,3 / Fine +0,6 / Lab +0,5 đến +0,8, Halation +0,9 đến +1,1, Film bloom +1,1 đến +1,2, Mist
++0,8, Lens flare +0,6, Anamorphic streak +0,7, Sharpness +0,5, xoá phông QUARTER +4,2 / HALF khoảng +10.
+
+**Ở render 1440p → output 4K** (FSR4-SOLIZ, đo cùng cách trong studio ảnh): FSR4-SOLIZ + Film LUT 5,6 ms, Halation
+WRAP +1,0, hạt Even Strong +0,6, Anamorphic streak UDS FLARE +0,7, Film bloom +0,1 khi đã bật Halation, Mist Black 1/4
++0,7: bật tất cả là 8,6 ms; xoá phông QUARTER (WHOLE GAME) +3,9, nên bật hết là 12,5 ms.
+
+#### LSFG (Lossless Scaling)
+
+LSFG 3.1 là generator thứ ba (Main > Generator: `MOTION` / `FSR3` / `LSFG`), ở Output 1440p và 4K, khoảng 1,75 ms GPU
+mỗi frame sinh ra ở 4K trên PS5 thường. Không file ViceFX nào chứa DLL của Lossless Scaling: bạn tự mang theo.
+
+1. Chép `Lossless.dll` (Lossless Scaling 3.2.2.0, trong thư mục Steam của app) qua FTP vào `/data/ps5-lsfg/` trên PS5.
+2. Chọn `LSFG` ở dòng Generator rồi khởi động lại game. Mỗi phiên chạy một generator; các generator khác không được nạp.
+
+Ở trang Tuning: **LSFG flow scale** `AUTO` / `50%` / `75%` / `100%` (độ phân giải optical flow, thấp hơn thì nhanh hơn;
+ áp dụng lần mở game sau), **LSFG in HDR** (thử nghiệm, mới kiểm trên PS5 thường) và **Character guard**, giữ
+ nhân vật lấy từ frame thật cả khi dùng LSFG. `/data/ps5-fg-f4t-no4k` giữ phiên LSFG ở Output 1440p.
+
+Không có DLL thì phiên LSFG chỉ hiện frame thật, và dòng trợ giúp của Generator sẽ nhắc. LSFG sinh một frame cho mỗi
+frame thật (x2), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn chút so với MOTION hay FSR3.
+
+**Sắp tới** (dự định, chưa có trong 1.0.0): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
+cho 1440p → 4K để vẫn bật các hiệu ứng film mà giữ 30 fps; viết lại shader sơn xe như ENB và NVE làm trên PC, nhẹ
+hơn và ít nhiễu hơn mà vẫn giữ phản chiếu; hạ cài đặt đồ hoạ của game về Series S / Series S low, có kiểm trên máy;
+các tuỳ chọn ray tracing của game, để chỉnh hoặc tắt.
+R&D: xoá phông theo chính camera cutscene của game (khoảng lấy nét của nó, như bản PC), và lấy nét vào mắt.
 
 ### Có gì mới trong F7c (13 tháng 12 năm 2026)
 
@@ -330,7 +347,7 @@ bản phát hành mới nhất trong repo, hoặc thêm nguồn payload manager 
 
 ## Cách hoạt động
 
-<p align="center"><img src="docs/readme/fsr4/how-it-works-fsr4.png" alt="Cách bản fork này hoạt động: game render 1080p ở 40 khung hình mỗi giây; FSR4-SOLIZ LITE (hoặc bản FSR 4.1.2 đầy đủ) upscale từng khung hình lên 1440p hoặc 4K thay cho TAA của game, sau đó game thêm phần hậu kỳ, HUD và menu của nó; frame generation FSR3 (x2, x3 hoặc x4, hoặc MOTION hoặc LSFG) dựng các khung hình xen giữa từ motion vector, depth và optical flow, giữ HUD từ khung hình thật; TV hiển thị 120 khung hình mỗi giây" width="100%"></p>
+<p align="center"><img src="docs/readme/fsr4/how-it-works-fsr4.png" alt="Cách bản fork này hoạt động: game render 1080p ở 40 khung hình mỗi giây; FSR4-SOLIZ LITE (hoặc bản FSR 4.1.2 đầy đủ) upscale từng khung hình lên 1440p hoặc 4K thay cho TAA của game, sau đó game thêm phần hậu kỳ, HUD và menu của nó; frame generation FSR3 (x2, x3 hoặc x4, hoặc MOTION) dựng các khung hình xen giữa từ motion vector, depth và optical flow, giữ HUD từ khung hình thật; TV hiển thị 120 khung hình mỗi giây" width="100%"></p>
 
 Payload hook vào hai chỗ trong game: lệnh gọi đưa từng khung hình ra màn hình, và lệnh gọi upscaler vốn đã nhận sẵn
 **motion vector và depth** của khung hình. Trong bản fork này, **FSR4 chạy ngay tại lệnh gọi upscaler đó, thay cho
@@ -342,8 +359,7 @@ một khung hình, frame generation chạy như một phần công việc GPU c�
 **MOTION** dịch cả hai khung hình thật theo motion vector của game tới thời điểm ở giữa và dùng depth để xác định
 vật nào ở phía trước. Phần nền mà một vật đang di chuyển để lộ ra được lấy từ chính khung hình thật có hiện phần nền đó. HUD,
 menu và đường viền của nhân vật người chơi được giữ từ khung hình thật, nên chữ vẫn sắc nét và không có vệt nào kéo theo sau
-nhân vật. **FSR3** làm cùng việc đó bằng optical flow của AMD, còn **LSFG** bằng optical flow của Lossless Scaling, không cần
-motion vector nào.
+nhân vật. **FSR3** làm cùng việc đó bằng optical flow của AMD.
 
 ## Menu trong game
 
@@ -355,9 +371,9 @@ cho lần mở game sau.
 
 | Trang | Các dòng |
 |---|---|
-| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / preset của bạn), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` khi frame generation đang chạy -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3` / `LSFG`, áp dụng ở lần mở game sau), Sharpness, Color & contrast |
-| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (các dòng riêng của mỗi generator chỉ hiện khi generator đó đang được chọn), Look & world (mở trang LOOK & WORLD) |
-| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Game graphics, Game TAA under FSR4, Capture comparison, Capture frame gen set |
+| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / preset của bạn), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` khi frame generation đang chạy -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
+| **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (các dòng riêng của mỗi generator chỉ hiện khi generator đó đang được chọn), Original game (mở trang ORIGINAL GAME SETTINGS) |
+| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** (bản vá game) | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches (trang của [VI-Patch](#vi-patch-trong-menu) trước, rồi đến bản vá của bạn) |
 
 Một banner nhỏ ở góc trên bên phải sẽ báo khi frame generation bắt đầu chạy và khi một thay đổi độ phân giải được áp dụng.
@@ -462,44 +478,94 @@ chỉ file MIT `docs/FEATURES.md`, không đọc hay dùng gì từ phần lõi 
 [github.com/larpingvibecoder/gta-vi-scripthook](https://github.com/larpingvibecoder/gta-vi-scripthook).
 ViceTuner (HSgod, GPL-3.0) đã được ghi công ở trên cho Season; các trang này không lấy thêm gì từ nó.
 
-### Look & world (thử nghiệm)
+### Original game settings (thử nghiệm)
 
-Dòng cuối của Tuning, **Look & world**, mở trang LOOK & WORLD, port từ [ViceTuner](https://github.com/HSgod/ViceTuner)
-v2.3.0 của HSgod (GPL-3.0). Game bản 01.002.001.
+Dòng cuối của Tuning và dòng **Original game** của Upscaling mở trang ORIGINAL GAME SETTINGS, port từ
+[ViceTuner](https://github.com/HSgod/ViceTuner) v2.3.0 của HSgod (GPL-3.0). Game bản 01.002.001.
 
-- **Look** (16 look của ViceTuner, giữ nguyên tên và giá trị: VICE CITY NEON, FILMIC CINEMA, NEO-NOIR B&W, ...),
-  **Saturation**, **Exposure**, **Warmth**, **Bloom**, **Film grain** và **Lens effects** thay đổi các cài đặt màu của
-  chính game (timecycle) mỗi khung hình, có hiệu lực ngay. Chọn một look sẽ đặt các dòng bên dưới theo look đó; sau
-  đó mỗi dòng chỉnh riêng được. Color & contrast (Main) cộng dồn với look.
-- Các dòng này cần look tick, chỉ được gắn vào lúc mở game khi có `/data/ps5-fg-look`. Trang này tạo công tắc đó khi
-  có dòng nào khác giá trị gốc của game và xóa nó khi tất cả về giá trị gốc; các dòng được giữ trong
-  `/data/ps5-fg-look.txt`. Không có công tắc thì code của game không bị đụng tới. Hàng State ghi READY, NEXT LAUNCH,
-  OFF (code của game ở chỗ gắn tick khác dự kiến: không ghi gì) hoặc STOCK.
-- **Quality lock** và **LOD lock** là bản vá game (mặc định tắt, áp dụng ở lần mở game sau): game thôi cắt chất lượng
-  bóng đổ khi đang hành động, và thôi cắt tầm nhìn xa khi đi nhanh. Cả hai tốn thêm thời gian GPU; với LOD lock game
-  có thể chậm lại 1-2 s khi lái xe.
-- Log: các dòng `look:` trong `ps5-fg-loader.txt` và `ps5-worker.txt`.
+| Dòng | Giá trị | Thay đổi gì (timecycle của chính game, mỗi khung hình) |
+|---|---|---|
+| Look (không có trong bản FSR4: ở đó nó nằm trên WINDYLIGHTING) | OFF, 15 look của ViceTuner (VICE CITY NEON, FILMIC CINEMA, NEO-NOIR B&W, ...) | một look với giá trị riêng của nó; khi ON thì tạm tắt film và Windy Natural |
+| Saturation | 0 % .. 180 %, bước 5, 100 % là của game | độ đậm màu, nhân với của look |
+| Exposure | -1.5 .. +1.5, bước 0.1, 0.0 là của game | mức phơi sáng game nhắm tới, cộng với của look |
+| Warmth | -100 .. +100, bước 10, 0 là của game | cân bằng trắng lạnh / ấm hơn, cộng với của look |
+| Timecycle bloom | OFF, 10, 25, 50, 75, 100 (của game), 125, 150, 200 % | quầng sáng quanh đèn của chính game, nhân với của look (OFF gửi 2 %) |
+| Film grain | GAME / OFF | hạt nhiễu của chính game (không phải của WindyFilm) |
+| Lens effects | GAME / OFF | viền màu và méo ống kính ở mép màn hình của game |
+| Quality lock, LOD lock | OFF / ON, lần mở game sau | bản vá game: game thôi cắt chất lượng bóng đổ khi đang hành động, và thôi cắt tầm nhìn xa khi đi nhanh. Cả hai tốn thêm thời gian GPU; với LOD lock game có thể chậm lại 1-2 s khi lái xe |
+
+- Sáu dòng là chỉnh riêng của người chơi, đặt lên trên look hoặc lên game khi Look OFF; chọn look không xóa chúng.
+  Chúng không tắt film hay Windy Natural. Không tốn GPU từ phía mình: các pass của game vẫn chạy, chỉ với số khác.
+- Chúng cần look tick, chỉ được gắn vào lúc mở game khi có `/data/ps5-fg-look`. Trang này tạo công tắc đó khi có look
+  ON hoặc có dòng nào trong sáu dòng khác giá trị gốc của game, và xóa nó khi không còn; các dòng được giữ trong
+  `/data/ps5-fg-look.txt` (`gsat= gexp= gwarm= gbloom= ggrain= glens=`, mỗi khóa chỉ khi khác giá trị gốc). Lần đổi
+  đầu tiên cần mở lại game một lần; sau đó mỗi lần đổi có hiệu lực ngay. Không có công tắc thì code của game không bị
+  đụng tới. Phần help của mỗi dòng ghi READY (có hiệu lực ngay), NEXT LAUNCH, đang chờ (5 s không có khung hình từ
+  game), hoặc khi code của game ở chỗ gắn tick khác dự kiến thì các dòng hiện UNAVAILABLE.
+- Log: các dòng `look:` trong `ps5-fg-loader.txt` và `ps5-worker.txt` (các dòng và hệ số thật của Timecycle bloom).
 
 Chạy ViceTuner cùng payload này không phải là cặp được hỗ trợ (cả hai cùng hook flip, tay cầm và việc đăng ký màn
 hình): hãy tắt frame generation, 120 Hz, FOV và thời tiết của nó, hoặc chỉ dùng một trong hai.
 
 <p align="center"><img src="docs/readme/stats-bar.png" alt="Thanh thông số, được vẽ bằng chính code của payload lên một khung hình game với các chỉ số mẫu: FRAME 49.5, REAL 34.6, GEN 14.9, CPU 66 °C 26 %, GPU 48 °C 2230 MHz, FAN 55 %, RENDER 1920x1080, DRAW 2572, PRIM 1.14M; hàng thứ hai UPS FSR4-SOLIZ 1080p to 1440p, APU 222 W, OUT SDR 8-BIT" width="100%"></p>
 
+### VI-Patch và ViceTuner trong menu Settings của game (thử nghiệm, chưa kiểm trên máy)
+
+Menu **Settings** của chính game có thêm hai tab sau các tab WindyLighting, do game tự vẽ: **VI-Patch** (tên là
+**VI-Patch (ViceFX)** khi tab Settings riêng của VI-Patch cũng có mặt) và **ViceTuner**. Chúng đổi đúng các giá trị
+của menu ViceFX, trong cùng các file.
+
+- **VI-Patch**: sáu mục như bản PC (Camera, Gyro aim, Gore, World, Picture, Character), rồi VI-Patch on PS5
+  (Untested entries, Code room). Một dòng VI-Patch chọn đúng mục `vp-<slot>` như
+  [trang VI-Patch của menu](#vi-patch-trong-menu), theo cùng các luật (mục chưa thử, chỗ trống cho code, mỗi họ một
+  mục); Weather fix, Dark screen edges, Aim and speed vignette, Motion blur và No lens flare là chính các công tắc của
+  menu ViceFX cho những bản vá game đó. Thay đổi ở tab này áp dụng ở lần mở game sau.
+- Dòng không đổi được thì hiện lý do làm giá trị duy nhất của nó: `No VI-Patch file`, `Not in the VI-Patch file`,
+  `Untested (see last row)`, `Not in VI-Patch for PS5` (First-person FOV và hai độ nhạy của gyro: VI-Patch cho PS5
+  không có giá trị cho chúng) hoặc `Not on PS5` (Vignette, và Game bloom ngay sau No bloom: trên PC nó chỉnh bloom
+  trong khung hình cuối của game; trên PS5, Timecycle bloom ở tab ViceTuner chỉnh quầng sáng của game). Code room ghi
+  `Fits`, `No room` hoặc `Not known`.
+- **ViceTuner**: các mục, dòng và bước như bản PC, rồi các dòng riêng của PS5. **Exposure** (Exposure, Highlights),
+  **Colour** (Desaturation, Vignette), **Bloom and lens** (Timecycle bloom, Lens flares), **Sky and light** (Stars,
+  Moon, Sun light, Sky ambient), **Distance** (Shadow distance, Far clip, Detail at distance), rồi **Look** (State,
+  Look: Off hoặc một trong 15 look của ViceTuner) và **More on PS5** (Contrast, Warmth, Black level, Neon boost, Film
+  grain, Lens effects). Mỗi dòng là giá trị của riêng bạn đặt lên look; giá trị gốc của game ghi `The game's`.
+- Exposure, Desaturation, Warmth, Timecycle bloom, Film grain và Lens effects chính là Exposure, Saturation, Warmth,
+  Timecycle bloom, Film grain và Lens effects của trang ORIGINAL GAME SETTINGS. Exposure và Desaturation hiện theo bước
+  của PC (nửa stop; 0 / 50 / 75 / 125 / 150 %): giá trị mịn hơn đặt ở trang ViceFX hiện thành bước gần nhất ở đây
+  và được giữ nguyên cho tới khi bạn chọn một bước. Các dòng còn lại chỉ có ở tab này và được giữ trong cùng file
+  `/data/ps5-fg-look.txt` (`gcon= gneon= gblack= ghdrw= gshadow= glod= gfar= gvig= gstars= gsun=`, mỗi khóa chỉ ghi
+  khi khác giá trị gốc của game).
+- Lens flares, Moon và Sky ambient ghi `Not on PS5 yet`: mã nguồn công khai của ViceTuner không có số của các giá trị
+  game đó. No lens flare ở tab VI-Patch tắt lóe ống kính.
+- Tất cả có hiệu lực ngay khi look tick đã được gắn vào; **State** ghi `Live`, `Restart the game once`,
+  `Waiting for the game`, `Off: the game's values` hoặc `Not on this game version` (khi đó mọi dòng hiện chữ đó và
+  không gì thay đổi).
+- Vignette 0 % là công tắc của ViceTuner (không có vignette); 25 .. 150 % nhân vignette của game. Look không có
+  vignette thì vẫn không có. Vignette khi ngắm và khi đi nhanh là dòng của tab VI-Patch.
+- Shadow distance, Detail at distance và Far clip trên mức của game tốn thêm thời gian GPU (hai dòng sau tốn cả CPU,
+  Detail at distance tốn cả bộ nhớ); dưới mức đó thì tiết kiệm. Mức cao nhất tạm giữ ở 120 / 120 / 130 % cho tới khi
+  đo xong. Khi bật Quality lock hoặc LOD lock, Shadow distance hoặc Detail at distance có thể tác dụng ít hơn. Sun
+  light là ánh sáng trực tiếp: phơi sáng của game tự bù nên chủ yếu đổi độ tương phản. Stars lên tới 800 %; với Clear
+  Night, vốn tự làm sao sáng hơn, cả hai gộp lại dừng ở 800 %.
+
 ## Bắt đầu
 
 **Bạn cần:**
 
 - một máy PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff);
-- game ở phiên bản 01.002.001;
+- game ở phiên bản 01.002.001 (các phiên bản khác không được hỗ trợ); firmware nào cũng được;
 - nếu sau khi mở game mà không thấy log nào trong `/data/ps5-framegen-logs/`, nghĩa là với cấu hình của bạn game không truy cập được `/data`: hãy chạy
-  ShadowMount+ trước;
-- chỉ khi dùng LSFG: `Lossless.dll` của riêng bạn ([LSFG](#lsfg-lossless-scaling)).
+  ShadowMount+ trước.
 
 **Cài đặt:**
 
 1. Tải **[bản phát hành](https://github.com/Swordpdf/ps5-mvfg/releases/latest)** mới nhất. Ghi chú phát hành sẽ nói cần gửi file
-   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-fg-f8.elf` (F8) từ
+   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.0.0.elf` (1.0.0) từ
    **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
+   Để có ống kính (WINDYLIGHTING > Lens, bokeh theo ống kính và ảnh ống kính), tải thêm `ps5-vicefx-1.0.0-lenses.zip`
+   trong cùng release, giải nén rồi chép thư mục `ps5-fg-lens` qua FTP vào `/data/` trên PS5, để các file nằm trong
+   `/data/ps5-fg-lens/` (`list.tsv`, `windylens.wld`, `pictures.wlp`, ...). Không có gói này thì dòng Lens không có ống kính.
 2. Tắt game, rồi gửi file `.elf` tới cổng 9021. Nó sẽ chạy nền và bắt mọi lần mở game cho tới khi
    máy khởi động lại.
 3. Mở game và load save của bạn. Frame generation bắt đầu chạy khi bạn đã vào thế giới game, và banner sẽ báo
@@ -513,21 +579,6 @@ hình): hãy tắt frame generation, 120 Hz, FOV và thời tiết của nó, ho
 nhất ngay trên máy và nhận bản cập nhật ở đó:
 `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`. Nguồn này trỏ tới đúng file của bản phát
 hành mới nhất, kèm SHA-256, nên trình quản lý kiểm tra mỗi lần tải. Chạy nó khi game đang tắt, như bước 2.
-
-### LSFG (Lossless Scaling)
-
-LSFG 3.1 là bộ tạo khung hình thứ ba chạy cùng FSR4. Nó làm việc chỉ từ hình ảnh (không cần motion vector), ở Output
-1440p lẫn 4K. Lossless Scaling là app PC trả phí, nên không file nào của ViceFX kèm `Lossless.dll`: bạn tự mang bản của mình.
-
-1. Trên PC, mở thư mục của Lossless Scaling (trong Steam: chuột phải Lossless Scaling → Manage → Browse local files),
-   thường là `C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\`, và lấy file `Lossless.dll` (đã thử với
-   Lossless Scaling 3.2.2.0: 7.521.280 byte).
-2. Chép nó qua FTP vào PS5 thành `/data/ps5-lsfg/Lossless.dll` (tạo thư mục `ps5-lsfg` nếu chưa có).
-3. Trong menu, đặt **Generator** thành **LSFG**, rồi khởi động lại game: mỗi lần chơi chạy một bộ tạo khung hình, chọn
-   lúc mở game.
-
-Không có DLL thì phần trợ giúp của hàng Generator sẽ nhắc chép nó, và lượt chơi đó chỉ có khung thật.
-`/data/ps5-fg-f4t-no4k` giữ LSFG ở Output 1440p; `/data/ps5-fg-f4t-off` bỏ LSFG khỏi hàng Generator.
 
 ## Máy và firmware
 
@@ -550,7 +601,7 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
   ```
   name=Night drive
   mode=40-120          # 40-120 | 60-120 | 30-60 | unlocked | off
-  generator=fsr3       # motion | fsr3 | lsfg
+  generator=fsr3       # motion | fsr3
   sharpness=med        # off | low | med | high
   color=cinema         # off | subtle | vivid | cinema
   ```
@@ -577,7 +628,9 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
   `settings.ini` của kittygasm. Mỗi dòng chỉ có thể chỉnh nhẹ hơn so với giá trị gốc của game. `SERIES X` còn nâng hai dòng
   (tinted shadows, grass distance) sau khi đã có một lần mở game ghi nhận được lượng bộ nhớ trống, và tự ngừng nâng
   sau hai lần game kết thúc sớm liên tiếp hoặc khi thiếu bộ nhớ (`/data/ps5-fg-gfx-up-tripped.txt`; chọn lại `SERIES X`
-  sẽ xóa trạng thái này).
+  sẽ xóa trạng thái này). Từ 12-19 menu chỉ hiện dòng này khi có `/data/ps5-fg-menu-gamegfx` (tự tạo bằng tay; đọc lúc mở
+  game): không có nó thì Upscaling có **Original game** ở chỗ đó (trang không đủ chỗ cho cả hai). Các công tắc và file ở
+  trên vẫn hoạt động như cũ.
   `/data/ps5-fg-patch-gamegfx-full` thêm danh sách đầy đủ: 99 cài đặt, có thêm các trang Textures, Post và nhiều trang khác.
 - **Có gì đó không ổn?** Tắt game rồi gửi `/data/ps5-fg/report.zip` kèm thông tin máy, firmware và chế độ bạn dùng. File này chỉ chứa
   log của phiên chơi và cài đặt của bạn, không có gì khác.
@@ -597,7 +650,7 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
 | Close game fix | Không còn bị treo (CE-108255-1) khi đóng game sau khi save; bật sẵn theo mặc định | Eizovoid |
 | Lighter shadows | Bóng đổ và sương mù (volumetrics) đơn giản hơn: dành thời gian GPU cho frame generation. Tự bật trên PS5 thường, tắt trên Pro; không có dòng trong menu (`/data/ps5-fg-patch-lightgfx-off` để bỏ, `/data/ps5-fg-patch-lightgfx` để bật trên Pro); áp dụng ở lần mở game sau. Khi bản vá này bật, các dòng sun shadow và volumetrics trong Graphics menu sẽ không có tác dụng | Lilpez (LPZ Framegen), Roospi22 |
 | Graphics menu | Trang Graphics bị ẩn của chính game thành tab đầu tiên, `Graphics Settings`, trong menu Settings của game: các cài đặt video, đồ họa nâng cao và đồ họa, kèm tên gọi. Mặc định tắt, thử nghiệm; áp dụng ở lần mở game sau | OverkillLabs3 (tên các cài đặt), ZiZc3 |
-| Quality lock, LOD lock | Game thôi cắt chất lượng bóng đổ khi hành động / tầm nhìn xa khi đi nhanh (trang LOOK & WORLD). Mặc định tắt; áp dụng ở lần mở game sau | OverkillLabs3, HSgod |
+| Quality lock, LOD lock | Game thôi cắt chất lượng bóng đổ khi hành động / tầm nhìn xa khi đi nhanh (trang ORIGINAL GAME SETTINGS). Mặc định tắt; áp dụng ở lần mở game sau | OverkillLabs3, HSgod |
 | Bộ nhớ GPU -1 GiB | Dành chỗ cho frame generation trên PS5 thường, hoặc cho việc chạy cạnh PSSR trên Pro (tự động) | Lilpez (cách làm), artjsalina5 |
 | PSSR ở 35 % | Cài đặt riêng của PSSR được tinh chỉnh cho frame generation trên Pro | bsk193 |
 
@@ -674,8 +727,8 @@ VI-Patch của ZiZc3 và những người đóng góp: Criminal, HSgod, Overkill
 ## Tự build
 
 Xem **[BUILD.md](BUILD.md)**. Tóm tắt: một shell Linux hoặc WSL (macOS cũng được), PS5 payload SDK kèm toolchain
-LLVM của nó, và các header Vulkan. Bản build FSR4 (`toolchain/fsr4/build-f1-wsl.sh`) không đưa `Lossless.dll` vào
-payload: LSFG đọc shader từ bản của riêng người chơi trong `/data/ps5-lsfg/` lúc chạy (`G6_FSR4_LSFG=1`, bản phát hành).
+LLVM của nó, và các header Vulkan. Bản build FSR4 (`toolchain/fsr4/build-f1-wsl.sh`) không cần `Lossless.dll` và
+không đưa nó vào payload; khi chạy, generator LSFG đọc bản của chính người chơi ở `/data/ps5-lsfg/`.
 
 | Thư mục | Bên trong có gì |
 |---|---|
@@ -763,7 +816,7 @@ Dự án này được xây dựng từ công sức của những người đón
 - **[@Kemerd](https://github.com/Kemerd)** ([Broadside-RT](https://github.com/Kemerd/Broadside-RT), GPL-3.0): bộ lọc
   projection và quy tắc mở rộng góc nhìn mà code "Field of view" dựa trên.
 - **[@HSgod](https://github.com/HSgod)** ([ViceTuner](https://github.com/HSgod/ViceTuner), GPL-3.0): các vị trí patch
-  "Dynamic weather" (weather fix và bản sửa 181 chu kỳ); trang Look & world - vị trí hook timecycle, bảng ghi đè, 16
+  "Dynamic weather" (weather fix và bản sửa 181 chu kỳ); trang Original game settings - vị trí hook timecycle, bảng ghi đè, 16
   look cùng tên, giá trị và quy tắc thanh trượt (port từ `vt_timecycle.c`), bảng patch Quality lock và LOD lock
   (`vt_antidowngrade.c`), các chu kỳ mùa của dòng Season trong Trainer (`heap_patch.c`), các giá trị Field of view hẹp,
   và cách đọc model máy cho log của loader.

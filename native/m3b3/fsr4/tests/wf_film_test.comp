@@ -1,0 +1,26 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// wf_film_test.comp: wf_film.glsl (the very file f4_rcas.comp includes) over a list of items, for wf_film_test.cpp
+// on lavapipe. An item: c (rgb) and its contrast (0: 1), k, ei, s, base, the HDR contrast (0: 1); the result: wf_film's rgb.
+// Fable 12-16: with the third vec4's w set, k is wf_k.glsl's (as f4_rcas.comp): film_k (h.y), the exposure (h.z), the
+// preExposure in k's place (q.x); the result's w is the k used. FILM3 3: a fourth vec4, its x the table's top light (0: WF_CAP).
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Table { uvec2 wf_t[]; };
+layout(set = 0, binding = 1, std430) readonly buffer Items { vec4 item[]; }; // 4 a item: (c, con), (k, ei, s, base), (hc, film_k, ie, auto), (cap)
+layout(set = 0, binding = 2, std430) writeonly buffer Out { vec4 res[]; };
+layout(push_constant) uniform P { uint n; layout(offset = 16) vec4 hm; }; // hm: hdrsdr's four floats (wf_film.h wf_hm_vec; all 0: none, as f4_rcas.comp in SDR)
+#define WF_TABLE wf_t
+#include "../wf_film.glsl"
+#include "../wf_k.glsl"
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= n)
+        return;
+    const vec4 a = item[4u * i], q = item[4u * i + 1u], h = item[4u * i + 2u], c4 = item[4u * i + 3u];
+    const float k = h.w > 0.5 ? wf_k(h.y, h.z, q.x) : q.x;
+    vec3 o = wf_film(uint(q.w), a.rgb, k, q.y, q.z, a.w > 0.0 ? a.w : 1.0, h.x > 0.0 ? h.x : 1.0,
+                     c4.x > 0.0 ? c4.x : WF_CAP, c4.y > 0.5); // lutfix: c4.y a Film LUT can
+    WF_HDRMATCH(o, k, hm) // hdrsdr: the very text f4_rcas.comp runs
+    res[i] = vec4(o, k);
+}

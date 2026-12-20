@@ -85,6 +85,12 @@ static uint32_t g_dcbp_submits = 0, g_dcbp_submits_skipped = 0;
 static uint32_t g_dcbp_chains = 0; /* CHAIN packets seen and not followed */
 static bool g_dcbp_truncated = false;
 static uint64_t g_dcbp_t0 = 0, g_dcbp_copy_ns = 0;
+/* cgprobe.inc (probe cgp1, the glossy-car probe): a capture it armed (false otherwise: nothing below changes). The
+ * reserve is dump space kept back during the capture for its copies at the capture's end. */
+static bool g_dcbp_cgp = false;
+static size_t g_dcbp_reserve = 0;
+static void cgp_cap_ud23(uint64_t p);
+static void cgp_flip_scan(void);
 /* the render thread at the upscaler's apply */
 static uint64_t g_dcbp_apply_fs = 0, g_dcbp_apply_ctx = 0, g_dcbp_apply_cb = 0, g_dcbp_apply_bottom = 0,
                 g_dcbp_apply_up0 = 0, g_dcbp_apply_up1 = 0;
@@ -150,7 +156,7 @@ static bool dcbp_seen(uint64_t a)
 
 static bool dcbp_append(uint32_t kind, uint32_t index, uint64_t address, const void *src, uint64_t bytes)
 {
-    if (g_dcbp_len + sizeof(dcbp_rec) + bytes > g_dcbp_cap)
+    if (g_dcbp_len + sizeof(dcbp_rec) + bytes > g_dcbp_cap - g_dcbp_reserve)
     {
         g_dcbp_truncated = true;
         return false;
@@ -377,6 +383,12 @@ static void dcbp_ud_ptr(uint64_t p) { dcbp_ud_ptr_d(p, 0); }
 /* one register set (inline SET_SH_REG values or a table's records): adjacent PS user-data pairs that form a pointer */
 static void dcbp_ud_regs(const uint32_t *val, const uint8_t *have)
 {
+    if (g_dcbp_cgp) /* cgprobe: only user data 2/3 (the s[2:3] table), copied with the buffers it describes */
+    {
+        if (have[0xe] && have[0xf])
+            cgp_cap_ud23((uint64_t)(val[0xf] & 0xffffu) << 32 | val[0xe]);
+        return;
+    }
     for (uint32_t r = 0xc; r + 1 <= 0x2b; r++)
         if (have[r] && have[r + 1])
             dcbp_ud_ptr((uint64_t)(val[r + 1] & 0xffffu) << 32 | val[r]);
@@ -1100,8 +1112,11 @@ static void dcbp_at_flip(uint64_t cb, uint64_t handle, uint64_t index)
             dcbp_txt("kick %u: %#llx x %llu - walking its chain\n", k, (unsigned long long)g_dcbp_kicks[k][0],
                      (unsigned long long)g_dcbp_kicks[k][1]);
             /* the kick's own words again, live: its tail chain may have been relinked since it was submitted */
-            g_dcbp_link_n = 0;
+            if (!g_dcbp_cgp)
+                g_dcbp_link_n = 0; /* cgprobe: every kick's links, scanned once the last kick is walked */
             dcbp_walk_chain(g_dcbp_kicks[k][0], g_dcbp_kicks[k][1], k);
+            if (g_dcbp_cgp)
+                continue;
             /* probe 8: the descriptor tables of the frame's first 16 and last 48 links (the composite and the UI);
              * probe 9: a manual dump takes every link's, compute shaders' too */
             const uint32_t ud0 = g_dcbp_ud;
@@ -1129,6 +1144,8 @@ static void dcbp_at_flip(uint64_t cb, uint64_t handle, uint64_t index)
                      g_dcbp_deep ? "its last 64 links, two levels deep, with their V# buffers"
                                  : (g_dcbp_ud_all ? "all its links" : "its first 16 / last 48 links"));
         }
+        if (g_dcbp_cgp)
+            cgp_flip_scan(); /* the reserve is released: user data 2/3 of every link, and their buffers */
         dcbp_txt("chain walk: %u links in %llu us; descriptor tables %u copied (%llu KiB), %u skipped\n", g_dcbp_links,
                  (unsigned long long)(TSC_NS(w0, tsc()) / 1000ull), g_dcbp_ud,
                  (unsigned long long)(g_dcbp_ud_bytes >> 10), g_dcbp_ud_skipped);
@@ -1200,6 +1217,7 @@ static bool dcbp_arm(bool automatic)
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "dcbprobe: no memory for a dump buffer (24, 12, 8 MiB all refused)\n");
         return false;
     }
+    g_dcbp_reserve = g_dcbp_cgp ? g_dcbp_cap / 3u : 0u;
     g_dcbp_len = 0;
     memset(g_dcbp_seen, 0, sizeof(g_dcbp_seen));
     g_dcbp_table_bytes = 0;
@@ -1230,7 +1248,8 @@ static bool dcbp_arm(bool automatic)
     g_dcbp_txt_len = 0;
     __atomic_store_n(&g_dcbp_state, 1, __ATOMIC_RELEASE);
     flog("/data/ps5-framegen-logs/ps5-worker.txt", "dcbprobe: armed%s%s - the render thread's command buffer is captured from the next "
-         "upscaler call (SubmitDcb hook %s; %zu MiB)\n", automatic ? " (the UI layer search: no files)" : "",
+         "upscaler call (SubmitDcb hook %s; %zu MiB)\n",
+         automatic ? (g_dcbp_cgp ? " (for cgprobe: its own files)" : " (the UI layer search: no files)") : "",
          g_dcbp_deep ? (g_dcbp_noheap ? " (deep: the last 64 links' tables two levels down, with their V# buffers but not "
                                         "the descriptor heap, and their shader code)"
                                       : " (deep: the last 64 links' tables two levels down, with their V# buffers and "
@@ -1296,10 +1315,12 @@ static void dcbp_ui_scan(void)
 }
 
 #include "thunt.inc" /* probe 12: the game's memory searched for descriptor words (/data/ps5-fg-thunt.txt) */
+#include "cgprobe.inc" /* probe cgp1: the glossy-car probe (/data/ps5-fg-cgprobe), two captures of its own */
 
 /* with the live switches (the worker): arm on the switch, write the dump once it is captured */
 static void dcbp_poll(void)
 {
+    cgp_poll();
     thunt_poll();
     /* the cached switch (no /data I/O on the worker); cleared through the cache, the housekeeping thread removes it */
     if (g_dcbp_state == 0 && sw_on(DCBP_FLAG))
@@ -1315,18 +1336,23 @@ static void dcbp_poll(void)
     }
     if (g_dcbp_state == 3)
     {
-        dcbp_ui_scan();
-        if (!g_dcbp_auto)
+        if (g_dcbp_cgp)
+            cgp_take(); /* cgprobe's capture: its own files, and no UI-layer result for mvfg (g_dcbp_ui_ready stays 0) */
+        else
         {
-            dcbp_write("/data/ps5-framegen-logs/ps5-dcb.bin", g_dcbp_buf, g_dcbp_len);
-            dcbp_write("/data/ps5-framegen-logs/ps5-dcb.txt", g_dcbp_txt, g_dcbp_txt_len);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "dcbprobe: wrote /data/ps5-framegen-logs/ps5-dcb.bin (%zu bytes) and /data/ps5-framegen-logs/ps5-dcb.txt:\n%s",
-                 g_dcbp_len, g_dcbp_txt);
-            for (int k = 0; k < g_dcbp_ui_n; k++)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "dcbprobe: the UI layer's descriptor (3840x2160 RGBA8, the game's layout): "
-                     "%#llx in %u table(s)\n", (unsigned long long)g_dcbp_ui_base[k], g_dcbp_ui_uses[k]);
+            dcbp_ui_scan();
+            if (!g_dcbp_auto)
+            {
+                dcbp_write("/data/ps5-framegen-logs/ps5-dcb.bin", g_dcbp_buf, g_dcbp_len);
+                dcbp_write("/data/ps5-framegen-logs/ps5-dcb.txt", g_dcbp_txt, g_dcbp_txt_len);
+                flog("/data/ps5-framegen-logs/ps5-worker.txt", "dcbprobe: wrote /data/ps5-framegen-logs/ps5-dcb.bin (%zu bytes) and /data/ps5-framegen-logs/ps5-dcb.txt:\n%s",
+                     g_dcbp_len, g_dcbp_txt);
+                for (int k = 0; k < g_dcbp_ui_n; k++)
+                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "dcbprobe: the UI layer's descriptor (3840x2160 RGBA8, the game's layout): "
+                         "%#llx in %u table(s)\n", (unsigned long long)g_dcbp_ui_base[k], g_dcbp_ui_uses[k]);
+            }
+            g_dcbp_ui_ready = 1;
         }
-        g_dcbp_ui_ready = 1;
         memset(g_dcbp_buf, 0, g_dcbp_len); /* freed memory keeps its bytes: no stale copies for probe 12 to find */
         free(g_dcbp_buf);
         g_dcbp_buf = nullptr;

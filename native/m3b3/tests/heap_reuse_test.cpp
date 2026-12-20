@@ -26,12 +26,16 @@ int32_t sceKernelAllocateDirectMemory(int64_t, int64_t, size_t, size_t, int, int
     *phys = 0x1000;
     return 0;
 }
-int32_t sceKernelMapDirectMemory(void **addr, size_t len, int, int, int64_t, size_t)
+int32_t sceKernelMapDirectMemory(void **addr, size_t len, int, int, int64_t, size_t align)
 {
-    void *p = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    /* the console maps at the asked alignment (16 KiB pages); Linux mmap gives 4 KiB, so map more and align the base,
+     * or chunk-end offsets pick up padding the PS5 never has (heap_hold_test failed ~3 runs in 4 on a 5.15 WSL kernel) */
+    if (align < 4096)
+        align = 4096;
+    void *p = mmap(nullptr, len + align, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED)
         return -1;
-    *addr = p;
+    *addr = (void *)(((uintptr_t)p + align - 1) & ~(uintptr_t)(align - 1));
     return 0;
 }
 }
@@ -72,22 +76,23 @@ int main()
     CHECK(g_kernel_allocs == 1, "76 compiles took %d kernel chunks (want 1)", g_kernel_allocs);
     size_t cap0 = 1;
     CHECK(lsfg_heap_stack_taken(&cap0) == 0 && cap0 == 0, "F4W S0: the stack block counted as taken too early");
-    // the frame worker's 8 MiB stack, after bring-up: the freed 32 MiB stack serves it, no new chunk
+    // the frame worker's 8 MiB stack, after bring-up: the chunk's unused end serves it, not the freed 32 MiB stack
+    // (2026-12-17, seen in F8's LSFG launches: the compiler stack's block goes to a smaller request only when nothing else
+    // fits), no new chunk
     void *w = lsfg_malloc(8u << 20);
-    CHECK(w == first, "worker stack did not reuse the freed compiler stack");
+    CHECK(w && w != first, "worker stack took the freed compiler stack while the chunk's end had room");
     CHECK(g_kernel_allocs == 1, "worker stack took a new kernel chunk");
-    // F4W S0: that request is the one the heap's note names (once): 8 MiB in the 32 MiB block
-    size_t cap1 = 0;
-    CHECK(lsfg_heap_stack_taken(&cap1) == (8u << 20) && cap1 == stack, "F4W S0: the stack block's taker not kept");
+    size_t cap1 = 1;
+    CHECK(lsfg_heap_stack_taken(&cap1) == 0, "F4W S0: the stack block counted as taken");
     lsfg_free(w);
-    // best fit: with a freed 32 MiB and a freed 9 MiB block, an 8 MiB request takes the 9 MiB one
+    // best fit among the smaller freed blocks: with a freed 32 MiB, 9 MiB and 8 MiB block, an 8 MiB request takes the 8
     void *big = lsfg_malloc(stack);  // = first
-    void *nine = lsfg_malloc(9u << 20);
-    CHECK(big == first && nine && nine != big, "setup for best fit");
+    void *nine = lsfg_malloc(9u << 20); // the chunk's end (the freed 8 MiB block is too small)
+    CHECK(big == first && nine && nine != big && nine != w, "setup for best fit");
     lsfg_free(big);
     lsfg_free(nine);
     void *w2 = lsfg_malloc(8u << 20);
-    CHECK(w2 == nine, "8 MiB did not take the smallest freed block that fits");
+    CHECK(w2 == w, "8 MiB did not take the smallest freed block that fits");
     void *big2 = lsfg_malloc(stack);
     CHECK(big2 == first, "32 MiB did not reuse the freed stack");
     // live blocks are never handed out twice

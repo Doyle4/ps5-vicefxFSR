@@ -357,11 +357,17 @@ if len(sys.argv) > 3:
            "PS5 preset on PS5 Pro with TAA": "ps5-preset-taa", "L3+R3 effect image": "fx-lifetime",
            "PS5 preset": "ps5-preset", "Dynamic weather": "weather", "Story Mode Weather Fix": "weather-story",
            "Field of view 70": "fov-70", "Field of view 80": "fov-80", "Field of view 90": "fov-90",
+           "Field of view 100": "fov-100",
            "Field of view 110": "fov-110", "Field of view 120": "fov-120", "Field of view 130": "fov-130",
            "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "No vignette": "novignette",
            "No dark edges": "nodarkedges",
            "No depth of field": "nodof", "No lens flare": "nolensflare",
            "Quality lock": "qualitylock", "LOD lock": "lodlock"}
+    # the C table only (not the XML): the view code with launch word 100, every angle as shipped, for the lens's own
+    # view (#17, THIET-KE-LENSVIEW-1218.md 7). No switch of its own: native/one/patches.inc puts it in when
+    # /data/ps5-fg-lens-view is 1 or 2 and no other Field of view entry is on; the menu's live word does the rest
+    nxml = len(variants)
+    variants = variants + [("Field of view 100 %", "The view code for the lens's own view (the view as shipped until the lens asks).", "ZiZc3, Kemerd", fov(100))]
     def pid_of(name):
         return next(v for k, v in ids.items() if name.startswith(k))
     def carr(h):
@@ -384,6 +390,7 @@ if len(sys.argv) > 3:
     for pi, (name, note, author, lines) in enumerate(variants):
         h.append(f'    {{"{pid_of(name)}", "{name}", {len(lines)}, gp_l{pi}}},')
     h += ["};", f"#define GP_COUNT {len(variants)}",
+          f"#define GP_XML_COUNT {nxml} /* the first GP_XML_COUNT are patches/PPSA38500.xml's too; fov-100 is the C table's only */",
           f"#define GP_LINE_MAX {max(len(o) // 2 for _, _, _, lines in variants for _, o, _ in lines)} /* the longest line, bytes */",
           f"#define GP_NLINES_MAX {max(len(lines) for _, _, _, lines in variants)} /* the most lines of one patch */"]
     open(sys.argv[3], 'w', encoding='utf-8', newline='\n').write('\n'.join(h) + '\n')

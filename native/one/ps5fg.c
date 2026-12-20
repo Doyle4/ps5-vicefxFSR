@@ -38,6 +38,7 @@
 #include <ps5/klog.h>
 #include <ps5/mdbg.h>
 
+#include "early_mark.h" /* earlymark-1219: fsync'd marks before each early step (THIET-KE-EARLYMARK-1219.md) */
 #include "reg_shared.h"
 #include "alloc_shared.h"
 #include "proc_write.h"
@@ -134,6 +135,9 @@ static void out(const char *fmt, ...) {
 }
 /* m2inj's lines (part_m2inj.c, M2INJ_LOG): into the loader log as well, marked as m2inj's - they used to reach only
  * klog, so "see the m2inj lines" pointed at something most players cannot read */
+/* m2inj's own early marks (part_m2inj.c M2INJ_MARK): the death may land inside its first steps */
+void one_em_mark(const char *step);
+void one_em_mark(const char *step) { em_mark(step); }
 void one_log_line(const char *line);
 void one_log_line(const char *line) {
     const int fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0777);
@@ -326,6 +330,47 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
 }
 
 #include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
+/* The network log (12-18, netlog.h): with /data/ps5-fg-netlog the log files below are streamed to a collector on the
+ * LAN (native/tools/netlog_collect.py) as they grow, from this payload's own threads, so a whole-console hang (all36
+ * G8) no longer takes the last lines with it. The module is not changed. */
+#include "netlog.h"
+static struct nl g_nl;
+static pid_t g_nl_pid;
+static long long g_nl_start = -1;
+static int g_nl_miss;
+/* the game, for the log's end: its start time (a reused pid is another process); when the process list does not
+ * answer, found by name or reached by signal 0 (sensors_game_alive's fallbacks); gone after 5 misses in a row */
+static int one_nl_alive(void) {
+    const long long s = lock_proc_start(g_nl_pid);
+    int alive;
+    if (s >= 0)
+        alive = g_nl_start < 0 || s == g_nl_start;
+    else
+        alive = find_game() == g_nl_pid || kill(g_nl_pid, 0) == 0 || errno == EPERM;
+    if (alive)
+        g_nl_miss = 0;
+    return alive || ++g_nl_miss < 5;
+}
+static void one_nl_exit(void) {
+    nl_finish(&g_nl, 0); /* an early return: what is in the files goes out first */
+}
+static void one_nl_start(void) {
+    static const char *const LOGS[] = {"ps5-worker",    "ps5-fsr4-f4",  "ps5-lsfg-dbg",  "ps5-tclight",
+                                       "ps5-cargloss",  "ps5-heap",     "ps5-lsfg-heap", "ps5-timing",
+                                       "ps5-lsfg-run",  "ps5-lsfg-agc", "ps5-hang",      "ps5-devmem",
+                                       "ps5-trainer",   "ps5-wavefix"};
+    static const char LOGDIR[] = "/data/ps5-framegen-logs";
+    nl_add(&g_nl, LOGDIR, "ps5-fg-loader", NL_F_FRESH); /* rotated at the start: all of it is this launch's */
+    for (size_t i = 0; i < sizeof(LOGS) / sizeof(LOGS[0]); i++)
+        nl_add(&g_nl, LOGDIR, LOGS[i], 0);
+    nl_add(&g_nl, LOGDIR, "ps5-lsfg-step", NL_F_WHOLE); /* the module's step digit, rewritten in place */
+    nl_add(&g_nl, LOGDIR, "ps5-lsfg-crash", NL_F_WHOLE);
+    char msg[200];
+    if (nl_start(&g_nl, NL_SWITCH, LOGDIR, "/data/ps5-fg-tclight-writing", NL_PORT, msg, sizeof(msg)) != 0)
+        out("%s\n", msg);
+    if (g_nl.on)
+        atexit(one_nl_exit);
+}
 static int one_cave_compute(pid_t pid, uintptr_t base); /* cave.inc: where our code goes (checks.inc asks it) */
 #include "checks.inc"
 static int gt_wanted(void);                        /* gfxtab.inc: the game's Graphics settings tab (patches.inc asks) */
@@ -362,6 +407,7 @@ static int ss_keyx_wanted(int model); /* F4z3: the Series X key test (cave.inc p
 #include "inputs_report.inc"
 #include "trainer.inc" /* the Trainer (test): the script tick, only with /data/ps5-fg-trainer (THIET-KE-TRAINER.md) */
 #include "lookhook.inc" /* the look tick (ViceTuner port V3): only with /data/ps5-fg-look */
+#include "stabhook.inc" /* the settings tab: WindyFilm rows in the game's Settings menu, only with /data/ps5-fg-stab */
 _Static_assert(UP_OUR_PUB == VA_PUB && UP_OUR_PUB_LEN == sizeof(struct pub_view),
                "user_patches.inc UP_OURS: the published inputs moved");
 #endif
@@ -730,34 +776,50 @@ static void report_switches(void) {
 }
 
 int main(void) {
+    em_begin(__DATE__ " " __TIME__, 1); /* first: a head line, "alive" each second for 20 s, "exit" at a clean exit */
     (void)mkdir("/data/ps5-framegen-logs", 0777); /* every log goes here */
+    em_mark("proc_set_name");
     proc_set_name(ONE_PROC_NAME); /* listed (and endable) in a payload manager; how a newer send finds this one */
+    em_mark("signal");
     signal(SIGPIPE, SIG_IGN); /* a dropped 9021 client must not kill us mid-run */
+    em_mark("rename_log");
     (void)rename(LOG_PATH, LOG_PREV); /* the last report kept aside, this one starts fresh */
+    em_mark("first_out");
     out("ps5-fg: one payload (" ONE_NAME ") - catch the launch, wait for the game world, load frame generation\n");
+    em_mark("raise_rights");
     raise_rights();
 #if ONE_TESTER
+    em_mark("fg_cleanup");
     fg_cleanup(); /* first: a debug switch left by an earlier test is neither a setting nor worth reporting */
 #endif
     {
         int64_t mib = 0;
+        em_mark("gp_model");
         const int model = gp_model(&mib);
+        em_mark("fw_version");
         const uint32_t fw = kernel_get_fw_version();
         /* settings.txt (settings.inc): a person's edit first - a profile below is applied "by itself" only on a
          * console with no settings, and an edit is a setting; the file is written after the profile, so it shows
          * what this launch really runs with */
+        em_mark("st_apply_edit");
         (void)st_apply_edit("at the start");
+        em_mark("fg_profiles");
         fg_profiles(model, fw); /* before the switches are read and reported */
+        em_mark("st_write");
         st_write(1);
+        em_mark("one_report");
         one_report(model, mib, fw); /* report.zip: after the settings file, and after the last loader log was kept aside */
     }
+    em_mark("report_switches");
     report_switches();
 #if ONE_TESTER
+    em_mark("tester_dll_ok");
     if (!tester_dll_ok()) {
         out("ps5-fg: done\n");
         return 1;
     }
 #endif
+    em_mark("find_game");
     if (find_game() > 0) {
         out("the game is already running. Close it first, send this again, then launch it (the extra display buffers can "
             "only be added at launch). Nothing done.\nps5-fg: done\n");
@@ -765,23 +827,33 @@ int main(void) {
     }
     /* a payload from an earlier send still waiting for the launch: this newer one replaces it (the game is closed,
      * checked above, so it has written nothing into the game yet) */
-    if (kill_named(ONE_PROC_NAME) > 0) {
+    em_mark("kill_named");
+    const int killed = kill_named(ONE_PROC_NAME);
+    em_markn("killed", killed);
+    if (killed > 0) {
         usleep(300000);
         out("replaced an earlier payload that was waiting for the launch\n");
     }
     pid_t other = 0;
+    em_mark("take_armed_lock");
     if (!take_armed_lock(&other)) {
         out("another ps5-fg payload (pid %d) is already waiting for the launch: nothing done\nps5-fg: done\n", (int)other);
         return 1;
     }
+    em_mark("one_nl_start");
+    one_nl_start(); /* after the replacement above: an earlier payload's listener is gone */
+    em_mark("unlink_autoarm");
     if (unlink(AUTOARM_FLAG) == 0) {
         m2inj_wait_launch_s = -1;
         out("armed by the auto-launcher: launch the game whenever you like\n");
     }
 #if !ONE_CONTROL
+    em_mark("codemem_pick");
     one_codemem_pick(); /* VI-Patch step 2: code memory's mode for this launch, before m2inj writes anything */
 #endif
+    em_mark("m2inj_main");
     const int m2 = m2inj_main();
+    em_markn("m2inj returned", m2);
     if (m2 == 3) { /* m2inj: no profile - the firmware version could not be read (or a FW_REFUSE_UNKNOWN build) */
         const uint32_t fw = kernel_get_fw_version();
         char msg[160];
@@ -831,6 +903,11 @@ int main(void) {
         return 1;
     }
     const pid_t pid = find_game();
+    if (pid > 0 && g_nl.on) {
+        g_nl_pid = pid;
+        g_nl_start = lock_proc_start(pid);
+        nl_set_game(&g_nl, one_nl_alive);
+    }
     const uintptr_t base = pid > 0 ? (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0) : 0;
     struct reg_shared rs;
     /* the hook finishes the combined registration on the game's thread; give it a moment instead of a single read */
@@ -896,6 +973,7 @@ int main(void) {
 #if !ONE_60
     (void)unlink(TR_THUNK_FILE); /* the Trainer: the module writes its tick's addresses anew (trainer.inc) */
     (void)unlink(LK_THUNK_FILE); /* the look tick: the same (lookhook.inc) */
+    (void)unlink(STAB_THUNK_FILE); /* the settings tab: the same (stabhook.inc) */
 #endif
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
@@ -923,6 +1001,8 @@ int main(void) {
         trainer_install(pid, base);
     if (r == 0 || r == 5)
         look_install(pid, base); /* the look tick (ViceTuner port V3): only with /data/ps5-fg-look */
+    if (r == 0 || r == 5)
+        stab_install(pid, base); /* the settings tab: only with /data/ps5-fg-stab */
 #endif
 #if !ONE_60 /* the 30->60 module has no apply hook to publish the inputs */
     if (r == 0 || r == 5)
@@ -931,6 +1011,10 @@ int main(void) {
     /* item 62: keep watching while the frame loop starts flipping our buffers */
     for (int i = 0; i < ONE_REG_WATCH_S * 2 && proc_stopped(pid) >= 0; i++) {
         watch_registrations(pid, base, "after the module load");
+#if !ONE_60
+        trainer_install_poll(); /* F8.5: the Trainer's jump, once the launch has settled */
+        look_install_poll();    /* and the look tick's */
+#endif
         sleep_ms(500);
     }
     {
@@ -941,8 +1025,20 @@ int main(void) {
     }
     out("module loader returned %d\nps5-fg: done\n", r);
 #if !ONE_60
+    /* F8.5: the Trainer's and the look tick's jumps may still wait for the launch to settle (bounded:
+     * TR_QUIET_WAIT_S) */
+    while (trainer_install_pending() || look_install_pending()) {
+        trainer_install_poll();
+        look_install_poll();
+        if (trainer_install_pending() || look_install_pending())
+            sleep_ms(500);
+    }
     sensors_finish();
 #endif
+    if (g_nl.on) {
+        drop_armed_lock(); /* the launch is caught: an auto-launcher may arm the next payload while this one stays */
+        nl_finish(&g_nl, 1); /* the log goes on until the game closes */
+    }
     return r;
 #endif
 }

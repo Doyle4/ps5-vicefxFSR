@@ -140,6 +140,29 @@ static int gp_is_fps(const char *id) {
 }
 /* the Field of view presets: the same code and hooks, each with its own value word - one at a time */
 static int gp_is_fov(const char *id) { return strncmp(id, "fov-", 4) == 0; }
+/* the lens's own view (#17, THIET-KE-LENSVIEW-1218.md 7): /data/ps5-fg-lens-view holds the row's index (0 OFF,
+ * 1 cinematics only, 2 whole game; the menu writes it). 1 or 2 asks for the view code at launch */
+static int gp_lens_view(void) {
+    FILE *f = fopen("/data/ps5-fg-lens-view", "r");
+    if (!f)
+        return 0;
+    int v = 0;
+    if (fscanf(f, "%d", &v) != 1)
+        v = 0;
+    fclose(f);
+    return v == 1 || v == 2 ? v : 0;
+}
+/* fov-100 (launch word 100: every angle as shipped) has no switch of its own - /data/ps5-fg-patch-fov-100 is never
+ * read: it goes in when the lens's own view asks and no Field of view entry is switched on (that one brings the same
+ * code, and the menu's live word moves the view either way) */
+static int gp_fov100_wanted(void) {
+    if (!gp_lens_view())
+        return 0;
+    for (int i = 0; i < GP_COUNT; i++)
+        if (gp_is_fov(GP_PATCHES[i].id) && strcmp(GP_PATCHES[i].id, "fov-100") != 0 && gp_on(GP_PATCHES[i].id))
+            return 0;
+    return 1;
+}
 /* built in since upstream's TEST 5X (Swordpdf/ps5-mvfg 4b66bf7 / 50e9470, ported in F4z): on unless
  * /data/ps5-fg-patch-<id>-off. The blur smears what frame generation interpolates; the vignette and the dark edges
  * darken the screen's corners and edges, which frame generation warps with the world; depth of field and lens flares
@@ -441,7 +464,11 @@ int one_patch_game(int pid) {
     const int pssr_live = pssr == GP_PSSR_LIVE || pssr == GP_PSSR_RESTORE;
     for (int i = 0; i < GP_COUNT; i++) {
         const char *id = GP_PATCHES[i].id;
-        want[i] = gp_on(id);
+        const int fov100 = strcmp(id, "fov-100") == 0;
+        want[i] = fov100 ? gp_fov100_wanted() : gp_on(id);
+        if (want[i] && fov100 && !said)
+            out("game patches: \"%s\" on for the lens's own view (/data/ps5-fg-lens-view %d): the view as shipped until "
+                "the lens asks\n", GP_PATCHES[i].name, gp_lens_view());
         if (want[i] && gp_is_fps(id) && fps++) {
             out("game patches: %s also switched on - only one frame-rate patch at a time, skipped\n", id);
             want[i] = 0;

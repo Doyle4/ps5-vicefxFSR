@@ -70,6 +70,7 @@ static struct
     bool live;      /* the last block with a generated frame asked was LSFG's, shown (the "live:" lines) */
     bool off_logged;
     uint64_t t_first;
+    uint64_t reset_t0; /* F8.3: when the build first waited for an open game reset (0: none open) */
     char wait_said[120];
     float flow;
     /* the build's placement (lsfg_alloc_typebits / lsfg_alloc_note: lsfg_vk.cpp's makers, while it runs) */
@@ -121,11 +122,15 @@ static void f4t_heap_line(const char *what)
     unsigned long long a_allocs = 0, a_full = 0;
     lsfg_heap_arena_stats(&a_size, &a_cut, &a_live, &a_peak, &a_allocs, &a_full);
     const uint64_t k = f4q_kfree();
+    size_t m_peak = 0, m_asked = 0, m_ext = 0, m_ext_peak = 0, m_free = 0;
+    int m_taken = 0;
+    unsigned long long m_bad = 0;
+    lsfg_heap_arena_more(&m_peak, &m_asked, &m_ext, &m_ext_peak, &m_taken, &m_free, &m_bad);
     f4s_log("F4t: %s: kernel free %.1f MiB | module heap %d chunks, largest freed block %.1f MiB, largest chunk end %.1f MiB, "
-            "held: %llu refused (largest %zu bytes), %.1f MiB taken | arena cut %zu of %zu KiB, %zu KiB live, %llu "
-            "requests without room\n",
+            "held: %llu refused (largest %zu bytes), %.1f MiB taken | arena high water %zu of %zu KiB, %zu KiB live, "
+            "extensions %zu KiB, %llu requests without room\n",
             what, f4s_mib(k), chunks, f4s_mib(room), f4s_mib(tail), refused, largest, f4s_mib(taken), a_cut >> 10,
-            a_size >> 10, a_live >> 10, a_full);
+            a_size >> 10, a_live >> 10, m_ext >> 10, a_full);
 }
 /* lsfg_common.cpp (patch_lsfg_diet.py), before each compile of the chain: null - go on; else why the build stops
  * (the device fails with it: no pass after it makes anything, AttachDietChain takes the chain down) */
@@ -284,6 +289,22 @@ static bool f4t_first(void)
 static bool f4t_holds_4k(void)
 {
     return f4t_first();
+}
+/* F8.5 (trainer.inc tr_quiet_publish): LSFG's build is still to come this session, with Frame gen asked for - with
+ * Frame gen off the build never comes, and the Trainer's jump must not wait for it */
+static bool f4t_build_to_come(void)
+{
+    return f4t_first() && sw_on(F4FG_FLAG);
+}
+/* i16b (upscale_live.inc ul_volres_poll): LSFG's first build of the session is still to come or running, with Frame
+ * gen asked - as f4t_build_to_come, but past the 4K gate's 60 s too (the build can still come after the gate gives up) */
+static bool f4t_build_open(void)
+{
+    if (!sw_on(F4FG_FLAG))
+        return false;
+    if (!__atomic_load_n(&g_f4t.started, __ATOMIC_ACQUIRE))
+        return f4t_first();
+    return (g_f4t.ms || g_f4t.want0) && __atomic_load_n(&g_f4t.build, __ATOMIC_ACQUIRE) == 0;
 }
 /* F4W S3 (fsr4_f4.inc f4q_diet_decide): with LSFG picked, its 4K layout is asked - F8: by default, unless
  * /data/ps5-fg-f4t-no4k is there at launch */
@@ -545,7 +566,8 @@ static void f4t_build(void)
         if (g_f4t.leak)
             snprintf(leak, sizeof(leak), " - LEAK: the kernel did not get %.1f MiB back", f4s_mib(k0 - k2));
         f4s_log("F4t: LSFG 3.1 beside FSR4: Lossless.dll %llu bytes read, performance set, flow %.3f (%ux%u), %s (%llu ms), "
-                "arena %zu -> %zu of %zu KiB; kernel free %.1f -> %.1f -> %.1f MiB (before / shaders loaded / built)%s\n",
+                "arena high water %zu -> %zu of %zu KiB; kernel free %.1f -> %.1f -> %.1f MiB (before / shaders loaded / "
+                "built)%s\n",
                 (unsigned long long)dll_bytes, (double)g_f4t.flow, fw, fh,
                 attached ? "76 pipelines ok" : "the chain did not come up", (unsigned long long)ms, a0 >> 10, a1 >> 10,
                 a_size >> 10, f4s_mib(k0), f4s_mib(k1), f4s_mib(k2), leak);
@@ -638,6 +660,40 @@ static void f4t_free(void)
             "built again when the row picks it\n",
             settled, f4s_mib(k0), f4s_mib(k1), t, f4s_mib(un0[t]), f4s_mib(un1[t]));
 }
+/* F8.3: the game's own reset is open - a render / output switch waits for it (ours: asked for, not run yet), the
+ * game's bytes say asked for or running, or it has run and f4s_poll has not counted it yet (its 120-frame gate in
+ * f4t_poll takes over once it has). Every LSFG crash on the console (7 kernel reports 12-16/17: a game thread's XO
+ * fault at eboot+0x15f1c4b reading eboot+0x8a23bd0) came 0.6-1.0 s into a build started right after reset #1 was
+ * asked for, the window that reset runs in. Bounded: after F4T_RESET_WAIT_S the build goes ahead as before */
+#define F4T_RESET_WAIT_S 20.0
+static bool f4t_reset_open(uint64_t now, double *secs)
+{
+    const bool bytes = *(volatile uint8_t *)(uintptr_t)UL_RESET_PENDING != 0 ||
+                       *(volatile uint8_t *)(uintptr_t)UL_IN_RESET != 0;
+    const bool unseen = __atomic_load_n(&g_ul_resets_done, __ATOMIC_ACQUIRE) != g_f4s.resets_seen;
+    if (!g_ul_req_open && !bytes && !unseen && ul_menu_state() != 1)
+    {
+        if (g_f4t.reset_t0 != 0)
+            f4s_log("F8.3: the game's reset closed after %.1f s of the LSFG build's wait (the 120-frame gate next)\n",
+                    (double)TSC_NS(g_f4t.reset_t0, now) / 1e9);
+        g_f4t.reset_t0 = 0;
+        return false;
+    }
+    if (g_f4t.reset_t0 == 0)
+        g_f4t.reset_t0 = now;
+    *secs = (double)TSC_NS(g_f4t.reset_t0, now) / 1e9;
+    if (*secs < F4T_RESET_WAIT_S)
+        return true;
+    static bool said = false;
+    if (!said)
+    {
+        said = true;
+        f4s_log("F8.3: the game's reset still open after %.0f s (asked %d, bytes %d, uncounted %d, switch waits %d) - "
+                "the LSFG build goes ahead\n",
+                F4T_RESET_WAIT_S, g_ul_req_open ? 1 : 0, bytes ? 1 : 0, unseen ? 1 : 0, ul_menu_state() == 1 ? 1 : 0);
+    }
+    return false;
+}
 /* twice a second (f4_poll), before f4s_poll and the 4K gate */
 static void f4t_poll(void)
 {
@@ -664,6 +720,7 @@ static void f4t_poll(void)
     }
     char why[200] = "";
     const uint64_t since = __atomic_load_n(&g_flip_seq, __ATOMIC_ACQUIRE) - g_f4s.reset_seq;
+    double reset_s = 0.0;
     if (!__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) || !(g_fg_nomotion ? g_fg_store_ready : g_fg_ready))
         snprintf(why, sizeof(why), "Frame gen is not running"); /* F4W S3: the store's path in an LSFG session */
     else if (g_f4.phase == F4P_BUILDING)
@@ -671,6 +728,9 @@ static void f4t_poll(void)
     else if (__atomic_load_n(&g_f4q_fg_hold, __ATOMIC_ACQUIRE) != 0u)
         snprintf(why, sizeof(why), "Frame gen is held (%#x: a reset, the odd shape or a capture)",
                  __atomic_load_n(&g_f4q_fg_hold, __ATOMIC_ACQUIRE));
+    else if (f4t_reset_open(now, &reset_s))
+        snprintf(why, sizeof(why), "F8.3: the game's reset is open (asked for, running or not counted yet) - then 120 "
+                 "real frames");
     else if (g_f4s.reset_any && since < 120u)
         snprintf(why, sizeof(why), "%llu of 120 real frames since the game's last reset", (unsigned long long)since);
     else if (const int ow = f4o_build_wait(g_f4s.build == 1, g_f4t.ms || g_f4s.ms, g_f4t.want0, f4o_settled_ms()))

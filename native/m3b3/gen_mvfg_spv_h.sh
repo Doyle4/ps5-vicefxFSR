@@ -15,6 +15,11 @@ DMH=${MVFG_UIMO_DMH:-$DMH}
 UIMO_DEFS=""
 [ "$DMW" = 1280 ] && [ "$DMH" = 720 ] || UIMO_DEFS="-DUIMO_DMW=$DMW -DUIMO_DMH=$DMH"
 [ "$T3" = 1 ] && UIMO_DEFS="$UIMO_DEFS -DUIMO_3T=1"
+# option C (THIET-KE-FGC-1440-1217.md): with the 1920x1080 ring PASS 0 takes a larger source (a 2560x1440 render) down
+# to the ring; the default command line (the 2560x1440 ring) is unchanged
+DS=0; [ "$RW" = 1920 ] && DS=1
+DS=${MVFG_DOWNSNAP:-$DS}
+[ "$DS" = 1 ] && UIMO_DEFS="$UIMO_DEFS -DMVFG_DOWNSNAP=1"
 # Keep each run isolated. Stage the header beside its destination for an atomic rename.
 work_dir="$(mktemp -d "$HERE/.mvfg-spv.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
@@ -33,7 +38,7 @@ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13; do # 10: the hole check (#164), 11: th
   spirv-opt -Os --strip-debug --target-env=vulkan1.1 "$output.raw" -o "$output"
   spirv-val --target-env vulkan1.1 "$output"
 done
-python3 - "$work_dir" "$HERE/mvfg.comp" "$RW" "$RH" "$DMW" "$DMH" <<'EOF'
+python3 - "$work_dir" "$HERE/mvfg.comp" "$RW" "$RH" "$DMW" "$DMH" "$DS" <<'EOF'
 import hashlib, struct, sys
 from pathlib import Path
 
@@ -47,6 +52,7 @@ with (work_dir / 'mvfg_spv.h').open('w') as f:
     f.write(f'#define MVFG_SPV_RH {int(sys.argv[4])}u\n')
     f.write(f'#define MVFG_SPV_UIMO_DMW {int(sys.argv[5])}u /* FSR3\'s vector field PASS 13 reads (mvfg.comp UIMO_DMW x UIMO_DMH) */\n')
     f.write(f'#define MVFG_SPV_UIMO_DMH {int(sys.argv[6])}u\n')
+    f.write(f'#define MVFG_SPV_DOWNSNAP {int(sys.argv[7])} /* PASS 0 takes a larger source down to the ring (pc.half_, option C) */\n')
     sizes = []
     for p in range(14):
         b = (work_dir / f"mvfg{p}.spv").read_bytes()

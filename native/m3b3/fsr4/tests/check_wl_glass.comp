@@ -1,0 +1,19 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// only to compile wl_glass.glsl: glslangValidator -V --target-env vulkan1.1 check_wl_glass.comp -o /dev/null
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, std430) readonly buffer LensTable { uvec2 wl_t[]; };
+layout(set = 0, binding = 1, std430) buffer Out { vec4 o[]; };
+#define WL_BUF wl_t
+#include "wl_glass.glsl"
+void main()
+{
+    const vec2 size = vec2(3840.0, 2160.0), uv = (vec2(gl_GlobalInvocationID.xy) + 0.5) / size;
+    const vec2 uvd = wl_warp(uv, size.x / size.y);
+    float amt, cov = 0.0, prof = 1.0;
+    const int n = wl_ca_reads(uv, uvd, size, 9, amt);
+    vec3 acc = vec3(0.0), ws = vec3(0.0), w;
+    for (int i = 0; n > 1 && i < n; i++) acc.xy += wl_ca_at(uvd, amt, i, n, w), ws += w;
+    wl_cover(uv, 4.0, -4.0, wl_field(uv, size.x / size.y), wl_texel(1, 130), wl_texel(2, 130), cov, prof);
+    o[gl_GlobalInvocationID.y * 3840u + gl_GlobalInvocationID.x] = vec4(wl_light(uv, size.x / size.y) * (wl_on() ? 1.0 : 0.0) + acc / max(ws, vec3(1e-3)), cov * prof);
+}

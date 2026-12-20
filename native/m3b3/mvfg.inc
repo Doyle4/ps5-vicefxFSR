@@ -21,11 +21,19 @@
 
 #include "mvfg_spv.h"
 #include "fg_copy_spv.h" /* F6g: the diet store's copy into P (f4q_copy_build) */
+#include "fg_down.h"     /* option C: the size gate and pass 0's downsample math (tests/fg_down_test.cpp) */
+#ifndef MVFG_SPV_DOWNSNAP
+#error "mvfg_spv.h does not say whether its pass 0 takes a larger source down: run gen_mvfg_spv_h.sh"
+#endif
+/* option C (THIET-KE-FGC-1440-1217.md): this build's pass 0 takes a render above the ring down to it - beside FSR4 the
+ * game's own 2560x1440 into the 1920x1080 ring; /data/ps5-fg-nodown (live) turns it off (option A: real frames) */
+#define FG_DOWNSNAP MVFG_SPV_DOWNSNAP
 
 /* the ring and the images: the largest render (2560x1440, a 1440p launch; the game never renders above its launch
  * size). The live size (the motion texture's own descriptor, each block) is what the passes run at.
  * F4i: the size the passes were compiled for (mvfg_spv.h: 2560x1440; mvfg_spv_f4i.h, MOTION beside FSR4: 1920x1080) -
- * the shader's buffer strides are these, so the buffers and images must be exactly as large */
+ * the shader's buffer strides are these, so the buffers and images must be exactly as large. Option C: beside FSR4 a
+ * 2560x1440 render is taken down to that ring by pass 0 (FG_DOWNSNAP), so the passes run at 1920x1080 for it */
 #ifndef MVFG_SPV_RW
 #error "mvfg_spv.h names no ring size: run gen_mvfg_spv_h.sh"
 #endif
@@ -295,6 +303,11 @@ static uint64_t g_fg_last_seq = ~0ull; /* the last block that recorded a snapsho
 /* the live render size: the last one seen, and the size and frame each ring slot was snapshotted with. Generation
  * waits until slots j and j-1 hold the same size (the blocks right after a change show real frames). */
 static uint32_t g_fg_rw = 0, g_fg_rh = 0, g_fg_slot_w[3] = {}, g_fg_slot_h[3] = {};
+/* option C: g_fg_rw / g_fg_rh stay the game's render (the source); g_fg_ww / g_fg_wh the size the passes work at (the
+ * ring's when pass 0 takes the source down); g_fg_slot_src the source each slot was taken down from (pc.half_, 0 = as
+ * it is) - fg_gen_size holds the blocks that would mix the two */
+static uint32_t g_fg_ww = 0, g_fg_wh = 0, g_fg_slot_src[3] = {};
+static volatile bool g_fg_nodown = false; /* /data/ps5-fg-nodown: no downsample (option A) */
 static uint64_t g_fg_slot_seq[3] = {~0ull, ~0ull, ~0ull}, g_fg_size_changes = 0, g_fg_size_holds = 0;
 /* the tags buffer, mapped: tags 9 / 10 count the NaN / Inf motion vectors MOTION's snapshot / FSR3's motion prep
  * replaced, tag 11 the finite ones longer than the render is wide (left as they are), for whichever generator runs;
@@ -2021,6 +2034,11 @@ static void mvfg_poll(void)
             if (es != g_es_on)
                 flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: early snapshot %s\n", es ? "on" : "OFF (/data/ps5-fg-noearlysnap)");
             g_es_on = es;
+            const bool nodown = sw_on("/data/ps5-fg-nodown");
+            if (FG_DOWNSNAP && nodown != g_fg_nodown)
+                flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: a render above the %ux%u ring is %s\n", FG_RW, FG_RH,
+                     nodown ? "refused (/data/ps5-fg-nodown: real frames, ON: NEEDS 1080P)" : "taken down to it (option C)");
+            g_fg_nodown = nodown;
         }
     }
     if (want == g_fg_on)
@@ -2051,8 +2069,11 @@ static void fg_dispatch(VkCommandBuffer cmd, int pass, VkDescriptorSet set, cons
 
 /* the render size of the game's motion (the descriptor mv_snapshot took: 2560x1440, or lower with a lower render);
  * false outside 256x144 .. FG_RW x FG_RH (then nothing is snapshotted or generated: real frames). With PSSR kept
- * (mvview hooked PSSR's apply) it is 2560x1440 as before, whatever the descriptor says; a different one is logged. */
-static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h)
+ * (mvview hooked PSSR's apply) it is 2560x1440 as before, whatever the descriptor says; a different one is logged.
+ * Option C (fg_down.h fg_size_pick): with FG_DOWNSNAP a 16:9 render above the ring, up to 2560x1440, is accepted too -
+ * *w x *h is then the ring's size (what the snapshot holds and every pass runs at) and *src pass 0's pc.half_ (the
+ * source, (sw << 16) | sh; 0 = the render is used as it is). */
+static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h, uint32_t *src_out = nullptr)
 {
     mv_desc_size(words[0][1], words[0][2], w, h);
     /* PSSR at a reduced scale (bsk, #164: 35 % = 1344x756) has its motion and depth at the render size, in render
@@ -2068,25 +2089,39 @@ static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h)
         *w = FG_RW;
         *h = FG_RH;
     }
-    const bool ok = *w >= 256u && *w <= FG_RW && *h >= 144u && *h <= FG_RH;
-    const bool too_big = !ok && (*w > FG_RW || *h > FG_RH);
+    const uint32_t sw = *w, sh = *h;
+    uint32_t src = 0;
+    const int pick = fg_size_pick(sw, sh, FG_RW, FG_RH, FG_DOWNSNAP && !g_fg_nodown, w, h, &src); /* fg_down.h */
+    const bool ok = pick == FG_SZ_OK || pick == FG_SZ_DOWN;
+    const bool too_big = pick == FG_SZ_BIG;
     g_fg_size_blocked = too_big; /* the menu's Frame gen row: ON: NEEDS 1080P (menu.inc menu_f4fg_mult) */
-    if (*w != g_fg_rw || *h != g_fg_rh)
+    static int last_pick = -1;
+    if (sw != g_fg_rw || sh != g_fg_rh || pick != last_pick)
     {
         g_fg_size_changes++;
-        if (ok)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u (motion x %.3f to 4K)\n", *w, *h, (double)FG_OW / *w);
+        if (pick == FG_SZ_OK)
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u (motion x %.3f to 4K)\n", sw, sh, (double)FG_OW / sw);
+        else if (pick == FG_SZ_DOWN)
+            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                 "mvfg: render size %ux%u is above this build's %ux%u ring: the snapshot is taken down to %ux%u (nearest "
+                 "depth of each 2x2, motion x %.3f; x %.3f to 4K) - frames are generated\n",
+                 sw, sh, FG_RW, FG_RH, *w, *h, (double)*w / sw, (double)FG_OW / *w);
         else if (too_big)
             flog("/data/ps5-framegen-logs/ps5-worker.txt",
                  "mvfg: render size %ux%u is above the %ux%u frame generation runs at in this build: real frames only "
                  "(Upscaling > Render resolution 1080P / 720P)\n",
-                 *w, *h, FG_RW, FG_RH);
+                 sw, sh, FG_RW, FG_RH);
         else
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u: real frames only\n", *w, *h,
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u: real frames only\n", sw, sh,
                  FG_RW, FG_RH);
-        g_fg_rw = *w;
-        g_fg_rh = *h;
+        g_fg_rw = sw;
+        g_fg_rh = sh;
+        last_pick = pick;
     }
+    g_fg_ww = *w;
+    g_fg_wh = *h;
+    if (src_out)
+        *src_out = src;
     return ok;
 }
 
@@ -2114,36 +2149,52 @@ static void fg_bad_count(int which, const char *who)
     if (n == 0 && ln == 0 && g_fg_bad_said[which])
         return;
     g_fg_bad_said[which] = true;
-    const double read = 300.0 * (which == 0 ? (double)g_fg_rw * g_fg_rh : 1280.0 * 720.0 * 4.0);
+    /* pass 0 counts the texels it writes: the working size (option C: the ring's, one winner a ring texel) */
+    const double read = 300.0 * (which == 0 ? (double)g_fg_ww * g_fg_wh : 1280.0 * 720.0 * 4.0);
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "%s: motion vectors in the last 300 frames: NaN/Inf replaced by the game's no-motion value %u (%.4f %%); too "
          "long (left as the game wrote them) %u (%.4f %%) - render %ux%u\n",
          who, n, read > 0.0 ? 100.0 * n / read : 0.0, ln, read > 0.0 ? 100.0 * ln / read : 0.0, g_fg_rw, g_fg_rh);
 }
 
-/* pass 0 (the snapshot of frame seq+1) at the live render size, remembered for its slot; false: no usable size */
-static bool fg_snap(VkCommandBuffer cmd, const uint32_t words[3][8], uint64_t seq, fg_push &pc)
+/* pass 0 into the slot of `frame` (pc.seq = frame - 1) at the working size w x h, from the source src (option C:
+ * pc.half_ for this dispatch only - pc lives on for the block's other passes); the slot's size, source and frame are
+ * kept for the passes that read it (fg_gen_size; FSR3's pass 17). fg_snap, es_record and FSR3's block (fsr3.inc, a
+ * render taken down without an early snapshot) all go through here */
+static void fg_snap_slot(VkCommandBuffer cmd, uint64_t frame, fg_push &pc, uint32_t w, uint32_t h, uint32_t src)
 {
-    uint32_t w = 0, h = 0;
-    if (!fg_render_size(words, &w, &h))
-        return false;
-    const uint32_t sl = (uint32_t)((seq + 1u) % 3u);
+    const uint32_t sl = (uint32_t)(frame % 3u);
     g_fg_slot_w[sl] = w;
     g_fg_slot_h[sl] = h;
-    g_fg_slot_seq[sl] = seq + 1u;
+    g_fg_slot_src[sl] = src;
+    g_fg_slot_seq[sl] = frame;
     fg_set_size(pc, w, h);
+    pc.half_ = src;
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    pc.half_ = 0u;
+}
+
+/* pass 0 (the snapshot of frame seq+1) at the live render size, remembered for its slot; false: no usable size.
+ * Option C: a render above the ring is taken down to it */
+static bool fg_snap(VkCommandBuffer cmd, const uint32_t words[3][8], uint64_t seq, fg_push &pc)
+{
+    uint32_t w = 0, h = 0, src = 0;
+    if (!fg_render_size(words, &w, &h, &src))
+        return false;
+    fg_snap_slot(cmd, seq + 1u, pc, w, h, src);
     fg_bad_count(0, "mvfg");
     return true;
 }
 
 /* for the passes that read slot seq (and slot seq-1's depth): that slot's size into pc. False while slot seq-1 holds
- * another size - right after a render size change, until the ring holds the new size only (real frames meanwhile). */
+ * another size - right after a render size change, until the ring holds the new size only (real frames meanwhile).
+ * Option C: another source counts too (1440P <-> 1080P: both slots hold 1920x1080, one of them taken down) */
 static bool fg_gen_size(uint64_t seq, fg_push &pc)
 {
     const uint32_t j = (uint32_t)(seq % 3u), p = (uint32_t)((seq + 2u) % 3u);
     if (g_fg_slot_seq[j] != seq ||
-        (g_fg_slot_seq[p] == seq - 1u && (g_fg_slot_w[p] != g_fg_slot_w[j] || g_fg_slot_h[p] != g_fg_slot_h[j])))
+        (g_fg_slot_seq[p] == seq - 1u && (g_fg_slot_w[p] != g_fg_slot_w[j] || g_fg_slot_h[p] != g_fg_slot_h[j] ||
+                                          g_fg_slot_src[p] != g_fg_slot_src[j])))
     {
         g_fg_size_holds++;
         return false;
@@ -2462,21 +2513,17 @@ static bool es_record(VkCommandBuffer cmd, uint64_t frame)
     uint64_t in[22];
     if (!g_fg_ready || !mv_snapshot(words, in))
         return false;
-    /* the live render size (#157's reader: any size up to FG_RW x FG_RH), kept for the slot this snapshot fills - the
-     * block of frame - 1 then reads it there (fg_gen_size), as after fg_snap */
-    uint32_t w = 0, h = 0;
-    if (!fg_render_size(words, &w, &h))
+    /* the live render size (#157's reader: any size up to FG_RW x FG_RH; option C: a larger one taken down to the
+     * ring), kept for the slot this snapshot fills - the block of frame - 1 then reads it there (fg_gen_size), as
+     * after fg_snap */
+    uint32_t w = 0, h = 0, src = 0;
+    if (!fg_render_size(words, &w, &h, &src))
         return false;
     ps5vk_ps5_set_raw_view(g_mv_views[0], words[0]);
     ps5vk_ps5_set_raw_view(g_mv_views[1], words[1]);
     fg_push pc = {};
     pc.seq = (uint32_t)(frame - 1u);
-    const uint32_t sl = (uint32_t)(frame % 3u);
-    g_fg_slot_w[sl] = w;
-    g_fg_slot_h[sl] = h;
-    g_fg_slot_seq[sl] = frame;
-    fg_set_size(pc, w, h);
-    fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    fg_snap_slot(cmd, frame, pc, w, h, src);
     return true;
 }
 

@@ -37,34 +37,29 @@
 <section class="cover">
   <div class="tag">PS5-MVFG · BẢN FORK FSR4</div>
   <h1>Hướng dẫn sử dụng</h1>
-  <div class="sub">Upscale FSR4-SOLIZ và frame generation cho GTA VI trên PS5 và PS5 Pro</div>
-  <img src="../readme/fsr4/in-game-shot.jpg" alt="GTA VI trên PS5 thường, đang mở menu trong game">
-  <div class="meta">Bản build F8 (release <code>fsr4-f8-20261217</code>) · 17 tháng 12 năm 2026 ·
+  <div class="sub">Upscale FSR4-SOLIZ, frame generation, film, ống kính và xoá phông cho GTA VI trên PS5 và PS5 Pro</div>
+  <img src="../readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI ban đêm trên PS5 thường với ViceFX 1.0.0: xoá phông có bokeh theo ống kính và vệt lens flare">
+  <div class="meta">Phiên bản 1.0.0 (release <code>v1.0.0</code>) · 20 tháng 12 năm 2026 ·
     số liệu đo trên PS5 thường, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
 <h2>1. Cần chuẩn bị</h2>
 <ul>
   <li>PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff), hoặc một payload manager.</li>
-  <li>GTA VI phiên bản <b>01.002.001</b>.</li>
-  <li>Chỉ khi dùng generator LSFG (không bắt buộc): file <code>Lossless.dll</code> của chính bạn, lấy từ Lossless Scaling 3.2.2.0,
-    một ứng dụng PC trả phí (Steam). Không file nào của bản mod này kèm theo nó; MOTION, FSR3 và FSR4 không cần file này.
-    <ol>
-      <li>Trên PC, mở thư mục Steam của ứng dụng (trong Steam: chuột phải Lossless Scaling › Manage › Browse local files),
-        thường là <code>C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\</code>. Lấy file <code>Lossless.dll</code>
-        (7.521.280 byte).</li>
-      <li>Qua FTP, tạo thư mục <code>/data/ps5-lsfg/</code> trên PS5 nếu chưa có, rồi chép file vào đó:
-        <code>/data/ps5-lsfg/Lossless.dll</code>.</li>
-      <li>Chọn <code>LSFG</code> ở Main › Generator, rồi mở lại game.</li>
-    </ol></li>
+  <li>GTA VI phiên bản <b>01.002.001</b> (PPSA38500). Các phiên bản game khác không được hỗ trợ. Firmware nào cũng chạy.</li>
+  <li>Chỉ khi dùng generator LSFG: <code>Lossless.dll</code> của riêng bạn (Lossless Scaling 3.2.2.0) trong <code>/data/ps5-lsfg/</code>.</li>
   <li>Nếu sau khi mở game không thấy log nào trong <code>/data/ps5-framegen-logs/</code>, game không truy cập được <code>/data</code> trên
     máy của bạn: hãy chạy ShadowMount+ trước.</li>
 </ul>
 
 <h2>2. Cài đặt và cập nhật</h2>
 <ol>
-  <li>Tải <code>ps5-fg-f8.elf</code> từ mục releases của fork này
-    (<code>github.com/windystrife/ps5-mvfg-fsr4/releases</code>).</li>
+  <li>Tải <code>ps5-vicefx-1.0.0.elf</code> từ mục releases của fork này
+    (<code>github.com/windystrife/ps5-vicefx/releases</code>), hoặc thêm nguồn PS5 Payload Manager
+    <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
+    Source) rồi cài <b>ViceFX for GTA VI</b> từ đó.</li>
+  <li>Để có ống kính: tải <code>ps5-vicefx-1.0.0-lenses.zip</code> trong cùng release, giải nén rồi chép thư mục <code>ps5-fg-lens</code>
+    qua FTP vào <code>/data/</code>, để các file nằm trong <code>/data/ps5-fg-lens/</code>. Không có gói này thì dòng Lens không có ống kính.</li>
   <li>Đóng game. Gửi file <code>.elf</code> tới cổng 9021, hoặc thêm nó thành một mục trong payload manager. Payload chạy
     nền và bắt mọi lần mở game cho tới khi máy khởi động lại.</li>
   <li>Mở game và tải save. Frame generation bắt đầu khi bạn đã vào thế giới game; banner hiện
@@ -92,12 +87,16 @@
   <tr><th style="width:17%">Trang</th><th>Các hàng</th></tr>
   <tr><td><b>Main</b> (trang chính)</td><td>Preset · Mode · Frame gen · Multiplier · Generator · Sharpness · Color &amp; contrast ·
     liên kết tới Tuning, Upscaling và Game patches</td></tr>
-  <tr><td><b>Tuning</b> (tinh chỉnh)</td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan ·
-    Save as preset (hàng riêng của một generator chỉ hiện khi đang chọn nó)</td></tr>
+  <tr><td><b>Tuning</b> (tinh chỉnh)</td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan · Overlay position ·
+    Save as preset · Original game (hàng riêng của một generator chỉ hiện khi đang chọn nó)</td></tr>
   <tr><td><b>Upscaling</b> (nâng độ phân giải)</td><td>Upscaler · Output · Render resolution · Texture detail · Keep after restart · Graphics menu ·
-    Game graphics · Game TAA under FSR4 · Capture comparison · Capture frame gen set</td></tr>
+    Original game · Game TAA under FSR4 (<code>SKIP</code>: TAA của game thôi chạy khi dùng FSR4) · Capture comparison · Capture frame gen set</td></tr>
   <tr><td><b>Game patches</b> (vá game)</td><td>Launch resolution · Launch upscale · Overlay · Motion blur · Skip intro logos · Dynamic weather ·
     Story Mode Weather Fix · Field of view · Auto-launch · VI-Patch &amp; XML patches</td></tr>
+  <tr><td><b>WINDYLIGHTING</b></td><td><span class="k">Vuông</span> từ trang nào cũng được: film, ống kính và xoá phông (mục 6);
+    bấm Vuông tiếp để qua các trang của nó, Tròn để quay lại</td></tr>
+  <tr><td><b>Trainer</b></td><td><span class="k">Tam giác</span> từ trang nào cũng được: PLAYER, WEAPONS, VEHICLE, WORLD (story mode,
+    chỉ 01.002.001; hãy sao lưu save trước)</td></tr>
 </table>
 
 <h2 class="pb">4. Thiết lập khuyên dùng trên PS5 thường</h2>
@@ -180,25 +179,66 @@
   <tr><th style="width:17%">Generator</th><th>Là gì</th></tr>
   <tr><td><code>MOTION</code></td><td>Có sẵn, dùng motion vector của game; sinh một khung.</td></tr>
   <tr><td><code>FSR3</code></td><td>Optical flow và nội suy của AMD FSR 3.1 (MIT); sinh các khung thêm cho X3 / X4.</td></tr>
-  <tr><td><code>LSFG</code></td><td>LSFG 3.1 của Lossless Scaling; cần <code>Lossless.dll</code> của bạn (mục 1). Một khung sau mỗi
-    khung thật (x2), ở Output 1440P và 4K (ví dụ 1080p → 2160p). Chỉ dựa vào hình ảnh, không motion vector: HUD có thể hơi nhòe.</td></tr>
+  <tr><td><code>LSFG</code></td><td>LSFG 3.1 của Lossless Scaling, x2, ở Output 1440p và 4K (khoảng 1,75 ms mỗi khung sinh ra ở 4K).
+    Cần <code>Lossless.dll</code> của riêng bạn trong <code>/data/ps5-lsfg/</code> (FTP); thiếu nó thì phiên chỉ hiện khung thật.
+    Lựa chọn áp dụng ở lần mở game sau; mỗi phiên chạy một generator. Sinh từ hình ảnh thôi: HUD sạch nhất trong ba generator.
+    Tuning có <b>LSFG flow scale</b> (<code>AUTO</code> / <code>50%</code> / <code>75%</code> / <code>100%</code>, thấp hơn thì nhanh hơn, lần mở sau),
+    <b>LSFG in HDR</b> (thử nghiệm, mới kiểm trên PS5 thường) và <b>Character guard</b>, giữ nhân vật lấy từ khung thật cả khi
+    dùng LSFG. <code>/data/ps5-fg-f4t-no4k</code> giữ phiên LSFG ở Output 1440p.</td></tr>
 </table>
-<div class="note"><b>Mỗi phiên chơi một generator.</b> Hàng Generator (MOTION → FSR3 → LSFG) chọn generator cho
-  <b>lần mở sau</b>; các generator khác không được nạp, để dành bộ nhớ cho LSFG và Output 4K. Chọn FSR3 hoặc LSFG sẽ bật lại
-  hàng Frame gen. Tạo file qua FTP rồi mở lại game: <code>/data/ps5-fg-f4o-live</code> về cách cũ (MOTION nằm sẵn dưới FSR3,
-  hàng đổi ngay khi chơi), <code>/data/ps5-fg-f4t-no4k</code> giữ LSFG ở 1440P, <code>/data/ps5-fg-f4t-off</code> bỏ LSFG khỏi hàng.</div>
 
-<h2>6. Cài đặt đồ họa của game</h2>
+<h2 class="pb">6. Film, ống kính và xoá phông (WINDYLIGHTING)</h2>
+<p>Các trang film và ống kính làm theo mod PC (WindyFilm / VODKA 0.7.7, LMB 0.6.3): cùng danh sách và các hàng, 112 ống
+  kính với 17 kiểu, film stock và LUT, halation, film bloom, mist filter, vệt lens flare và hạt film. Hàng nào cũng áp dụng
+  ngay.</p>
+<p><b>Ánh sáng WINDY NATURAL 1.0</b> (WINDYLIGHTING › Lighting): chỉnh lại time cycle của chính game, dựa trên style của
+  NaturalVision Enhanced (NVE) bản PC.</p>
+<h3>Xoá phông (Depth of field)</h3>
+<table>
+  <tr><th style="width:22%">Hàng</th><th>Làm gì</th></tr>
+  <tr><td>Depth of field</td><td><code>CINEMATICS ONLY</code> (mặc định khi bật): chỉ làm mờ trong cutscene và các góc máy cinematic
+    của game; lúc chơi hình vẫn nét và không tốn thời gian GPU. <code>WHOLE GAME</code> làm mờ suốt, <code>OFF</code> tắt. Không cần
+    bấm gì: CINEMATICS ONLY tự bật khi góc máy cinematic của game nhận hình và tự tắt khi bạn chơi tiếp. Chọn một ống kính
+    khi đang OFF sẽ bật nó lên.</td></tr>
+  <tr><td>Bokeh theo ống kính</td><td>Ống nào có bokeh map (Helios 44-2, Petzval, ...) thì đốm sáng ngoài nét có hình của ống đó,
+    xoay theo trường ảnh nên xoáy dần ra các góc; ống khác cho đốm tròn. Anamorphic 2.00x kéo dài mọi đốm theo chiều dọc
+    và che mất độ xoáy: dùng 1.00x để thấy.</td></tr>
+  <tr><td>Focus</td><td><code>THE CHARACTER</code> (luôn là nhân vật của bạn, kể cả lệch tâm), <code>AUTO</code> (vật ở giữa; trong một
+    khung cinematic là thứ khung đặt ở giữa) hoặc một khoảng cách cố định.</td></tr>
+  <tr><td>Aperture · Blur amount</td><td>Số f nhỏ hơn thì mờ hơn, không bao giờ mở rộng hơn ống kính. Blur amount 1 giống bản PC.</td></tr>
+  <tr><td>Bokeh boost</td><td>Làm các đốm sáng trong vùng mờ sáng thành đĩa (OFF như bản PC).</td></tr>
+  <tr><td>DOF quality</td><td><code>QUARTER</code> làm mờ ở 1/4 độ phân giải output (960x540 khi 4K), khoảng +4,2 ms trên PS5
+    thường. <code>HALF</code>: viền và đốm mịn hơn, khoảng +10 ms. <code>AUTO</code>: HALF trên PS5 Pro, QUARTER trên PS5 thường.
+    Ở QUARTER tóc mảnh trên nền mờ có thể lấm tấm đốm sáng.</td></tr>
+</table>
+<figure>
+  <img src="../readme/fsr4/pc-lmb-windyfilm-4k-dlaa-5090.webp" alt="Bản PC: LMB + WindyFilm ở 4K DLAA" style="width:90%">
+  <figcaption>Mod PC mà các trang này làm theo (LMB + WindyFilm) ở 4K DLAA trên RTX 5090, cùng thiết lập với ảnh PS5 ở bìa
+    trừ film LUT (ở đây không có).</figcaption>
+</figure>
+<h3>Mỗi hiệu ứng tốn bao nhiêu</h3>
+<p>PS5 thường, timestamp GPU, trung bình 15 s khi nhân vật đứng yên. Một khung 40 fps có tất cả 25 ms, khung 30 fps có 33 ms.</p>
+<table>
+  <tr><th style="width:34%">Hiệu ứng</th><th>Render 1080p → output 4K</th><th>Render 1440p → output 4K (FSR4-SOLIZ)</th></tr>
+  <tr><td>Upscale FSR4</td><td>4,7 ms</td><td rowspan="2">5,6 ms tính cả Film LUT</td></tr>
+  <tr><td>Film LUT</td><td>+1,2</td></tr>
+  <tr><td>Hạt film</td><td>Even +0,3 / Fine +0,6 / Lab +0,5 đến +0,8</td><td>Even Strong +0,6</td></tr>
+  <tr><td>Halation</td><td>+0,9 đến +1,1</td><td>WRAP +1,0</td></tr>
+  <tr><td>Film bloom</td><td>+1,1 đến +1,2</td><td>+0,1 khi đã bật Halation</td></tr>
+  <tr><td>Mist filter</td><td>+0,8</td><td>Black 1/4 +0,7</td></tr>
+  <tr><td>Anamorphic streak</td><td>+0,7</td><td>UDS FLARE +0,7</td></tr>
+  <tr><td>Lens flare</td><td>+0,6</td><td>chưa đo</td></tr>
+  <tr><td>Sharpness</td><td>+0,5</td><td>chưa đo</td></tr>
+  <tr><td>Xoá phông</td><td>QUARTER +4,2 / HALF khoảng +10</td><td>QUARTER (WHOLE GAME) +3,9 / HALF chưa đo</td></tr>
+  <tr><td><b>Bật tất cả ở trên</b></td><td>—</td><td><b>8,6 ms</b> không tính xoá phông, <b>12,5 ms</b> với QUARTER</td></tr>
+</table>
+<h3>Xe bóng và menu cài đặt của game</h3>
 <ul>
-  <li><b>Upscaling › Graphics menu <code>ON</code></b> (lần mở sau): thêm tab ẩn <i>Graphics Settings</i> của game vào menu
-    Settings của chính game.</li>
-  <li><b>Upscaling › Game graphics <code>ON</code></b> (lần mở sau, PS5 thường): các trang riêng của payload - một <b>Graphics preset</b>
-    (<code>GAME</code>, <code>SERIES X</code>, <code>SERIES S</code>, <code>SERIES S LOW</code>) và một giá trị cho từng thiết lập, lưu trong
-    <code>/data/ps5-fg-game-graphics.txt</code>. Mọi hàng chỉ giảm nhẹ hơn giá trị gốc của game, trừ hai hàng
-    <code>SERIES X</code> nâng lên (bóng đổ ám màu, tầm xa của cỏ) sau khi đã kiểm tra bộ nhớ.</li>
-  <li><b>Đo một thay đổi:</b> tạo <code>/data/ps5-fg-patch-gfxprobe</code> rồi mở lại game. Khi đó mỗi thay đổi bạn làm trong tab
-    Graphics của game sẽ có một bản ghi trước / sau (fps thật, thời gian GPU, số draw) trong
-    <code>/data/ps5-framegen-logs/ps5-gfxset.txt</code>. Đứng yên khi đổi một hàng và chờ khoảng 10 s.</li>
+  <li><b>Xe bóng:</b> <span class="k">R3</span> + <span class="k">D-pad Lên</span> chuyển Off → Gloss → Very glossy → Mirror trên chính lớp
+    sơn xe; đường, người và nhà cửa giữ nguyên.</li>
+  <li><b>Menu Settings của game</b> có thêm các tab của ViceFX, do chính game vẽ: WindyLighting, WindyLighting advanced, VI-Patch và
+    ViceTuner, giống bản PC.</li>
+  <li><b>Tab Graphics settings của game được ẩn</b> trong 1.0.0 cho tới khi chứng minh được nó hoạt động.</li>
 </ul>
 
 <h2>7. Preset và file cài đặt</h2>
@@ -267,8 +307,6 @@
     đã được gửi trước khi mở game.</td></tr>
   <tr><td>Không có frame generation ở Render 1440P</td><td>Bình thường: frame generation cần render từ 1080p trở xuống. Chọn Render
     <code>1080P</code> (hoặc 720P) và mở lại game nếu hàng đó báo áp dụng ở lần mở sau.</td></tr>
-  <tr><td>Hàng Generator báo <i>LSFG could not start: is Lossless.dll in /data/ps5-lsfg?</i></td><td>Thiếu DLL nên chỉ có
-    khung thật (phiên LSFG không nạp MOTION). Chép DLL vào <code>/data/ps5-lsfg/</code> (mục 1) hoặc chọn MOTION / FSR3, rồi mở lại game.</td></tr>
   <tr><td>Một hàng báo áp dụng ở lần mở sau</td><td>Đóng hẳn game rồi mở lại.</td></tr>
   <tr><td>Game mở mà không có frame generation</td><td>Một bản vá khác đã chiếm chỗ của launch hook; log của loader ghi tên các mục cần tắt
     trong PS Patch System.</td></tr>

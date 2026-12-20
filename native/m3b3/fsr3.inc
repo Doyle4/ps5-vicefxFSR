@@ -183,6 +183,9 @@ static VkDescriptorSet g_fsr3_set_mv_prep[3] = {};
 static VkDescriptorSet g_fsr3_set_mv_prep_snap[3] = {};
 static bool g_fsr3_snap_ok = false;
 static uint64_t g_fsr3_snap_blocks = 0, g_fsr3_live_blocks = 0;
+/* option C: blocks whose render was above MOTION's ring - the block took it down with MOTION's pass 0 and pass 17 read
+ * that snapshot (no early snapshot for the frame: the base PS5) */
+static uint64_t g_fsr3_down_blocks = 0;
 static VkDescriptorSet g_fsr3_set_mv_skeys[3] = {};
 static VkDescriptorSet g_fsr3_set_mv_swrite[3] = {};
 /* UI motion's tile passes on this ring's vectors (mvfg.comp PASS 12, mvfg's layout): [s] reads dm[s] */
@@ -1646,9 +1649,24 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
 
         ps5vk_ps5_set_raw_view(g_mv_views[0], words[0]);
         ps5vk_ps5_set_raw_view(g_mv_views[1], words[1]);
-        uint32_t rw = 0, rh = 0;
-        if (!fg_render_size(words, &rw, &rh)) /* mvfg.inc: outside 256x144..FG_RW x FG_RH -> real frames */
+        uint32_t rw = 0, rh = 0, src = 0;
+        if (!fg_render_size(words, &rw, &rh, &src)) /* mvfg.inc: refused (fg_down.h fg_size_pick) -> real frames */
         {
+            g_fsr3_last_seq = ~0ull;
+            return false;
+        }
+        /* option C (THIET-KE-FGC-1440-1217.md 2): a render above MOTION's ring (src: MOTION's pass 0 takes it down) is
+         * read only through a taken-down snapshot - pass 17 at the slot's size - never by pass 11 (its rw x rh would be
+         * the ring's, not the image's). Without pass 17 or MOTION's pass 0 built: real frames, the row says NEEDS 1080P */
+        if (src != 0u && !(g_fsr3_snap_ok && g_fg_ready && g_fg_set_snap != VK_NULL_HANDLE))
+        {
+            static bool said = false;
+            if (!said)
+                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: render %ux%u above the %ux%u ring and no snapshot "
+                     "pass to take it down (pass 17 %s, MOTION %s): real frames only\n", g_fg_rw, g_fg_rh, FG_RW, FG_RH,
+                     g_fsr3_snap_ok ? "ok" : "not built", g_fg_ready ? "ready" : "not built");
+            said = true;
+            g_fg_size_blocked = true;
             g_fsr3_last_seq = ~0ull;
             return false;
         }
@@ -1741,9 +1759,30 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
          * there as well. Without one for that frame (base PS5, a Pro with PSSR off and no TAA mode, /data/ps5-fg-
          * noearlysnap) pass 11 reads the live images as before. */
         const VkDescriptorSet snap_set = x4 ? g_fsr3_set_mv_prep_snap_x4[next_slot] : g_fsr3_set_mv_prep_snap[next_slot];
-        const bool from_snap = g_fsr3_snap_ok && snap_set != VK_NULL_HANDLE && es_early(seq) &&
-                               g_fg_slot_seq[next_slot] == seq + 1ull && g_fg_slot_w[next_slot] != 0u &&
-                               g_fg_slot_h[next_slot] != 0u;
+        bool from_snap = g_fsr3_snap_ok && snap_set != VK_NULL_HANDLE && es_early(seq) &&
+                         g_fg_slot_seq[next_slot] == seq + 1ull && g_fg_slot_w[next_slot] != 0u &&
+                         g_fg_slot_h[next_slot] != 0u;
+        /* option C: a render above the ring with no early snapshot of frame seq+1 (the base PS5) - this block records
+         * MOTION's pass 0 itself, taking frame seq+1's live motion + depth down into its slot, then pass 17 reads that
+         * slot (1920x1080, motion in ring pixels, the -10000 marker kept). With an early snapshot es_record already took
+         * it down. Pass 0 writes MOTION's frame tag (0..2) and counts NaN / long in tags 9 / 11, as on a Pro with the
+         * early snapshot; no one reads tags 0..2 in an FSR3 block */
+        bool down = false;
+        if (src != 0u && !from_snap)
+        {
+            if (snap_set == VK_NULL_HANDLE)
+            {
+                g_fg_size_blocked = true;
+                g_fsr3_last_seq = ~0ull;
+                return false;
+            }
+            fg_push sp = {};
+            sp.seq = (uint32_t)seq;
+            sp.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u);
+            fg_snap_slot(cmd, seq + 1ull, sp, rw, rh, src); /* with its barrier: pass 17 reads the buffer next */
+            from_snap = down = true;
+            g_fsr3_down_blocks++;
+        }
         /* F5d: three generated frames - passes 24 / 21, which clear the third slot and level 1 as well */
         const int mv_pass = from_snap ? (x4 ? FSR3_P_MV_PREP_SNAP_X4 : FSR3_P_MV_PREP_SNAP)
                                       : (x4 ? FSR3_P_MV_PREP_X4 : FSR3_P_MV_PREP);
@@ -1753,19 +1792,26 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         {
             pc.rw = g_fg_slot_w[next_slot];
             pc.rh = g_fg_slot_h[next_slot];
-            g_fsr3_snap_blocks++;
+            if (!down)
+                g_fsr3_snap_blocks++;
         }
         else
             g_fsr3_live_blocks++;
         static int said_src = -1, said_n = 0;
-        if (said_src != (int)from_snap && said_n < 16)
+        const int src_kind = down ? 2 : (int)from_snap;
+        if (said_src != src_kind && said_n < 16)
         {
-            said_src = (int)from_snap;
+            said_src = src_kind;
             said_n++;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth %s\n",
-                 (unsigned long long)seq,
-                 from_snap ? "from the early snapshot (the copy MOTION reads, made in the game's stream)"
-                           : "from the game's live images (no early snapshot for this frame)");
+            if (down)
+                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth from a snapshot this "
+                     "block took down to %ux%u (render %ux%u is above the ring)\n", (unsigned long long)seq, rw, rh,
+                     g_fg_rw, g_fg_rh);
+            else
+                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth %s\n",
+                     (unsigned long long)seq,
+                     from_snap ? "from the early snapshot (the copy MOTION reads, made in the game's stream)"
+                               : "from the game's live images (no early snapshot for this frame)");
         }
 
         /* First block after startup / generator switch / missed frame: prime dm[next_slot] + cur luma pyramid

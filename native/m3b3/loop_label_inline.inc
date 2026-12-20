@@ -203,6 +203,7 @@ struct sw_ent
     char path[64];
     volatile int on;
     volatile int want; /* -1: nothing to write; 0 / 1: the menu set it, the housekeeping thread writes it */
+    volatile uint64_t ver; /* sw_stat_ver of its last stat (0: not there): a file's edits, seen off the frame path */
 };
 static sw_ent g_sw[SW_MAX];
 static volatile int g_sw_n = 0;
@@ -210,6 +211,12 @@ static volatile int g_sw_lock = 0;
 /* the housekeeping thread could not be started: then the switches are read and written right where they are used,
  * as before the cache (more file I/O on the worker, but a switch created over FTP still applies) */
 static volatile bool g_hk_failed = false;
+/* a file's version for sw_ver: its modification second and size (an edit saved twice in one second at the same size
+ * reads as one) */
+static uint64_t sw_stat_ver(const struct stat *st)
+{
+    return (uint64_t)st->st_mtime * 1000003ull + (uint64_t)st->st_size + 1ull;
+}
 static int sw_find(const char *path)
 {
     const int n = __atomic_load_n(&g_sw_n, __ATOMIC_ACQUIRE);
@@ -247,8 +254,21 @@ static bool sw_on(const char *path)
         return g_sw[i].on != 0;
     struct stat st;
     const bool on = stat(path, &st) == 0;
-    (void)sw_add(path, on ? 1 : 0);
+    const int j = sw_add(path, on ? 1 : 0);
+    if (j >= 0)
+        g_sw[j].ver = on ? sw_stat_ver(&st) : 0ull;
     return on;
+}
+/* a cached file's version (sw_stat_ver), changed by an edit; 0 while not there. Call sw_on first (it adds the path). */
+static uint64_t sw_ver(const char *path)
+{
+    if (__atomic_load_n(&g_hk_failed, __ATOMIC_ACQUIRE))
+    {
+        struct stat st;
+        return stat(path, &st) == 0 ? sw_stat_ver(&st) : 0ull;
+    }
+    const int i = sw_find(path);
+    return i >= 0 ? g_sw[i].ver : 0ull;
 }
 /* set it (a folder) or clear it: at once in the cache, on /data by the housekeeping thread */
 static void sw_set(const char *path, bool on)
@@ -294,6 +314,7 @@ static void *hk_thread(void *arg)
             {
                 struct stat st;
                 const int on = stat(g_sw[i].path, &st) == 0 ? 1 : 0;
+                g_sw[i].ver = on ? sw_stat_ver(&st) : 0ull;
                 if (__atomic_load_n(&g_sw[i].want, __ATOMIC_ACQUIRE) < 0) /* a write the menu asked for wins */
                     g_sw[i].on = on;
             }
@@ -353,6 +374,7 @@ static void start_hk_thread(void)
 #include "post_rcas.inc" /* FidelityFX RCAS sharpening + optional color/contrast polish (SDR + 10-bit HDR) */
 #endif
 #include "padhook.inc" /* remote camera control for unattended testing (/data/ps5-framegen-logs/ps5-fg-pad.txt) */
+#include "cargloss.inc" /* glossy cars by program swap (route C, private branch): R3 + Up, /data/ps5-fg-cargloss-* */
 
 static int64_t vo_pending(int32_t handle)
 {
@@ -465,6 +487,7 @@ __attribute__((target("avx2,clflushopt"))) static void frame_copy(void *dst, con
 
 #include "antilag.inc" /* Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-fg-antilag) */
 #include "menu.inc" /* the in-game menu: pad hook, the /data switches, blended into every shown frame while open */
+#include "stab.inc" /* the settings tab: the WindyFilm rows in the game's own Settings menu (/data/ps5-fg-stab) */
 
 /* ---- spacing of the flips inside one block (VRR-safe, no switch) ----
  * A block is the generated flip(s) and then the real one. They used to be submitted back to back and left to
@@ -1164,8 +1187,10 @@ static uint32_t f5d_poll(bool ok, uint32_t want, uint32_t n_max)
 #endif
 static void poll_live_switches(void)
 {
+    const tr_busy_probe busy_probe("the switches poll"); /* F8.5 (trainer.inc): a build in here (LSFG's, FSR3's, MOTION's) marks the launch busy */
     struct stat st;
     menu_poll(); /* the menu's changed values -> the switches read below (they apply at once) */
+    stab_poll(); /* the settings tab (stab.inc): the game's rows <-> the WindyFilm picks, its logs */
     uint32_t want = g_gens_auto;
     {
         const bool od = !sw_on("/data/ps5-fg-off-copy");
@@ -1511,6 +1536,7 @@ static void poll_live_switches(void)
     post_rcas_poll();
 #endif
     padhook_poll();
+    cg_poll(); /* cargloss.inc: the glossy-car mode, its tables and copies */
     antilag_poll();
 #if G6_FSR4_F4
     f4_poll();
@@ -1963,11 +1989,12 @@ static void inline_counters_append(void)
 #if G6_FSR3
     flog("/data/ps5-framegen-logs/ps5-lsfg-run.txt",
          "fsr3: %s (%s) ready %d fi_ready %d switches %llu blocks %llu generating %llu | luma %ux%u levels %d | "
-         "vectors: early snapshot %llu, live %llu (snapshot pass %s)\n",
+         "vectors: early snapshot %llu, live %llu, taken down %llu (snapshot pass %s)\n",
          g_fsr3_on ? "ON" : "off", g_fsr3_fi_ready ? "FI+OF" : "OF-only",
          (int)g_fsr3_ready, (int)g_fsr3_fi_ready, (unsigned long long)g_fsr3_switches,
          (unsigned long long)g_fsr3_blocks, (unsigned long long)g_fsr3_gen_blocks, FSR3_LW, FSR3_LH, FSR3_LEVELS,
-         (unsigned long long)g_fsr3_snap_blocks, (unsigned long long)g_fsr3_live_blocks, g_fsr3_snap_ok ? "ok" : "not built");
+         (unsigned long long)g_fsr3_snap_blocks, (unsigned long long)g_fsr3_live_blocks,
+         (unsigned long long)g_fsr3_down_blocks, g_fsr3_snap_ok ? "ok" : "not built");
 #endif
     post_rcas_counters_append();
 #endif

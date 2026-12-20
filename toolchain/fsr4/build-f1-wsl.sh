@@ -78,7 +78,7 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
   [ -f "$RUN14/f4nt/jobs.txt" ] || python3 "$F/make_teacher_chain.py" "$RUN14/f4nt" --keep-alpha --native-n
   [ -f "$RUN14/f4ut/jobs.txt" ] || python3 "$F/make_teacher_chain.py" "$RUN14/f4ut" --keep-alpha --native-n --ultra-4u
   [ -f "$RUN14/$F4_TEA/jobs.txt" ] || { echo "no teacher chains at $RUN14/$F4_TEA"; exit 1; }
-  for n in f4_exp f4_rcas f4_hist; do   # F4f: the exposure is one kernel (f4_exp_a + f4_exp_b up to F4e); F4l: RCAS; 2b
+  for n in f4_exp f4_rcas f4_hist f4_grain f4_hal f4_dofa f4_dofp f4_dofg f4_dofz f4_pass; do   # Step B: the depth of field's four; F4f: the exposure is one kernel (f4_exp_a + f4_exp_b up to F4e); F4l: RCAS; 2b; WindyFilm 5a: the grain template; 5b: halation and bloom; FILM-TAA: the TAA output's copy
     glslangValidator -V --target-env vulkan1.1 -o "$T/$n.spv" "$F/$n.comp" > /dev/null
     spirv-val --target-env vulkan1.1 "$T/$n.spv"
   done
@@ -108,6 +108,12 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
     elif grep -aqF 'F4t (LSFG beside FSR4)' "$M3/vk.bin"; then
       echo "the module holds the F4t code without G6_FSR4_LSFG=1"; exit 1
     fi
+    # the lighting switch's table (tclight.inc, gen_tc_table_h.py): private game data, there exactly when TC_TABLE asks
+    if [ -n "${TC_TABLE:-}" ]; then
+      grep -aqF 'tclight: step ' "$M3/vk.bin" || { echo "the module does not hold the lighting table (TC_TABLE)"; exit 1; }
+    elif grep -aqF 'tclight: step ' "$M3/vk.bin"; then
+      echo "the module holds a lighting table without TC_TABLE"; exit 1
+    fi
     echo "module F4 $(sha256sum "$M3/vk.bin" | cut -c1-8) ($(stat -c %s "$M3/vk.bin") bytes)"
   )
   # 2026-12-14: no SF_POOL_BYTES=0 any more - the AUTO pool (m3b3c.c, modregion.h m3_pool_auto): none on a base PS5 as
@@ -116,6 +122,8 @@ if [ "${G6_FSR4_F4:-0}" = 1 ]; then
   G6_FSR4_F1=0 VARIANT=120 NODLL=1 bash native/one/build.sh | tail -1
   mv native/one/ps5-fg.elf "native/one/$F4_OUT"
   [ -f native/one/ps5-fg-f0.elf ] && cp native/one/ps5-fg-f0.elf native/one/ps5-fg.elf
+  # 12-18: the module region against the Frame gen ON launch crash line (CI fails above it: native/tools/tests/run_region_check.sh)
+  python3 -I native/tools/region_check.py "native/one/$F4_OUT" || true
   echo "$F4_OUT $(sha256sum "native/one/$F4_OUT" | cut -c1-8) ($(stat -c %s "native/one/$F4_OUT") bytes)"
   exit 0
 fi
@@ -143,4 +151,6 @@ python3 -I "$F/gen_f1_h.py" "$RUN14" "$T" "$F/fsr4_f1_data.h" | head -1
 G6_FSR4_F1=1 SF_POOL_BYTES=0 VARIANT=120 bash native/one/build.sh | tail -1
 mv native/one/ps5-fg.elf native/one/$F1_OUT
 [ -f native/one/ps5-fg-f0.elf ] && cp native/one/ps5-fg-f0.elf native/one/ps5-fg.elf
+# 12-18: the module region against the Frame gen ON launch crash line (CI fails above it: native/tools/tests/run_region_check.sh)
+python3 -I native/tools/region_check.py native/one/$F1_OUT || true
 echo "$F1_OUT $(sha256sum native/one/$F1_OUT | cut -c1-8) ($(stat -c %s native/one/$F1_OUT) bytes)"

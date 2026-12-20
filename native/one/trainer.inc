@@ -7,6 +7,20 @@
  * Credits: trainer_rows.h. */
 #include "trainer_rows.h"
 
+static uint64_t tr_mono_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
+}
+/* F8.5: the jump waits for the launch to settle (trainer_rows.h tr_quiet_decide): what trainer_install read */
+static struct {
+    int pending, anchor_b;
+    pid_t pid;
+    uintptr_t base;
+    uint64_t thunk, ggt, shared, t0, next_log;
+} g_trp;
+static unsigned g_tr_spin_ms; /* F8.5: the last write's EB FE window, step 1 to step 3 */
+
 static void tr_hex(char *s, size_t cap, const uint8_t *b, size_t n) {
     size_t k = 0;
     for (size_t i = 0; i < n && k + 4 < cap; i++)
@@ -19,6 +33,7 @@ static int tr_write3(pid_t pid, uintptr_t at, const uint8_t *orig, const uint8_t
     struct tr_wstep st[3];
     if (tr_detour_steps(orig, patch, len, st) != 0)
         return -1;
+    const uint64_t t0 = tr_mono_ms();
     if (wr(pid, at + st[0].off, st[0].b, st[0].len) != 0)
         return -1; /* nothing changed (the read-back did not match) */
     sleep_ms(50);  /* every thread inside the first bytes has left them; new ones wait at +0 */
@@ -27,6 +42,7 @@ static int tr_write3(pid_t pid, uintptr_t at, const uint8_t *orig, const uint8_t
         (void)wr(pid, at, orig, 8);
         return -2;
     }
+    g_tr_spin_ms = (unsigned)(tr_mono_ms() - t0);
     return 0;
 }
 
@@ -63,7 +79,7 @@ static int tr_anchor(pid_t pid, uintptr_t base, uint32_t va, const uint8_t *want
     }
     uint8_t back[32];
     if (rd(pid, base + va, back, len) == 0 && !memcmp(back, patch, len)) {
-        out("trainer: detour in (3 steps)\n");
+        out("trainer: detour in (3 steps; the entry spun %u ms)\n", g_tr_spin_ms);
         return 1;
     }
     out("trainer: %s does not read back as written: no script tick\n", name);
@@ -199,24 +215,85 @@ static void trainer_install(pid_t pid, uintptr_t base) {
             return;
         }
     }
-    uint32_t fail = TR_FAIL_NONE, anchor = 0;
     if ((bound & TR_NEED_GATE) != TR_NEED_GATE) {
         out("trainer: PLAYER_PED_ID / IS_SCREEN_FADED_IN not found: a tick could do nothing - no script tick\n");
-        fail = TR_FAIL_GATE;
-    } else if (anchor_b) {
+        const uint32_t fail = TR_FAIL_GATE;
+        (void)wr(pid, shared + offsetof(struct tr_shared, fail), &fail, 4);
+        return;
+    }
+    /* F8.5: the jump goes in from trainer_install_poll, once the module says the launch has settled */
+    g_trp.pid = pid, g_trp.base = base, g_trp.thunk = thunk, g_trp.ggt = ggt, g_trp.shared = shared;
+    g_trp.anchor_b = anchor_b, g_trp.t0 = tr_mono_ms(), g_trp.next_log = 0, g_trp.pending = 1;
+    out("trainer: the script tick goes in once the launch has settled (F8.5: the module up 20 s, no compile or build "
+        "for 10 s, the game's reset closed, no LSFG build to come; at most %d s)\n",
+        TR_QUIET_WAIT_S);
+}
+
+/* F8.5: the anchor's checks, the jump, the module told (was the end of trainer_install) */
+static void tr_put_jump(void) {
+    const pid_t pid = g_trp.pid;
+    const uintptr_t base = g_trp.base;
+    const uint64_t shared = g_trp.shared;
+    uint32_t fail = TR_FAIL_NONE, anchor = 0;
+    if (g_trp.anchor_b) {
         /* anchor B: GET_GAME_TIMER replaced whole; its own id must be where it was measured */
+        uint8_t w[0x40];
         int at = -1;
-        const int c = rd(pid, base + TR_VA_GGT, win, 0x40) == 0 ? tr_find_id(win, 0x40, TR_GGT_ID, &at) : 0;
+        const int c = rd(pid, base + TR_VA_GGT, w, sizeof(w)) == 0 ? tr_find_id(w, sizeof(w), TR_GGT_ID, &at) : 0;
         if (c != 1 || at != 0x1a) {
             out("trainer: GET_GAME_TIMER at %#x does not carry its id at +0x1a: no script tick\n", TR_VA_GGT);
             fail = TR_FAIL_BYTES;
-        } else if (tr_anchor(pid, base, TR_VA_GGT, TR_GGT_BYTES, TR_GGT_LEN, ggt, "GET_GAME_TIMER", &fail))
+        } else if (tr_anchor(pid, base, TR_VA_GGT, TR_GGT_BYTES, TR_GGT_LEN, g_trp.ggt, "GET_GAME_TIMER", &fail))
             anchor = 2;
-    } else if (tr_anchor(pid, base, TR_VA_SCRIPT_CALL, TR_SC_BYTES, TR_SC_LEN, thunk, "script_call", &fail))
+    } else if (tr_anchor(pid, base, TR_VA_SCRIPT_CALL, TR_SC_BYTES, TR_SC_LEN, g_trp.thunk, "script_call", &fail))
         anchor = 1;
     (void)wr(pid, shared + offsetof(struct tr_shared, fail), &fail, 4);
     if (anchor && wr(pid, shared + offsetof(struct tr_shared, anchor), &anchor, 4) != 0)
         out("trainer: the tick is in but the module was not told (its State row says CLOCK ONLY)\n");
     if (anchor)
         out("trainer: script tick in (%s)\n", anchor == 2 ? "anchor B, GET_GAME_TIMER" : "anchor A, script_call");
+}
+
+static int trainer_install_pending(void) {
+    return g_trp.pending;
+}
+
+/* F8.5: from the payload's watch loop (ps5fg.c), every 0.5 s while the jump waits */
+static void trainer_install_poll(void) {
+    if (!g_trp.pending)
+        return;
+    if (proc_stopped(g_trp.pid) < 0) {
+        g_trp.pending = 0;
+        out("trainer: the game closed before the launch settled: no script tick\n");
+        return;
+    }
+    struct tr_shared sh;
+    memset(&sh, 0, sizeof(sh));
+    if (rd(g_trp.pid, g_trp.shared, &sh, sizeof(sh)) != 0 || sh.magic != TR_SHARED_MAGIC) {
+        g_trp.pending = 0;
+        out("trainer: the module's shared words could not be read again: no script tick\n");
+        return;
+    }
+    const uint64_t now = tr_mono_ms();
+    const double waited = (double)(now - g_trp.t0) / 1000.0;
+    const char *why = sh.quiet_why < TR_Q_COUNT ? TR_Q_NAMES[sh.quiet_why] : "(not a known reason)";
+    if (sh.quiet) {
+        g_trp.pending = 0;
+        out("trainer: the launch settled (%.1f s of waiting) - the tick's jump goes in now\n", waited);
+        tr_put_jump();
+        return;
+    }
+    if (now - g_trp.t0 >= (uint64_t)TR_QUIET_WAIT_S * 1000ull) {
+        g_trp.pending = 0;
+        const uint32_t fail = TR_FAIL_BUSY;
+        (void)wr(g_trp.pid, g_trp.shared + offsetof(struct tr_shared, fail), &fail, 4);
+        out("trainer: the launch did not settle within %d s (last: %s): no script tick this launch (Hour and Freeze "
+            "time work without it)\n",
+            TR_QUIET_WAIT_S, why);
+        return;
+    }
+    if (now >= g_trp.next_log) {
+        g_trp.next_log = now + 15000u;
+        out("trainer: the tick's jump waits: %s (%.0f s)\n", why, waited);
+    }
 }

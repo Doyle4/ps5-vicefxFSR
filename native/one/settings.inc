@@ -131,6 +131,7 @@ static const struct {
     {ST_G_SIZE, "render-720", "Upscaling > Render resolution: 720p"},
     {ST_G_SIZE, "upscale-keep", "Upscaling > Keep after restart: ON (the picks above come back at every launch)"},
     {ST_G_SIZE, "lodbias-auto", "Upscaling > Texture detail: AUTO (the game's texture LOD bias follows the render)"},
+    {ST_G_SIZE, "volres-auto-off", "leaves out issue 16's fix: Volumetrics Raymarch Res Unclamped is set below a 1440p render (live)"},
     {ST_G_SIZE, "profile-balanced", "launch render resolution: Balanced (58%, 2240x1260)"},
     {ST_G_SIZE, "profile-fast", "launch render resolution: Fast (55%, 2112x1188)"},
     {ST_G_SIZE, "profile-perf", "launch render resolution: Perf (52%, 1984x1116)"},
@@ -182,6 +183,7 @@ static const struct {
     {ST_G_OVERLAY, "menukey-hold", "Menu button HOLD 1 S: hold L1 + R1 + touchpad for 1 second to open / close the menu"},
     {ST_G_OVERLAY, "menukey-l3r3", "Menu button L3+R3: click L3 + R3 together to open / close the menu"},
     {ST_G_OVERLAY, "menukey-l3r3-hold", "Menu button L3+R3 HOLD: hold L3 + R3 together for 1 second to open / close the menu"},
+    {ST_G_OVERLAY, "menu-gamegfx", "Upscaling shows Game graphics (its pages) again in the place of Original game (menu, at the launch)"},
     {ST_G_OVERLAY, "fan-70", "F5f: Fan 70 C - the fan spins up from 70 C (held by the launcher / payload; none: AUTO, 77 C)"},
     {ST_G_OVERLAY, "fan-65", "F5f: Fan 65 C (lower: cooler and louder)"},
     {ST_G_OVERLAY, "fan-60", "F5f: Fan 60 C"},
@@ -239,7 +241,7 @@ static const struct {
     {ST_G_DIAG, "tr-anchor-b", "Trainer: the script tick in GET_GAME_TIMER instead of script_call (developer)"},
     {ST_G_DIAG, "tr-tp-direct", "Trainer: teleports through SET_ENTITY_COORDS instead of START_PLAYER_TELEPORT (developer)"},
     /* the ViceTuner port: native/one/lookhook.inc, m3b3/lookfx.inc, m3b3/menu_lk.inc (THIET-KE-VICETUNER-PORT.md 3.3) */
-    {ST_G_PATCH, "look", "LOOK & WORLD: the look tick goes in at the launch (the page sets it; its rows: ps5-fg-look.txt)"},
+    {ST_G_PATCH, "look", "the look tick goes in at the launch: a Look ON or an ORIGINAL GAME SETTINGS row off the game's own (look.txt)"},
 };
 /* a switch found in /data that is not in the list: its group by how its name starts */
 static const struct {
@@ -610,6 +612,8 @@ static void st_add_vp_list(void) {
 static void st_collect(void) {
     st_n = st_dropped = 0;
     for (size_t i = 0; i < sizeof(GP_PATCHES) / sizeof(GP_PATCHES[0]); i++) {
+        if (strcmp(GP_PATCHES[i].id, "fov-100") == 0)
+            continue; /* no switch of its own: the lens's own view brings it (patches.inc gp_fov100_wanted) */
         char name[ST_NAME_MAX + 1];
         snprintf(name, sizeof(name), "patch-%s", GP_PATCHES[i].id);
         (void)st_add(name, ST_G_PATCH, GP_PATCHES[i].name, 0);

@@ -70,16 +70,76 @@
 // 14 bits); word 22 (previous preExposure: the CPU writes 1, no kernel reads it - f4_rcas.comp declares it only) =
 // log2 of the exposure. The CPU reads them back with word 18 (8 blocks later), then writes its own words again for
 // the block's next use.
+//
+// WindyFilm PROMPT-5 step 1 (12-16), the k meter: with bit 8 of word 27 (the CPU sets it beside the mode for ONE block,
+// when a remote shot is asked - fsr4_f4.inc g_wfm) every sample's luminance goes to binding 3 as it was read: a
+// 128 x 128 picture of the game's colour before its tonemap, sample (x, y) at l[y * 128 + x], taken at
+// ((x + 0.5) / 128, (y + 0.5) / 128) of the image. Then l[16384] = 1 (written), l[16385] / l[16386] the colour's size,
+// l[16387] the exposure after this frame, l[16388] the frame's arithmetic mean, l[16389] log2 of its geometric mean
+// (-99: too little lit). The PC pairs it with the frame shown (ps5-fsr4-lite p2/ps5/wf_kmeter.py) to find the value
+// that comes out at 18 % of white - the k the film should take at that hour. Without the bit nothing is written: the
+// exposure is the same, bit for bit.
+//
+// Flicker diagnostic (12-17, FABLE-FLICKER-1217 section 3 item 0): with bit 9 of word 27 (the CPU sets it while
+// /data/ps5-fg-fsr4-flk is there, and only with the meter's buffer) this kernel also reads, at the same 128 x 128
+// places, the game's TAA output (binding 5: with "Game TAA under FSR4" = RUN it holds this frame's TAA picture - our
+// block has not written it yet) and the chain's history (binding 4: the LAST frame's model colour, mu-law of colour x
+// the exposure before this frame - texel 0 as this kernel finds it, f4_hist.comp rescales it only after this kernel),
+// and writes each one's raw, unsmoothed arithmetic mean and weighted log2 mean (the same rule as the input's) into a
+// 512-frame ring behind the meter's samples (FLK_BASE, FLK_STRIDE floats a frame, at the block's frame number, word
+// 31): [0] the frame number's bits [1] [2] the input's arithmetic mean and log2 mean [3] [4] the TAA output's [5] [6]
+// our output of the frame before (history / exposure before) [7] the exposure before [8] the exposure after [9] the
+// input's summed weight [10] 1 (written last). Nothing else changes: the exposure, the state and word 27 come out the
+// same, bit for bit; without the bit nothing more is read or written.
+//
+// Fix 1, the game's per-frame pre-exposure (12-17, FABLE-PREEXP-1217): the game stores each frame divided by a scale
+// A_t that changes on single frames (a 32-frame cycle in a frozen world, up to 1.16 stops); its TAA and its post follow
+// it frame by frame, our history blends frames of different scale - a whole-frame grey pumping after the game's post.
+// With bit 10 of word 27 this kernel estimates the change of the frame's scale against the LAST frame's input (fx2;
+// fx1 used our history, a feedback loop): per sample of the 128 x 128, d = log2(input / last input) (neither near
+// black nor a highlight in either frame), a 64-bin histogram of 1/16 stop, its median g, the share q within +-5/32
+// stop of it; gate N >= 4096, q >= 0.5, no reset, no meter frame. p (texel 10) integrates g outside a 0.03-stop
+// deadband and leaks to 0 at 1/32 a frame; pre = 2^p. Bit 12 (mode 2, the
+// gain lock, fix 3): g = the input's unweighted log2 mean instead, used only outside a 3 % deadband. Bit 11 applies
+// it: word 21 (preExposure, byte 84 - the chain's kernels take exposure / preExposure in and out) = pre, state texel 7
+// = pre (the RCAS and halation passes read it there: with the depth of field the first RCAS pass has a CPU copy of
+// the UBO), and the exposure meter skips its update on a frame more than 0.05 stop off. Without bit 11 texel 7 = 1 and
+// word 21 is the CPU's 1: the picture is bit-identical. The ring gets [11] g [12] q [13] pre [14] N. Word 27 bit 28: pre
+// differed from 1 by more than 1 %.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform texture2D src;
 layout(set = 0, binding = 1, r32f) uniform image2D state;
 layout(set = 0, binding = 2, std430) buffer U
 {
-    uint w[28];
+    uint w[32]; // 28..31: WindyFilm's words; word 31 the block's frame (the diagnostic's ring index)
 } ubo;
+layout(set = 0, binding = 3, std430) buffer M
+{
+    float l[];
+} meter;
+layout(set = 0, binding = 4) uniform texture2D hist;                  // the diagnostic: the chain's history
+layout(set = 0, binding = 5, rgba16f) uniform readonly image2D taa_out; // the diagnostic: the game's TAA output
 shared float part[1024];
 shared float lpart[64];
 shared float wpart[64];
+shared float dsum[6][64]; // the diagnostic: TAA output (sum, log sum, weight), our last output (the same)
+shared uint hb[64 * 64];  // fix 1: a row of 64 bins (1/16 stop of input / history) per invocation
+shared uint cb[64];       // fx-crash 12-18: the rows merged - invocation t adds bin column t (was invocation 0 alone)
+shared float gpart[64];   // fix 3: the input's unweighted log2 sum...
+shared float gnpart[64];  // ...and its count
+
+const float PRE_BIN = 16.0;      // bins a stop
+const float PRE_LO = -2.0;       // the histogram's range in stops: -2 .. 2
+const uint PRE_MIN_N = 4096u;    // valid samples for an estimate
+const float PRE_MIN_Q = 0.5;     // share within +-5/32 stop of the median
+const float PRE_NORMAL = 0.10;   // stops: a normal frame (the baseline follows it)
+const float PRE_HOLD = 16.0;     // frames the baseline stands still for an outlier
+const float PRE_LEAK = 1.0 / 32.0; // stops a frame after that
+const float PRE_LOCK_DB = 0.043; // fix 3's deadband (3 %)
+
+const uint FLK_BASE = 128u * 128u + 8u; // floats: after the meter's samples and its 8 words
+const uint FLK_N = 512u;
+const uint FLK_STRIDE = 16u;
 
 const float K = 0.075;                    // mode 0: target = K / geometric mean
 const float LO = -12.0;                   // log2 luminance where a sample starts to count...
@@ -103,6 +163,12 @@ bool finite(float v)
     return !isnan(v) && !isinf(v);
 }
 
+// a positive finite value, else 1
+float wf_pos(float v)
+{
+    return v > 0.0 && !isinf(v) ? v : 1.0;
+}
+
 // F2b's formula on the arithmetic mean (STEP and SMOOTH F7C)
 float f2b(float sm)
 {
@@ -117,6 +183,8 @@ void main()
         return;
     const int t = int(gl_GlobalInvocationID.y) * 8 + int(gl_GlobalInvocationID.x);
     const ivec2 s = textureSize(src, 0);
+    const bool met = (ubo.w[27] & 0x100u) != 0u; // read before the barrier; invocation 0 rewrites word 27 after it
+    const bool flk = (ubo.w[27] & 0x200u) != 0u; // the flicker diagnostic (read before the barrier, as met)
     float lsum = 0.0, wsum = 0.0;
     for (int k = 0; k < 16; k++)
     {
@@ -134,6 +202,8 @@ void main()
                 if (!(l >= 0.0) || isinf(l)) // NaN, negative, infinite: not light
                     l = 0.0;
                 l = min(l, 65504.0);
+                if (met)
+                    meter.l[(p.y * 4 + j) * 128 + p.x * 4 + i] = l;
                 sum += l;
                 if (l > 1.0 / 4096.0) // 2^LO: below it the weight is 0 (and log2(0) is not a number)
                 {
@@ -148,6 +218,92 @@ void main()
     }
     lpart[t] = lsum;
     wpart[t] = wsum;
+    if (flk)
+    {
+        const float ev0 = imageLoad(state, ivec2(0, 0)).r; // the exposure the history was stored at
+        const ivec2 so = imageSize(taa_out);
+        const ivec2 sh = textureSize(hist, 0);
+        const float ie = ev0 > 0.0 && !isinf(ev0) ? 1.0 / ev0 : 1.0;
+        float a[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for (int k = 0; k < 256; k++)
+        {
+            const int n = t * 256 + k;
+            const vec2 f = (vec2(ivec2(n & 127, n >> 7)) + vec2(0.5)) * (1.0 / 128.0);
+            const ivec2 qo = clamp(ivec2(f * vec2(so)), ivec2(0), so - ivec2(1));
+            const ivec2 qh = clamp(ivec2(f * vec2(sh)), ivec2(0), sh - ivec2(1));
+            const vec3 co = imageLoad(taa_out, qo).rgb;
+            const vec3 m = texelFetch(hist, qh, 0).rgb;
+            const vec3 ch = max(exp2(m * (8.51788 * 1.4426950409)) - 1.0, vec3(0.0)) * (ie / 150.0);
+            const float lv[2] = float[2](dot(co, vec3(0.2126, 0.7152, 0.0722)), dot(ch, vec3(0.2126, 0.7152, 0.0722)));
+            for (int j = 0; j < 2; j++)
+            {
+                float l = lv[j];
+                if (!(l >= 0.0) || isinf(l))
+                    l = 0.0;
+                l = min(l, 65504.0);
+                a[j * 3] += l;
+                if (l > 1.0 / 4096.0)
+                {
+                    const float g2 = log2(l);
+                    const float w2 = smoothstep(LO, HI, g2);
+                    a[j * 3 + 1] += w2 * g2;
+                    a[j * 3 + 2] += w2;
+                }
+            }
+        }
+        for (int j = 0; j < 6; j++)
+            dsum[j][t] = a[j];
+    }
+    // fix 1 (fx2): this frame's input against the LAST frame's input at the same 128 x 128 places (this invocation's
+    // 256), kept in the meter's buffer at l[y * 128 + x] - the k meter's own layout and values, so a meter frame
+    // writes the same numbers (that frame is not estimated). fx1 compared with our history, whose level our own pre
+    // sets: a feedback loop that wandered 1.6 stops on the console. Input against input sees only the game's change.
+    const bool pest = (ubo.w[27] & 0x400u) != 0u;
+    const bool plock = (ubo.w[27] & 0x1000u) != 0u;
+    if (pest)
+    {
+        for (int i = 0; i < 64; i++)
+            hb[t * 64 + i] = 0u;
+        float gs = 0.0, gn = 0.0;
+        for (int k = 0; k < 256; k++)
+        {
+            const int n = t * 256 + k;
+            const vec2 f = (vec2(ivec2(n & 127, n >> 7)) + vec2(0.5)) * (1.0 / 128.0);
+            const ivec2 qi = clamp(ivec2(f * vec2(s)), ivec2(0), s - ivec2(1));
+            float l = dot(texelFetch(src, qi, 0).rgb, vec3(0.2126, 0.7152, 0.0722));
+            if (!(l >= 0.0) || isinf(l))
+                l = 0.0;
+            l = min(l, 65504.0);
+            const float lp = meter.l[n];
+            meter.l[n] = l;
+            if (l > 1.0 / 16384.0)
+            {
+                gs += log2(l);
+                gn += 1.0;
+            }
+            // neither near black (noise) nor a highlight (clipped, or a lamp that changes by itself), in both frames
+            if (plock || !(l > 1.0 / 4096.0 && lp > 1.0 / 4096.0 && l < 0.125 && lp < 0.125))
+                continue;
+            const float d = clamp(log2(l / lp), PRE_LO, -PRE_LO - 1.0 / 1024.0);
+            if (isnan(d))
+                continue;
+            hb[t * 64 + int((d - PRE_LO) * PRE_BIN)] += 1u;
+        }
+        gpart[t] = gs;
+        gnpart[t] = gn;
+    }
+    barrier();
+    // fx-crash 12-18: the 64 rows merged in parallel, invocation t taking bin t - the same integer sums in the same order
+    // as invocation 0's old 64 x 64 loop into a private uint c[64], which made the kernel 2x the SPIR-V and its compile
+    // ~2 s (the compiler unrolled 4096 shared loads and indexed c[] through ladders). pest / plock are the UBO's:
+    // uniform, so every invocation reaches both barriers
+    if (pest && !plock)
+    {
+        uint v = 0u;
+        for (int i = 0; i < 64; i++)
+            v += hb[i * 64 + t];
+        cb[t] = v;
+    }
     barrier();
     if (t != 0)
         return;
@@ -177,13 +333,93 @@ void main()
     const bool fresh = tag != build || !finite_pos(ev);
     const bool reset = fresh || ubo.w[18] != 0u || !(sm > 0.0) || !(anchor > 0.0) || isinf(sm) || isinf(anchor) ||
                        !finite(lg) || !(mv == 0.0 || mv == 1.0 || mv == -1.0);
+    // fix 1: this frame's scale against the baseline
+    const bool papply = pest && (ubo.w[27] & 0x800u) != 0u;
+    float ps = imageLoad(state, ivec2(8, 0)).r;   // the baseline s
+    float ph = imageLoad(state, ivec2(9, 0)).r;   // the hold, frames
+    if (reset || !finite(ps) || abs(ps) > 4.0 || !(ph >= 0.0 && ph <= PRE_HOLD))
+        ps = 0.0, ph = 0.0;
+    float pg = -99.0, pq = 0.0, pn = 0.0, pre = 1.0;
+    bool pok = false;
+    if (pest)
+    {
+        if (plock)
+        {
+            float gs = 0.0, gn = 0.0;
+            for (int i = 0; i < 64; i++)
+                gs += gpart[i], gn += gnpart[i];
+            pn = gn;
+            pq = 1.0;
+            pg = gn > 0.0 ? gs / gn : -99.0;
+            pok = gn >= float(PRE_MIN_N) && finite(pg) && !reset;
+        }
+        else
+        {
+            uint nn = 0u;
+            for (int b = 0; b < 64; b++)
+                nn += cb[b];
+            pn = float(nn);
+            if (nn > 0u)
+            {
+                const uint half_n = nn / 2u;
+                uint below = 0u;
+                int m = 0;
+                while (m < 63 && below + cb[m] <= half_n)
+                    below += cb[m++];
+                pg = PRE_LO + (float(m) + (float(half_n - below) + 0.5) / float(max(cb[m], 1u))) / PRE_BIN;
+                uint w5 = 0u;
+                for (int b = max(m - 2, 0); b <= min(m + 2, 63); b++)
+                    w5 += cb[b];
+                pq = float(w5) / float(nn);
+            }
+            pok = nn >= PRE_MIN_N && pq >= PRE_MIN_Q && finite(pg) && !reset;
+        }
+        if (plock)
+        {
+            if (pok)
+            {
+                const float e = pg - ps;
+                if (abs(e) <= PRE_NORMAL)
+                    ps += e / 16.0, ph = 0.0;
+                else if (ph < PRE_HOLD)
+                    ph += 1.0;
+                else
+                    ps += clamp(e, -PRE_LEAK, PRE_LEAK);
+                const float off = pg - ps;
+                pre = abs(off) <= PRE_LOCK_DB ? 1.0 : exp2(clamp(off, -2.0, 2.0));
+            }
+        }
+        else
+        {
+            // fx2: g is the median change of the game's scale since the last frame (input against input). p, the
+            // frame's scale in stops (texel 10), integrates it: a one-frame dip is followed exactly and undone the
+            // frame after; p leaks to 0 at 1/32 a frame (a slow drift of p is harmless: the chain blends over a few
+            // frames and the post takes the same p back out). Texel 11 = the last g used (for the log). A frame the
+            // gate refuses, or a meter frame, adds nothing.
+            float pp = imageLoad(state, ivec2(10, 0)).r;
+            if (reset || !finite(pp) || abs(pp) > 2.0)
+                pp = 0.0;
+            // a deadband of 0.03 stop: the per-frame noise of the median in motion does not walk p (the game's dips
+            // are 0.14 stop and more); pre = 2^p, the kernels' exposure / pre takes the input back by 2^-p
+            const float dr = pok && !met && abs(pg) > 0.03 ? pg : 0.0;
+            pp = clamp((pp + dr) * (1.0 - 1.0 / 32.0), -2.0, 2.0);
+            pre = exp2(pp);
+            const float pb = dr;
+            imageStore(state, ivec2(10, 0), vec4(pp));
+            imageStore(state, ivec2(11, 0), vec4(pb));
+        }
+    }
+    // the exposure meter skips a frame of another scale (only when it is applied: else bit for bit as before)
+    const bool pskip = papply && pok && abs(log2(pre)) > 0.05;
     if (!(mean >= 0.0) || isinf(mean))
         mean = reset ? 0.0 : sm;
-    sm = reset ? mean : mix(sm, mean, 0.125);
+    if (!pskip)
+        sm = reset ? mean : mix(sm, mean, 0.125);
     // the geometric mean: with too little lit (a black frame) it keeps its value, or starts where the target is 1
     const bool lit = gw >= MIN_W && finite(gl);
     const float g = lit ? gl / gw : (reset ? log2(K) : lg);
-    lg = reset ? g : lg + (g - lg) * 0.125;
+    if (!pskip)
+        lg = reset ? g : lg + (g - lg) * 0.125;
     // mode 0's target, also HOLD's start
     float target = clamp(K * exp2(-lg), T_MIN, T_MAX);
     if (!finite_pos(target))
@@ -266,11 +502,51 @@ void main()
     imageStore(state, ivec2(4, 0), vec4(lg));
     imageStore(state, ivec2(5, 0), vec4(moving ? (dir < 0.0 ? -1.0 : 1.0) : 0.0));
     imageStore(state, ivec2(6, 0), vec4(finite_pos(ev_before) ? ev_before : ev));
+    const float pre_used = papply ? pre : 1.0;
+    imageStore(state, ivec2(7, 0), vec4(pre_used));
+    imageStore(state, ivec2(8, 0), vec4(ps));
+    imageStore(state, ivec2(9, 0), vec4(ph));
+    if (papply)
+        ubo.w[21] = floatBitsToUint(pre);
     // i6b: what this frame did, for the CPU's log (see the header)
     const float lgl = finite(lg) ? clamp(lg, -60.0, 60.0) : 0.0;
     const float sml = sm > 0.0 && !isinf(sm) ? clamp(log2(sm), -60.0, 60.0) : -60.0;
     const uint hg = (packHalf2x16(vec2(lgl, 0.0)) & 0xffffu) >> 2;
     const uint ha = (packHalf2x16(vec2(sml, 0.0)) & 0xffffu) >> 2;
     ubo.w[22] = floatBitsToUint(finite_pos(ev) ? log2(ev) : -99.0);
-    ubo.w[27] = 0x80000000u | (moving ? 0x40000000u : 0u) | (ev != ev_before ? 0x20000000u : 0u) | hg | (ha << 14);
+    if (met)
+    {
+        meter.l[16385] = float(s.x);
+        meter.l[16386] = float(s.y);
+        meter.l[16387] = ev;
+        meter.l[16388] = mean;
+        meter.l[16389] = lit ? g : -99.0;
+        meter.l[16384] = 1.0;
+    }
+    if (flk)
+    {
+        float d[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for (int i = 0; i < 64; i++)
+            for (int j = 0; j < 6; j++)
+                d[j] += dsum[j][i];
+        const uint b = FLK_BASE + (ubo.w[31] % FLK_N) * FLK_STRIDE;
+        meter.l[b + 10u] = 0.0;
+        meter.l[b + 0u] = uintBitsToFloat(ubo.w[31]);
+        meter.l[b + 1u] = mean;
+        meter.l[b + 2u] = gw > 0.0 && finite(gl) ? gl / gw : -99.0;
+        meter.l[b + 3u] = d[0] * (1.0 / 16384.0);
+        meter.l[b + 4u] = d[2] > 0.0 ? d[1] / d[2] : -99.0;
+        meter.l[b + 5u] = d[3] * (1.0 / 16384.0);
+        meter.l[b + 6u] = d[5] > 0.0 ? d[4] / d[5] : -99.0;
+        meter.l[b + 7u] = ev_before;
+        meter.l[b + 8u] = ev;
+        meter.l[b + 9u] = gw;
+        meter.l[b + 11u] = pg;
+        meter.l[b + 12u] = pq;
+        meter.l[b + 13u] = pre;
+        meter.l[b + 14u] = pn;
+        meter.l[b + 10u] = 1.0;
+    }
+    ubo.w[27] = 0x80000000u | (moving ? 0x40000000u : 0u) | (ev != ev_before ? 0x20000000u : 0u) |
+                (abs(pre - 1.0) > 0.01 ? 0x10000000u : 0u) | hg | (ha << 14);
 }

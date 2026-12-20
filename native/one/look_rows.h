@@ -127,7 +127,8 @@ enum
     LK_FAIL_BYTES,     /* the site's bytes are not the expected ones */
     LK_FAIL_WRITE,     /* the write into the game's code failed (put back) */
     LK_FAIL_ELSEWHERE, /* the site already jumps somewhere else */
-    LK_FAIL_MODULE     /* the module's file or marks were not found */
+    LK_FAIL_MODULE,    /* the module's file or marks were not found */
+    LK_FAIL_BUSY       /* F8.5: the launch did not settle within TR_QUIET_WAIT_S (trainer_rows.h): no jump this launch */
 };
 static inline int lk_thunk_format(char *buf, size_t cap, uint64_t thunk, uint64_t shared)
 {

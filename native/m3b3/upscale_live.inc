@@ -48,7 +48,15 @@
  *     10 inside it did not take the mode: the log says so). The menu shows the sizes running now and "switching"
  *     while a mode waits (ul_menu_state).
  *  4. The apply hook (mvview.inc) compares the upscaler's sizes +0x44..+0x50 before each call: a change is a camera
- *     cut for frame generation (no frame generated across it), and the worker logs the sizes. */
+ *     cut for frame generation (no frame generated across it), and the worker logs the sizes.
+ *  5. Issue #16 (volres.h): while the wanted render is below 1440p, the game's VolumetricsRaymarchResolutionUnclamped
+ *     (settings manager +0xdac) is set to 1 right before the render switch's reset, and put back to 0 (only if we
+ *     wrote it and it is still 1) on the way back; edge-triggered, so the game's Graphics tab keeps the last word.
+ *     /data/ps5-fg-volres-auto-off (live) leaves it out. i16b: while Frame gen's first build of the session (LSFG /
+ *     FSR3) is still to come or running, the 1 waits and goes in right before the first render reset asked after the
+ *     build (the FG ON launch: its 4K output reset) - never in the launch's reset then (CE-108255-1 with NH9iG, 12-18). */
+
+#include "volres.h" /* point 5: the pure rule and the settings manager's place (tests/volres_test.cpp) */
 
 #define UL_SLOT10 (MV_VT_FALLBACK + 10ull * 8ull)
 #define UL_SLOT10_ORIG (GAME_BASE + 0x62eadc0ull)
@@ -457,6 +465,62 @@ static bool ul_request_reset(const char *why, bool say)
          (unsigned long long)__atomic_load_n(&g_ul_s10_calls, __ATOMIC_ACQUIRE),
          (unsigned long long)__atomic_load_n(&g_ul_s10_reset_calls, __ATOMIC_ACQUIRE));
     return true;
+}
+
+/* F8.4: before one of our pipeline compiles (FSR4's chain and film kernels; LSFG's build waits in f4t_poll). Every
+ * LSFG / FSR4 launch crash on the console (8 kernel reports 12-17: a game thread's SYSTEM_XO_VIOLATION at eboot
+ * 0x15f1c4b reading 0x8e23bd0) came while a compile of ours ran beside the game's own reset (the launch's render
+ * switch). Waits while the reset is asked for or running (the game's two bytes; slot-10 calls inside a reset count as
+ * running), then until UL_GATE_QUIET_MS have passed since it was last seen open; our own request not yet counted by
+ * ul_poll counts as open once at entry (ul_poll runs on this thread, so the loop never waits on it). Bounded. Returns
+ * the ms waited (0: nothing open) */
+#define UL_GATE_QUIET_MS 2000ull
+#define UL_GATE_MAX_MS 12000ull
+static uint64_t g_ul_gate_open_t = 0; /* tsc: a gate last saw the reset open */
+static uint64_t g_ul_gate_s10 = 0;
+static bool g_ul_gate_init = false;
+static uint64_t ul_compile_gate(const char *what)
+{
+    const uint64_t t0 = tsc();
+    if (!g_ul_gate_init)
+    {
+        g_ul_gate_init = true;
+        g_ul_gate_s10 = __atomic_load_n(&g_ul_s10_reset_calls, __ATOMIC_ACQUIRE);
+    }
+    const bool req0 = g_ul_req_open;
+    if (req0)
+        g_ul_gate_open_t = t0;
+    bool bytes0 = false, first = true;
+    for (;;)
+    {
+        const uint64_t now = tsc();
+        const bool bytes = *(volatile uint8_t *)(uintptr_t)UL_RESET_PENDING != 0 ||
+                           *(volatile uint8_t *)(uintptr_t)UL_IN_RESET != 0;
+        const uint64_t s10 = __atomic_load_n(&g_ul_s10_reset_calls, __ATOMIC_ACQUIRE);
+        if (first)
+            bytes0 = bytes;
+        first = false;
+        if (bytes || s10 != g_ul_gate_s10)
+        {
+            g_ul_gate_open_t = now;
+            g_ul_gate_s10 = s10;
+        }
+        const uint64_t ms = TSC_NS(t0, now) / 1000000ull;
+        if (!bytes && (g_ul_gate_open_t == 0 || TSC_NS(g_ul_gate_open_t, now) / 1000000ull >= UL_GATE_QUIET_MS))
+        {
+            if (ms > 0)
+                flog(UL_LOG, "compile gate (%s): waited %llu ms for the game's reset (open at entry: our request %d, "
+                             "bytes %d)\n", what, (unsigned long long)ms, req0 ? 1 : 0, bytes0 ? 1 : 0);
+            return ms;
+        }
+        if (ms >= UL_GATE_MAX_MS)
+        {
+            flog(UL_LOG, "compile gate (%s): the game's reset still open after %llu ms (bytes %d) - compiling anyway\n",
+                 what, (unsigned long long)ms, bytes ? 1 : 0);
+            return ms;
+        }
+        usleep(5000);
+    }
 }
 
 /* F4r (P2): one reset of the game's with the mode unchanged - the same images remade at the same size, the way a
@@ -1259,6 +1323,129 @@ static void ul_fxo_check(void)
     }
 }
 
+/* point 5 (issue #16): VolumetricsRaymarchResolutionUnclamped below a 1440p render */
+#define UL_FLAG_VOLRES_OFF "/data/ps5-fg-volres-auto-off"
+static struct vr_state g_ul_vr = {};
+static volatile bool g_ul_vr_holds = false; /* worker -> gfxset's "in effect" check */
+
+static bool ul_volres_holds(void) { return __atomic_load_n(&g_ul_vr_holds, __ATOMIC_ACQUIRE); }
+#define GS_VOLRES_HOLDS() ul_volres_holds() /* gfxset.inc (included later) */
+
+/* the game's settings manager through its holder; 0 if anything is off (said once) */
+static uint64_t ul_volres_mgr(void)
+{
+    static bool said = false;
+    const uint64_t hp = GAME_BASE + VR_VA_HOLDER;
+    uint64_t holder = 0, mgr = 0;
+    if (ul_mem_ok(hp, 8, 1))
+        holder = ul_q(hp);
+    if (holder && !(holder & 7) && ul_mem_ok(holder, 16, 1))
+        mgr = ul_q(holder + 8);
+    if (mgr && !(mgr & 7) && ul_mem_ok(mgr, 8, 1) && ul_q(mgr) == GAME_BASE + VR_VA_MGR_VT &&
+        ul_mem_ok(mgr + VR_OFF_UNCLAMPED, 1, 3))
+        return mgr;
+    if (!said)
+    {
+        said = true;
+        flog(UL_LOG, "upscale: volumetrics: the game's settings manager was not found (holder %#llx, object %#llx): "
+                     "VolumetricsRaymarchResolutionUnclamped left alone\n",
+             (unsigned long long)holder, (unsigned long long)mgr);
+    }
+    return 0;
+}
+
+#if G6_FSR4_F4 && G6_FSR4_FG
+static bool f4s_build_open(void); /* fsr4/fsr4_f4s.inc (included later): FSR3's first build still to come or running */
+#if G6_FSR4_LSFG
+static bool f4t_build_open(void); /* fsr4/fsr4_f4t.inc (included later): LSFG's */
+#endif
+#endif
+/* i16b: Frame gen's first build of the session (LSFG / FSR3) still to come or running, with Frame gen asked - its name,
+ * or nullptr (Frame gen OFF, MOTION, or the build done / not this session) */
+static const char *ul_fg_build_open(void)
+{
+#if G6_FSR4_F4 && G6_FSR4_FG
+#if G6_FSR4_LSFG
+    if (f4t_build_open())
+        return "LSFG";
+#endif
+    if (f4s_build_open())
+        return "FSR3";
+#endif
+    return nullptr;
+}
+
+/* the worker, after the wanted mode is taken and before the reset it asks for: the edge rule of volres.h, behind
+ * Frame gen's first build (i16b, vr_step_fg) */
+static void ul_volres_poll(uint32_t m)
+{
+    static int said_off = -1;
+    const bool off = sw_on(UL_FLAG_VOLRES_OFF);
+    if ((int)off != said_off)
+    {
+        if (off || said_off == 1)
+            flog(UL_LOG, "upscale: volumetrics: auto %s (" UL_FLAG_VOLRES_OFF ")\n", off ? "OFF" : "on again");
+        said_off = (int)off;
+    }
+    const uint32_t h = vr_height(m & 0xfu, g_ul_boot_rh);
+    const bool target = !off && h > 0u && h < VR_MIN_H;
+    if (target == g_ul_vr.on && !g_ul_vr.deferred)
+        return;
+    const uint64_t mgr = ul_volres_mgr();
+    if (!mgr)
+        return; /* not found: the state stays, tried again at the next poll */
+    /* i16b: the reset this poll asks for (ul_poll below, ul_request_reset's own byte checks), none open */
+    const bool reset_next = !g_ul_req_open && m != g_ul_applied &&
+                            *(volatile uint8_t *)(uintptr_t)UL_RESET_PENDING == 0 &&
+                            *(volatile uint8_t *)(uintptr_t)UL_IN_RESET == 0;
+    const char *fg = ul_fg_build_open();
+    static uint64_t t0 = 0;
+    const uint64_t now = tsc();
+    if (!t0)
+        t0 = now;
+    const bool was_deferred = g_ul_vr.deferred;
+    volatile uint8_t *p = (volatile uint8_t *)(uintptr_t)(mgr + VR_OFF_UNCLAMPED);
+    uint8_t w = 0;
+    const uint8_t cur = *p;
+    const int r = vr_step_fg(&g_ul_vr, target, fg != nullptr, reset_next, TSC_NS(t0, now) / 1000000ull, cur, &w);
+    if (r == VR_SET || r == VR_RESTORE)
+        *p = w;
+    __atomic_store_n(&g_ul_vr_holds, vr_holds(&g_ul_vr), __ATOMIC_RELEASE);
+    const bool pending = m != g_ul_applied;
+    if (r == VR_DEFER)
+        flog(UL_LOG, "upscale: volumetrics: render %u below %u: VolumetricsRaymarchResolutionUnclamped WAITS - Frame "
+                     "gen's first build (%s) is not READY yet; it goes in right before the first render reset asked after "
+                     "it (i16b: the FG ON launch crash with it in the launch's reset)\n",
+             h, VR_MIN_H, fg);
+    else if (r == VR_WAIT)
+        flog(UL_LOG, "upscale: volumetrics: Frame gen's build is done and no render reset came in %u s: "
+                     "VolumetricsRaymarchResolutionUnclamped stays 0 until the next render or output switch (no reset "
+                     "is forced)\n",
+             VR_WAIT_MS / 1000u);
+    else if (r == VR_DROP)
+        flog(UL_LOG, "upscale: volumetrics: render %u: the waiting VolumetricsRaymarchResolutionUnclamped is not "
+                     "wanted any more (nothing was written)\n",
+             h);
+    else if (r == VR_SET)
+        flog(UL_LOG, "upscale: volumetrics: render %u below %u: VolumetricsRaymarchResolutionUnclamped 0 -> 1 (%s; "
+                     UL_FLAG_VOLRES_OFF " leaves it out)\n",
+             h, VR_MIN_H,
+             was_deferred ? "waited for Frame gen's build: the reset asked now makes it"
+             : pending    ? "the render switch's reset makes it"
+                          : "it shows after the next render or output switch");
+    else if (r == VR_RESTORE)
+        flog(UL_LOG, "upscale: volumetrics: render %u: VolumetricsRaymarchResolutionUnclamped back to 0, the game's own\n", h);
+    else if (r == VR_ALREADY)
+        flog(UL_LOG, "upscale: volumetrics: render %u below %u: VolumetricsRaymarchResolutionUnclamped is already 1: "
+                     "left as it is\n", h, VR_MIN_H);
+    else if (r == VR_KEPT)
+        flog(UL_LOG, "upscale: volumetrics: render %u: VolumetricsRaymarchResolutionUnclamped was changed to %u since "
+                     "(the Graphics tab): left as it is\n", h, (unsigned)cur);
+    else if (r == VR_ODD)
+        flog(UL_LOG, "upscale: volumetrics: VolumetricsRaymarchResolutionUnclamped holds %u, not a bool: left alone\n",
+             (unsigned)cur);
+}
+
 /* with the live switches (the worker, twice a second) */
 static void ul_poll(void)
 {
@@ -1297,6 +1484,7 @@ static void ul_poll(void)
         __atomic_store_n(&g_ul_mode, m, __ATOMIC_RELEASE);
         g_ul_tries = 0;
     }
+    ul_volres_poll(m); /* point 5: before the reset below asks for the new mode */
     /* the reset ran (the game cleared both bytes) */
     static uint64_t s10_seen = 0;
     const uint64_t s10 = __atomic_load_n(&g_ul_s10_reset_calls, __ATOMIC_ACQUIRE);

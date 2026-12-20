@@ -37,34 +37,29 @@
 <section class="cover">
   <div class="tag">PS5-MVFG · FSR4 FORK</div>
   <h1>User guide</h1>
-  <div class="sub">FSR4-SOLIZ upscaling and frame generation for GTA VI on PS5 and PS5 Pro</div>
-  <img src="../readme/fsr4/in-game-shot.jpg" alt="GTA VI on a base PS5 with the in-game menu open">
-  <div class="meta">Build F8 (release <code>fsr4-f8-20261217</code>) · 17 December 2026 ·
+  <div class="sub">FSR4-SOLIZ upscaling, frame generation, film, lens and depth of field for GTA VI on PS5 and PS5 Pro</div>
+  <img src="../readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI at night on a base PS5 with ViceFX 1.0.0: depth of field with lens bokeh and lens-flare streaks">
+  <div class="meta">Version 1.0.0 (release <code>v1.0.0</code>) · 20 December 2026 ·
     numbers measured on a base PS5, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
 <h2>1. What you need</h2>
 <ul>
   <li>A jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running), or a payload manager.</li>
-  <li>GTA VI at version <b>01.002.001</b>.</li>
-  <li>For the LSFG generator only (optional): your own <code>Lossless.dll</code> from Lossless Scaling 3.2.2.0, a paid PC app
-    (Steam). No file of this mod carries it; MOTION, FSR3 and FSR4 do not need it.
-    <ol>
-      <li>On the PC, open the app's Steam folder (Steam: right-click Lossless Scaling › Manage › Browse local files), usually
-        <code>C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\</code>. Take <code>Lossless.dll</code>
-        (7,521,280 bytes).</li>
-      <li>Over FTP, make the folder <code>/data/ps5-lsfg/</code> on the PS5 if it is missing, and copy the file there:
-        <code>/data/ps5-lsfg/Lossless.dll</code>.</li>
-      <li>Pick <code>LSFG</code> on Main › Generator, then restart the game.</li>
-    </ol></li>
+  <li>GTA VI at version <b>01.002.001</b> (PPSA38500). Other game versions are not supported. Any firmware runs.</li>
+  <li>For the LSFG generator only: your own <code>Lossless.dll</code> (Lossless Scaling 3.2.2.0) in <code>/data/ps5-lsfg/</code>.</li>
   <li>If no logs appear in <code>/data/ps5-framegen-logs/</code> after a launch, the game cannot reach <code>/data</code> on
     your setup: start ShadowMount+ first.</li>
 </ul>
 
 <h2>2. Install and update</h2>
 <ol>
-  <li>Download <code>ps5-fg-f8.elf</code> from this fork's releases
-    (<code>github.com/windystrife/ps5-mvfg-fsr4/releases</code>).</li>
+  <li>Download <code>ps5-vicefx-1.0.0.elf</code> from this fork's releases
+    (<code>github.com/windystrife/ps5-vicefx/releases</code>), or add the PS5 Payload Manager source
+    <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
+    Source) and install <b>ViceFX for GTA VI</b> from there.</li>
+  <li>For the lenses: take <code>ps5-vicefx-1.0.0-lenses.zip</code> from the same release, unzip it and copy its <code>ps5-fg-lens</code>
+    folder over FTP to <code>/data/</code>, so the files sit in <code>/data/ps5-fg-lens/</code>. Without it the Lens row has no lenses.</li>
   <li>Close the game. Send the <code>.elf</code> to port 9021, or add it as one entry in your payload manager. It stays in the
     background and catches every launch until the console restarts.</li>
   <li>Start the game and load your save. Frame generation starts once you are in the world; the banner says
@@ -92,12 +87,16 @@
   <tr><th style="width:17%">Page</th><th>Rows</th></tr>
   <tr><td><b>Main</b></td><td>Preset · Mode · Frame gen · Multiplier · Generator · Sharpness · Color &amp; contrast ·
     links to Tuning, Upscaling and Game patches</td></tr>
-  <tr><td><b>Tuning</b></td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan ·
-    Save as preset (a generator's own rows show only while it is picked)</td></tr>
+  <tr><td><b>Tuning</b></td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan · Overlay position ·
+    Save as preset · Original game (a generator's own rows show only while it is picked)</td></tr>
   <tr><td><b>Upscaling</b></td><td>Upscaler · Output · Render resolution · Texture detail · Keep after restart · Graphics menu ·
-    Game graphics · Game TAA under FSR4 · Capture comparison · Capture frame gen set</td></tr>
+    Original game · Game TAA under FSR4 (<code>SKIP</code>: the game's TAA stops under FSR4) · Capture comparison · Capture frame gen set</td></tr>
   <tr><td><b>Game patches</b></td><td>Launch resolution · Launch upscale · Overlay · Motion blur · Skip intro logos · Dynamic weather ·
     Story Mode Weather Fix · Field of view · Auto-launch · VI-Patch &amp; XML patches</td></tr>
+  <tr><td><b>WINDYLIGHTING</b></td><td><span class="k">Square</span> from any page: film, lens and depth of field (section 6);
+    Square again steps through its pages, Circle goes back</td></tr>
+  <tr><td><b>Trainer</b></td><td><span class="k">Triangle</span> from any page: PLAYER, WEAPONS, VEHICLE, WORLD (story mode,
+    01.002.001 only; back up your save first)</td></tr>
 </table>
 
 <h2 class="pb">4. Recommended setup on a base PS5</h2>
@@ -180,28 +179,67 @@
   <tr><th style="width:17%">Generator</th><th>What it is</th></tr>
   <tr><td><code>MOTION</code></td><td>Built in, uses the game's motion vectors; one generated frame.</td></tr>
   <tr><td><code>FSR3</code></td><td>AMD FSR 3.1 optical flow and interpolation (MIT); makes the extra frames for X3 / X4.</td></tr>
-  <tr><td><code>LSFG</code></td><td>Lossless Scaling's LSFG 3.1; needs your own <code>Lossless.dll</code> (section 1). One generated
-    frame after each real one (x2; X3 / X4 are FSR3's), at Output 1440P and 4K (for example render 1080p → 2160p). It works
-    from the picture alone, without motion vectors, so the HUD may smear a little.</td></tr>
+  <tr><td><code>LSFG</code></td><td>Lossless Scaling's LSFG 3.1, x2, at Output 1440p and 4K (about 1.75 ms a generated frame at 4K).
+    Needs your own <code>Lossless.dll</code> in <code>/data/ps5-lsfg/</code> (FTP); without it a session shows real frames only.
+    The pick applies at the next launch; one generator runs a session. Made from the picture alone: the cleanest HUD of the three.
+    Tuning has <b>LSFG flow scale</b> (<code>AUTO</code> / <code>50%</code> / <code>75%</code> / <code>100%</code>, lower is faster, next launch),
+    <b>LSFG in HDR</b> (experimental, checked on a base PS5 only) and <b>Character guard</b>, which keeps the player from the real
+    frame with LSFG too. <code>/data/ps5-fg-f4t-no4k</code> holds an LSFG session at Output 1440p.</td></tr>
 </table>
-<div class="note"><b>One generator a session.</b> The Generator row (MOTION → FSR3 → LSFG) picks the generator for the
-  <b>next launch</b>: restart the game to apply. The others are not loaded, which leaves memory for LSFG and Output 4K.
-  Picking FSR3 or LSFG turns the Frame gen row back <code>ON</code>. Switch files (create one over FTP, then
-  restart the game): <code>/data/ps5-fg-f4o-live</code> brings back the old behaviour (MOTION stays in memory under FSR3,
-  the row changes live again); <code>/data/ps5-fg-f4t-no4k</code> holds an LSFG session at Output 1440P;
-  <code>/data/ps5-fg-f4t-off</code> takes LSFG off the Generator row.</div>
 
-<h2>6. Game graphics settings</h2>
+<h2 class="pb">6. Film, lens and depth of field (WINDYLIGHTING)</h2>
+<p>The film and lens pages follow the PC mods (WindyFilm / VODKA 0.7.7, LMB 0.6.3): the same lists and rows, 112 lenses
+  with 17 looks, film stocks and LUTs, halation, film bloom, mist filters, lens-flare streaks and film grain. Every row
+  applies at once.</p>
+<p><b>WINDY NATURAL 1.0 lighting</b> (WINDYLIGHTING › Lighting): the game's own time cycle retuned, based on the style of
+  NaturalVision Enhanced (NVE) on PC.</p>
+<h3>Depth of field</h3>
+<table>
+  <tr><th style="width:22%">Row</th><th>What it does</th></tr>
+  <tr><td>Depth of field</td><td><code>CINEMATICS ONLY</code> (the default when on): blur only in cutscenes and the game's cinematic
+    cameras; while you play the picture stays sharp and the blur costs no GPU time. <code>WHOLE GAME</code> blurs all the time,
+    <code>OFF</code> never. No button: CINEMATICS ONLY comes on by itself when the game's cinematic camera takes over and goes off
+    when you play again. Picking a lens while it is OFF turns it on.</td></tr>
+  <tr><td>Lens bokeh</td><td>A lens with a bokeh map (Helios 44-2, Petzval, ...) draws its out-of-focus lights in its own shape,
+    turned along the field so they swirl toward the corners; other lenses draw round discs. Anamorphic 2.00x stretches
+    every disc upright and hides the swirl: use 1.00x to see it.</td></tr>
+  <tr><td>Focus</td><td><code>THE CHARACTER</code> (always yours, even off centre), <code>AUTO</code> (whatever is in the middle; in a cinematic
+    shot, what the shot puts in the middle) or a held distance.</td></tr>
+  <tr><td>Aperture · Blur amount</td><td>A smaller f-number blurs more, never wider than the lens. Blur amount 1 is as on the PC.</td></tr>
+  <tr><td>Bokeh boost</td><td>Brightens the lights in the blur into discs (OFF as on the PC).</td></tr>
+  <tr><td>DOF quality</td><td><code>QUARTER</code> makes the blur at a quarter of the output (960x540 at 4K), about +4.2 ms on a
+    base PS5. <code>HALF</code>: finer edges and discs, about +10 ms. <code>AUTO</code>: HALF on a PS5 Pro, QUARTER on a base PS5.
+    At QUARTER fine hair on a blurred background can show bright specks.</td></tr>
+</table>
+<figure>
+  <img src="../readme/fsr4/pc-lmb-windyfilm-4k-dlaa-5090.webp" alt="The PC version: LMB + WindyFilm at 4K DLAA" style="width:90%">
+  <figcaption>The PC mods the pages follow (LMB + WindyFilm) at 4K DLAA on an RTX 5090, with the same settings as the
+    cover's PS5 shot except the film LUT (none here).</figcaption>
+</figure>
+<h3>What each effect costs</h3>
+<p>Base PS5, GPU timestamps, 15 s averages with the character standing still. A 40 fps frame has 25 ms in all, a 30 fps
+  frame 33 ms.</p>
+<table>
+  <tr><th style="width:34%">Effect</th><th>Render 1080p → output 4K</th><th>Render 1440p → output 4K (FSR4-SOLIZ)</th></tr>
+  <tr><td>FSR4 upscale</td><td>4.7 ms</td><td rowspan="2">5.6 ms with the Film LUT</td></tr>
+  <tr><td>Film LUT</td><td>+1.2</td></tr>
+  <tr><td>Film grain</td><td>Even +0.3 / Fine +0.6 / Lab +0.5 to +0.8</td><td>Even Strong +0.6</td></tr>
+  <tr><td>Halation</td><td>+0.9 to +1.1</td><td>WRAP +1.0</td></tr>
+  <tr><td>Film bloom</td><td>+1.1 to +1.2</td><td>+0.1 with Halation on</td></tr>
+  <tr><td>Mist filter</td><td>+0.8</td><td>Black 1/4 +0.7</td></tr>
+  <tr><td>Anamorphic streak</td><td>+0.7</td><td>UDS FLARE +0.7</td></tr>
+  <tr><td>Lens flare</td><td>+0.6</td><td>not measured</td></tr>
+  <tr><td>Sharpness</td><td>+0.5</td><td>not measured</td></tr>
+  <tr><td>Depth of field</td><td>QUARTER +4.2 / HALF about +10</td><td>QUARTER (WHOLE GAME) +3.9 / HALF not measured</td></tr>
+  <tr><td><b>All of the above on</b></td><td>—</td><td><b>8.6 ms</b> without depth of field, <b>12.5 ms</b> with QUARTER</td></tr>
+</table>
+<h3>Glossy cars and the game's settings</h3>
 <ul>
-  <li><b>Upscaling › Graphics menu <code>ON</code></b> (next launch): adds the game's hidden <i>Graphics Settings</i> tab to its own
-    Settings menu.</li>
-  <li><b>Upscaling › Game graphics <code>ON</code></b> (next launch, base PS5): the payload's own pages - a <b>Graphics preset</b>
-    (<code>GAME</code>, <code>SERIES X</code>, <code>SERIES S</code>, <code>SERIES S LOW</code>) and a value per setting, saved in
-    <code>/data/ps5-fg-game-graphics.txt</code>. Every row only goes cheaper than the game's own value, except two rows
-    <code>SERIES X</code> raises (tinted shadows, grass distance) once memory has been checked.</li>
-  <li><b>Measuring a change:</b> create <code>/data/ps5-fg-patch-gfxprobe</code> and relaunch. Each change you make in the game's
-    Graphics tab then gets a before / after record (real fps, GPU time, draws) in
-    <code>/data/ps5-framegen-logs/ps5-gfxset.txt</code>. Stand still while changing a row and wait about 10 s.</li>
+  <li><b>Glossy cars:</b> <span class="k">R3</span> + <span class="k">D-pad Up</span> steps Off → Gloss → Very glossy → Mirror on
+    the cars' own paint; roads, people and buildings stay as they are.</li>
+  <li><b>The game's Settings menu</b> gets ViceFX's tabs, drawn by the game: WindyLighting, WindyLighting advanced, VI-Patch and
+    ViceTuner, as on the PC.</li>
+  <li><b>The game's Graphics settings tab is hidden</b> in 1.0.0 until it is shown to work.</li>
 </ul>
 
 <h2>7. Presets and the settings file</h2>
@@ -270,9 +308,6 @@
     was sent before the game started.</td></tr>
   <tr><td>No frame generation at Render 1440P</td><td>Expected: frame generation needs a render of 1080p or less. Pick Render
     <code>1080P</code> (or 720P) and restart the game if the row says next launch.</td></tr>
-  <tr><td>LSFG picked, real frames only; the Generator row says <i>LSFG could not start: is Lossless.dll in
-    /data/ps5-lsfg?</i></td><td>No <code>Lossless.dll</code> was found (an LSFG session loads no MOTION, so it shows real
-    frames only). Copy the DLL to <code>/data/ps5-lsfg/</code> (section 1), or pick MOTION / FSR3; then restart the game.</td></tr>
   <tr><td>A row says it applies next launch</td><td>Close the game completely and start it again.</td></tr>
   <tr><td>Game starts without frame generation</td><td>Another patch took the launch hook's room; the loader log names the entries to switch off
     in PS Patch System.</td></tr>

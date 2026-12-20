@@ -1,0 +1,201 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+// f4_dofz.comp - Step B, the depth of field, D5: back at full size (the PC's dof_apply). The circle and the blend from
+// the four render depth texels around (bilinear: a soft edge where the depth steps), read where the lens took the
+// picture from; the gathered picture from its four quarter texels, each weighted by how close its circle is to this
+// pixel's (no foreground colour on the blurred side of an edge). A sharp pixel no circle in front covers is left as it
+// is (no store). Flag 2, the debug tint: green under 1 output pixel, red in front, blue behind.
+// dofedge (FABLE-DOFEDGE-DESIGN.md 4): near a sharp-to-blur depth step (D4's EDGE bit in M), a 4 x 4 render depth
+// window under a radius-2 tent gives a feathered mask; within 2 render px of the step a colour matte shaped by it
+// recombines the sharp subject with the gathered background per output pixel (no render staircase, no blur halo on
+// the subject, no sharp fringe). E = 0 (unflagged, a blurred front, away from the step) runs today's statements only.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer Hal { uint wf_h[]; };
+layout(set = 0, binding = 2, rgba16f) uniform image2D out_img;     // the game's TAA output: this pixel, read and written
+layout(set = 0, binding = 3) uniform texture2D r_depth;            // the game's depth, render size
+layout(set = 0, binding = 4, std430) readonly buffer Focus { vec4 wd_fs; }; // the focus state
+layout(set = 0, binding = 5, std430) readonly buffer LensTable { uvec2 wl_t[]; }; // the lens's curves (two halves)
+#define WF_HBUF wf_h
+#include "wd_dof.glsl"
+#define WL_BUF wl_t
+#define WL_BASE int(kd.w)
+#define WL_CURVES_ONLY
+#include "wl_glass.glsl"
+
+float maxc(vec3 v) { return max(max(v.x, v.y), v.z); }
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(ka.x) || p.y >= int(ka.y))
+        return;
+    const vec2 uv = (vec2(p) + 0.5) / vec2(ka.xy);
+    const bool lens = (kc.y & WD_F_LENS) != 0u, tint = (kc.y & WD_F_TINT) != 0u;
+    const float fo = wd_fs.x;
+    const vec2 uvz = lens ? wl_warp(uv, kh.x) : uv;
+    const vec2 rp = uvz * vec2(kb.xy) - 0.5;
+    const ivec2 rb = ivec2(floor(rp)), rmx = ivec2(kb.xy) - 1;
+    const vec2 rf = rp - vec2(rb);
+    const float edge = lens ? kf.w * wl_curve(length(wl_field(uv, kh.x)), 128).r : 0.0;
+    vec4 cz;
+    cz.x = wd_dio_of(texelFetch(r_depth, clamp(rb, ivec2(0), rmx), 0).r);
+    cz.y = wd_dio_of(texelFetch(r_depth, clamp(rb + ivec2(1, 0), ivec2(0), rmx), 0).r);
+    cz.z = wd_dio_of(texelFetch(r_depth, clamp(rb + ivec2(0, 1), ivec2(0), rmx), 0).r);
+    cz.w = wd_dio_of(texelFetch(r_depth, clamp(rb + ivec2(1, 1), ivec2(0), rmx), 0).r);
+    cz = clamp(ke.z * (fo - cz) + edge, -ke.w, ke.w);
+    const float coc_q = mix(mix(cz.x, cz.y, rf.x), mix(cz.z, cz.w, rf.x), rf.y);
+    const vec4 az = clamp(abs(4.0 * cz) - 0.5, 0.0, 1.0);
+    const float own = mix(mix(az.x, az.y, rf.x), mix(az.z, az.w, rf.x), rf.y);
+    // the four quarter texels around: their circles and covers first (a sharp, uncovered pixel stops here)
+    const vec2 hp = uv * vec2(ka.zw) - 0.5;
+    const ivec2 hb = ivec2(floor(hp)), hmx = ivec2(ka.zw) - 1;
+    const vec2 hf = hp - vec2(hb);
+    const uint q00 = wd_qi(clamp(hb, ivec2(0), hmx)), q10 = wd_qi(clamp(hb + ivec2(1, 0), ivec2(0), hmx));
+    const uint q01 = wd_qi(clamp(hb + ivec2(0, 1), ivec2(0), hmx)), q11 = wd_qi(clamp(hb + ivec2(1, 1), ivec2(0), hmx));
+    const uvec4 mw = uvec4(wf_h[kd.y + q00], wf_h[kd.y + q10], wf_h[kd.y + q01], wf_h[kd.y + q11]);
+    // dofedge (4.2-4.4): the edge weight E, 0 off the flagged band, off a blurred front and beyond 2 render px
+    float E = 0.0, c_lo = ke.w, dz = 1.0, a_d = 0.0;
+    // (cost) a front already blurred in the 2 x 2 (its circle no nearer than c_lo's): G is 0, skip the window
+    const float czl = min(min(cz.x, cz.y), min(cz.z, cz.w));
+    if (!tint && ((mw.x | mw.y | mw.z | mw.w) & WD_M_EDGE) != 0u && !(czl < 0.0 && wd_az(czl) >= 1.0))
+    {
+        // the circles of the 4 x 4 render texels rb + (-1..2, -1..2) (today's formula), fetched once into four rows
+        vec4 z0 = vec4(0.0), z1 = vec4(0.0), z2 = vec4(0.0), z3 = vec4(0.0);
+        for (int y = 0; y < 4; y++)
+        {
+            const ivec2 r0 = rb + ivec2(-1, y - 1);
+            const vec4 r = clamp(ke.z * (fo - vec4(wd_dio_of(texelFetch(r_depth, clamp(r0, ivec2(0), rmx), 0).r),
+                                                   wd_dio_of(texelFetch(r_depth, clamp(r0 + ivec2(1, 0), ivec2(0), rmx), 0).r),
+                                                   wd_dio_of(texelFetch(r_depth, clamp(r0 + ivec2(2, 0), ivec2(0), rmx), 0).r),
+                                                   wd_dio_of(texelFetch(r_depth, clamp(r0 + ivec2(3, 0), ivec2(0), rmx), 0).r))) +
+                                     edge,
+                                 -ke.w, ke.w);
+            if (y == 0)
+                z0 = r;
+            else if (y == 1)
+                z1 = r;
+            else if (y == 2)
+                z2 = r;
+            else
+                z3 = r;
+        }
+        const vec4 zl = min(min(z0, z1), min(z2, z3)), zh = max(max(z0, z1), max(z2, z3));
+        c_lo = min(min(zl.x, zl.y), min(zl.z, zl.w));
+        dz = max(max(zh.x, zh.y), max(zh.z, zh.w)) - c_lo;
+        // 4.3: a sharp-ish front and a far side at least 0.8 quarter px blurrier (a blurred front: today's path)
+        const float G = smoothstep(0.8, 1.6, dz) * (1.0 - wd_az(c_lo));
+        if (G > 0.0)
+        {
+            // 4.4: the class mask (0 the front, 1 the far side, feathered) under a radius-2 tent (weights 2 - distance)
+            const vec4 tx = 2.0 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - rf.x);
+            for (int y = 0; y < 4; y++)
+            {
+                vec4 r = y == 2 ? z2 : z3;
+                r = y == 1 ? z1 : r;
+                r = y == 0 ? z0 : r;
+                a_d += (2.0 - abs(float(y - 1) - rf.y)) * dot(tx, clamp(2.0 * (r - c_lo) / dz - 0.5, 0.0, 1.0));
+            }
+            a_d *= 1.0 / 16.0;
+            E = G * clamp(16.0 * (1.0 - abs(2.0 * a_d - 1.0)), 0.0, 1.0);
+            if (!(E > 0.0)) // a NaN depth: today's path
+                E = 0.0;
+        }
+    }
+    if (E == 0.0 && !tint && !(own > 0.0) && ((mw.x | mw.y | mw.z | mw.w) & 0x00ff0000u) == 0u)
+        return; // sharp and nothing in front over it: the first pass's pixel stays
+    const vec4 cm = vec4(wd_mc(mw.x), wd_mc(mw.y), wd_mc(mw.z), wd_mc(mw.w));
+    const vec4 cv = vec4(mw >> 16 & 255u) * (1.0 / 255.0);
+    const vec4 bw = vec4((1.0 - hf.x) * (1.0 - hf.y), hf.x * (1.0 - hf.y), (1.0 - hf.x) * hf.y, hf.x * hf.y);
+    const vec4 w = bw * (exp(-abs(cm - coc_q)) + 1e-4);
+    const float ws = max(w.x + w.y + w.z + w.w, 1e-8);
+    const vec3 g = (w.x * wf_hunpack(wf_h[kc.w + q00]) + w.y * wf_hunpack(wf_h[kc.w + q10]) +
+                    w.z * wf_hunpack(wf_h[kc.w + q01]) + w.w * wf_hunpack(wf_h[kc.w + q11])) / ws;
+    const float ga = dot(w, cv) / ws;
+    const vec4 sharp = imageLoad(out_img, p);
+    const vec3 c = wf_hguard(sharp.rgb);
+    vec3 o = mix(c, g, max(own, ga));
+    if (E > 0.0)
+    {
+        // 4.5: the front (F) and far (B) colours around, from 4 x 4 DOF texels under the tent, each split by its
+        // circle's class: the gathered (the output's background) and the spread (the local, nearly sharp one). The
+        // window spans +-8 output px at either quality: at Half every G-th texel, the tent in quarter pixels (dofhalf:
+        // a +-4 px window there sees mostly the edge's mixed texels, and the front colour turns background)
+        const int gq = int(kh.w);
+        const vec2 hq = hf / kh.w; // the pixel's place in the window, quarter pixels
+        vec3 Fg = vec3(0.0), Bg = vec3(0.0), Fm = vec3(0.0), Bm = vec3(0.0);
+        float wF = 0.0, wB = 0.0;
+        for (int j = 0; j < 16; j++)
+        {
+            const ivec2 o = ivec2(j & 3, j >> 2) - 1;
+            const uint qi = wd_qi(clamp(hb + o * gq, ivec2(0), hmx));
+            // the tent's weight, then its far-side share (the texel's circle against the window's range)
+            const float tw = (2.0 - abs(float(o.x) - hq.x)) * (2.0 - abs(float(o.y) - hq.y)) * (1.0 / 16.0);
+            const uint mq = wf_h[kd.y + qi];
+            const float tb = tw * clamp(2.0 * (wd_mc(mq) - c_lo) / dz - 0.5, 0.0, 1.0);
+            // at Half a texel at the depth step (D1's SPLIT there) is no front colour
+            const float tf = gq == 2 && (mq & WD_M_SPLIT) != 0u ? 0.0 : tw - tb;
+            const vec3 qg = wf_hunpack(wf_h[kc.w + qi]), qm = wf_hunpack(wf_h[kd.x + qi]);
+            Fg += tf * qg;
+            Bg += tb * qg;
+            Fm += tf * qm;
+            Bm += tb * qm;
+            wF += tf;
+            wB += tb;
+        }
+        const bool okF = wF > 1.0 / 64.0, okB = wB > 1.0 / 64.0;
+        if (okF)
+        {
+            Fg /= wF;
+            Fm /= wF;
+        }
+        else
+        {
+            Fg = c;
+            Fm = c;
+        }
+        if (okB)
+        {
+            Bg /= wB;
+            Bm /= wB;
+        }
+        else
+        {
+            Bg = g;
+            Bm = g;
+        }
+        // the colour matte on the F-B line, shaped and bounded by the depth's own answer (0 subject .. 1 background)
+        // t: the pixel's place on the F-B line (not clamped); e: its distance off the line; k: how far the colour is
+        // to be trusted (low F-B contrast or a colour off the line: the feathered depth)
+        const vec3 d = Bm - Fm;
+        const float dd = dot(d, d), t = dot(c - Fm, d) / max(dd, 1e-12);
+        const vec3 e = c - Fm - t * d;
+        const float sm = max(maxc(Fm), maxc(Bm));
+        // a_s: the depth's own answer (+-1 render px wide); wv: how much colour may move it; phi: front colour around
+        const float a_s = clamp((4.0 * a_d - 0.5) / 3.0, 0.0, 1.0), wv = 1.0 - 0.7 * abs(2.0 * a_s - 1.0);
+        const float phi = clamp(8.0 * wF, 0.0, 1.0);
+        const float k = mix(okB ? 1.0 : 0.0,
+                            (okF && okB ? 1.0 : 0.0) * dd / (dd + 0.0064 * sm * sm + 1e-12) *
+                                (1.0 - smoothstep(0.35, 1.0, sqrt(dot(e, e) / max(dd, 1e-12)))),
+                            phi);
+        // the matte shaped by the depth; with no front colour around (a thin object): unlike the local background
+        // is the subject
+        const float a_c = mix(1.0 - smoothstep(0.2, 0.6, maxc(abs(c - Bm)) / max(max(maxc(Bm), maxc(c)), 1e-6)),
+                              clamp((t - (1.0 - wv) * (1.0 - a_s)) / wv, 0.0, 1.0), phi);
+        // 0 subject .. 1 background; free within 1 render px of the depth edge, pinned by 1.5
+        const float alpha = clamp(mix(a_s, a_c, k), 1.0 - clamp((32.0 * (1.0 - a_d) - 1.0) / 3.0, 0.0, 1.0),
+                                  clamp((32.0 * a_d - 1.0) / 3.0, 0.0, 1.0));
+        // 4.6: the sharp pixel with its own background share taken out, over the gathered background
+        const vec3 Nc = clamp(c - ((1.0 - a_s) * phi * k * alpha) * d, min(c, Fm), max(c, Fm));
+        o = mix(o, mix(mix(mix(Nc, Fg, wd_az(c_lo)), Bg, alpha), g, ga), E);
+    }
+    if (tint)
+    {
+        const float coc = 4.0 * coc_q; // output pixels
+        const vec3 tc = abs(coc) < 1.0 ? vec3(0.0, 1.0, 0.0) : (coc < 0.0 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.3, 1.0));
+        o = mix(c, tc * max(luma3(c), 0.05) * 2.0, 0.35 + 0.4 * clamp(abs(coc_q) / ke.w, 0.0, 1.0));
+    }
+    if (any(isnan(o)) || any(isinf(o)))
+        return;
+    imageStore(out_img, p, vec4(clamp(o, vec3(0.0), vec3(64000.0)), sharp.a));
+}

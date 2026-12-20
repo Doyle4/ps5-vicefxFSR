@@ -74,6 +74,13 @@ int sceKernelGetAppInfo(pid_t pid, app_info_t *info);
 /* the one payload (native/one) defines this: every m2inj line also goes to its loader log, which players can read */
 void M2INJ_LOG(const char *line);
 #endif
+/* the one payload's fsync'd early marks (native/one/early_mark.h, earlymark-1219); nothing in m2r's own build */
+#ifdef M2INJ_MARK
+void M2INJ_MARK(const char *step);
+#define M2_MARK(step) M2INJ_MARK(step)
+#else
+#define M2_MARK(step) ((void)0)
+#endif
 static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void out(const char *fmt, ...) {
     char line[1024];
@@ -517,7 +524,9 @@ int main(void) {
     else
         out("m2inj: launch-time injector. Close the game, then launch it now. Waiting up to %d s...\n",
             m2inj_wait_launch_s);
+    M2_MARK("m2inj raise_rights");
     raise_rights();
+    M2_MARK("m2inj fw_profile");
     const uint32_t fw = kernel_get_fw_version();
     g_fw = fw_profile_for(fw);
     char list[160] = ""; /* the rows this build has, from the table itself */
@@ -545,11 +554,13 @@ int main(void) {
 #endif
     pid_t seen_pid = 0;
     int seen_at = 0;
+    M2_MARK("m2inj launch_wait");
     for (int i = 0; (forever || i < iters) && !hooked; i++) {
         pid_t pid = find_game();
         if (pid <= 0 && i % (2000 / POLL_MS) == 0)
             report_other_games();
         if (pid > 0 && pid != seen_pid) {
+            M2_MARK("m2inj game_seen");
             seen_pid = pid;
             seen_at = i;
         }
@@ -558,6 +569,8 @@ int main(void) {
         const int tell = pid > 0 && since >= 5000 && (since - 5000) % 30000 < POLL_MS;
 #ifdef M2INJ_PATCH
         if (pid > 0 && pid != patched) {
+            if (i == seen_at)
+                M2_MARK("m2inj game_patches");
             if (!M2INJ_PATCH((int)pid)) {
                 if (tell)
                     out("found the game (pid %d) %d s ago, but its code cannot be read yet for the game patches - still "
@@ -568,6 +581,8 @@ int main(void) {
             patched = pid;
         }
 #endif
+        if (pid > 0 && i == seen_at)
+            M2_MARK("m2inj try_install");
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
             out("the game check refused it (the game check lines say why): nothing written. Close the game and send this "
@@ -589,6 +604,7 @@ int main(void) {
         out("no game process became hookable in time\nm2inj: done\n");
         return 1;
     }
+    M2_MARK("m2inj hooked, registration wait");
     out("waiting for the game's startup registration (up to %d s)...\n", WAIT_REG_S);
     struct reg_shared s;
     const int riters = WAIT_REG_S * 1000 / POLL_MS;

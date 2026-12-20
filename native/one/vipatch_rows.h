@@ -39,16 +39,20 @@
 #define VP_HELP_MAX 54
 #define VP_DETECT_MIN 5
 
-enum { VP_G_NONE, VP_G_CAMERA, VP_G_CHARS, VP_G_GORE, VP_G_PICTURE, VP_G_OTHER, VP_G_N };
+/* all39e (owner 12-20, "giong PC"): the PC's VI-Patch page sections, in its order (larp settings_tab_rows.rs PATCHES) */
+/* the PC's Gyro aim section is the Camera group's last row here: the hub holds 10 rows (menu_draw.h MD_MAX_ITEMS) */
+enum { VP_G_NONE, VP_G_CAMERA, VP_G_GORE, VP_G_WORLD, VP_G_PICTURE, VP_G_CHARS, VP_G_OTHER, VP_G_N };
+#define VP_G_LAST VP_G_CHARS /* the last group with pickable rows (VP_G_CAMERA .. VP_G_LAST) */
 /* the hub's rows (1.2) and the group pages' titles after "VI-PATCH · " */
 static const struct {
     const char *row, *title;
 } VP_GROUPS[VP_G_N] = {
     {"", ""},
-    {"Camera & controls", "CAMERA"},
-    {"Characters", "CHARACTERS"},
+    {"Camera", "CAMERA"},
     {"Gore", "GORE"},
+    {"World", "WORLD"},
     {"Picture", "PICTURE"},
+    {"Character", "CHARACTER"},
     {"Built in or not usable", "BUILT IN"},
 };
 
@@ -68,9 +72,10 @@ struct vp_family {
 };
 static const struct vp_family VP_FAMILIES[VP_FAM_N] = {
     {"uw", "Ultrawide ", NULL, "Ultrawide", "OFF", VP_G_PICTURE, "For ultrawide monitors set to stretch 16:9.", VP_F_U},
-    {"dism", "Dismemberment ", NULL, "Dismemberment", "OFF", VP_G_GORE, "The chance a hit cuts a limb off.", VP_F_U},
-    {"char", NULL, " replaces Lucia", "Play as", "LUCIA", VP_G_CHARS, "Mandy or Vicky in Lucia's place (a model swap).",
-     VP_F_U},
+    {"dism", "Dismemberment ", NULL, "Dismemberment", "THE GAME'S", VP_G_GORE, /* the PC's "Dismemberment chance": too wide for the row */
+     "How readily a shot takes a limb off.", VP_F_U},
+    {"char", NULL, " replaces Lucia", "Replace Lucia with", "OFF", VP_G_CHARS,
+     "Mandy or Vicky in Lucia's place (a model swap).", VP_F_U},
 };
 
 struct vp_row {
@@ -81,41 +86,44 @@ struct vp_row {
 };
 /* VI-Patch v1.9.5's 33 entries, in the menu's order: the groups of 1.3, then "Built in or not usable" */
 static const struct vp_row VP_ROWS[] = {
-    /* Camera & controls */
-    {"firstperson", "First person", VP_G_CAMERA, VP_FAM_NONE, "First person",
+    /* all39e: the PC's sections, order and names (larp settings_tab_rows.rs PATCHES); `name` stays VI-Patch's */
+    /* Camera */
+    {"firstperson", "First person", VP_G_CAMERA, VP_FAM_NONE, "First-person view",
      "In game: R3 + D-pad Right, first / third person.", NULL, VP_F_U},
-    {"freecam", "Freecam", VP_G_CAMERA, VP_FAM_NONE, "Freecam", "In game: R3 + D-pad Left. Sticks move and look.", NULL,
-     VP_F_U},
-    {"gyroaim", "Gyro aim", VP_G_CAMERA, VP_FAM_NONE, "Gyro aim", "In game: hold L2 and turn the controller to aim.", NULL,
+    {"freecam", "Freecam", VP_G_CAMERA, VP_FAM_NONE, "Free camera", "In game: R3 + D-pad Left. Sticks move and look.", NULL,
      VP_F_U},
     {"nocamerashake", "No Camera Shake", VP_G_CAMERA, VP_FAM_NONE, "No camera shake",
      "No shake from shots, explosions and speed.", NULL, 0},
-    /* Characters */
-    {"char-mandy", "Mandy replaces Lucia", VP_G_CHARS, VP_FAM_CHAR, "MANDY", "Mandy or Vicky in Lucia's place (a model swap).",
-     NULL, VP_F_U},
-    {"char-vicky", "Vicky replaces Lucia", VP_G_CHARS, VP_FAM_CHAR, "VICKY", "Mandy or Vicky in Lucia's place (a model swap).",
-     NULL, VP_F_U},
-    {"noclothing", "No clothing", VP_G_CHARS, VP_FAM_NONE, "No clothing", "In game: hold D-pad Down + press R3.", NULL,
-     0}, /* tested beside frame generation on the owner's base PS5 10.40, all4 2026-12-14 */
-    {"uncensored", "Uncensored", VP_G_CHARS, VP_FAM_NONE, "Uncensored", "AU / NZ copies: the uncut game. Story mode only.",
-     NULL, 0},
-    {"nocriminalprofile", "No criminal profile", VP_G_CHARS, VP_FAM_NONE, "No criminal profile",
-     "Crimes no longer lower your criminal profile.", NULL, VP_F_U},
+    /* (the PC's Gyro aim section) */
+    {"gyroaim", "Gyro aim", VP_G_CAMERA, VP_FAM_NONE, "Gyro aim", "In game: hold L2 and turn the controller to aim.", NULL,
+     VP_F_U},
     /* Gore */
-    {"goredeadbodies", "Gore dead bodies", VP_G_GORE, VP_FAM_NONE, "Gore dead bodies", "Dead bodies can still lose limbs.",
-     NULL, 0},
-    {"dism-25", "Dismemberment 25%", VP_G_GORE, VP_FAM_DISM, "25%", "The chance a hit cuts a limb off.", NULL, VP_F_U},
-    {"dism-50", "Dismemberment 50%", VP_G_GORE, VP_FAM_DISM, "50%", "The chance a hit cuts a limb off.", NULL, VP_F_U},
-    {"dism-100", "Dismemberment 100%", VP_G_GORE, VP_FAM_DISM, "100%", "The chance a hit cuts a limb off.", NULL, VP_F_U},
-    {"blastdism", "Explosion dismemberment", VP_G_GORE, VP_FAM_NONE, "Blast dismemberment", "Explosions blow limbs off.",
-     NULL, 0},
+    {"dism-25", "Dismemberment 25%", VP_G_GORE, VP_FAM_DISM, "25%", "How readily a shot takes a limb off.", NULL, VP_F_U},
+    {"dism-50", "Dismemberment 50%", VP_G_GORE, VP_FAM_DISM, "50%", "How readily a shot takes a limb off.", NULL, VP_F_U},
+    {"dism-100", "Dismemberment 100%", VP_G_GORE, VP_FAM_DISM, "100%", "How readily a shot takes a limb off.", NULL, VP_F_U},
+    {"blastdism", "Explosion dismemberment", VP_G_GORE, VP_FAM_NONE, "Explosions dismember",
+     "A close explosion always does, not by chance.", NULL, 0},
+    {"goredeadbodies", "Gore dead bodies", VP_G_GORE, VP_FAM_NONE, "Gore on dead bodies",
+     "Dead bodies can still lose limbs.", NULL, 0},
+    /* World */
+    {"nocriminalprofile", "No criminal profile", VP_G_WORLD, VP_FAM_NONE, "No criminal profile",
+     "Crimes no longer lower your criminal profile.", NULL, VP_F_U},
     /* Picture */
+    {"nobloom", "No Bloom", VP_G_PICTURE, VP_FAM_NONE, "No bloom", "No glow around bright lights, the sun and the sky.",
+     NULL, VP_F_U},
     {"uw-219", "Ultrawide 21:9", VP_G_PICTURE, VP_FAM_UW, "21:9", "For ultrawide monitors set to stretch 16:9.", NULL,
      VP_F_U},
     {"uw-329", "Ultrawide 32:9", VP_G_PICTURE, VP_FAM_UW, "32:9", "For ultrawide monitors set to stretch 16:9.", NULL,
      VP_F_U},
-    {"nobloom", "No Bloom", VP_G_PICTURE, VP_FAM_NONE, "No Bloom", "No glow around bright lights, the sun and the sky.",
+    /* Character */
+    {"noclothing", "No clothing", VP_G_CHARS, VP_FAM_NONE, "No clothing", "In game: hold D-pad Down + press R3.", NULL,
+     0}, /* tested beside frame generation on the owner's base PS5 10.40, all4 2026-12-14 */
+    {"char-mandy", "Mandy replaces Lucia", VP_G_CHARS, VP_FAM_CHAR, "MANDY", "Mandy or Vicky in Lucia's place (a model swap).",
      NULL, VP_F_U},
+    {"char-vicky", "Vicky replaces Lucia", VP_G_CHARS, VP_FAM_CHAR, "VICKY", "Mandy or Vicky in Lucia's place (a model swap).",
+     NULL, VP_F_U},
+    {"uncensored", "Uncensored", VP_G_CHARS, VP_FAM_NONE, "Uncensored", "AU / NZ copies: the uncut game. Story mode only.",
+     NULL, 0},
     /* Built in or not usable: the 11 that are byte for byte a built-in patch, then the 5 that set frame rate or size */
     {"nomotionblur", "No Motion Blur", VP_G_OTHER, VP_FAM_NONE, "No Motion Blur", NULL, "noblur", 0},
     {"novignette", "No Vignette", VP_G_OTHER, VP_FAM_NONE, "No Vignette", NULL, "novignette", 0},

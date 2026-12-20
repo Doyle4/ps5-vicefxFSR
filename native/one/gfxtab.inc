@@ -12,7 +12,12 @@
  * added: its rows work, without names. */
 #include "gfxtab_build.h"
 
-static int gt_wanted(void) { return gp_on("gfxtab"); } /* /data/ps5-fg-patch-gfxtab (patches.inc) */
+/* all39d (owner 12-20): the tab is hidden until it is shown to work on the console - the switch is not read and the
+ * ViceFX menu has no row for it (menu_draw.h MD_GFXTAB_ROW). GT_SHOWN 1 brings both back */
+#ifndef GT_SHOWN
+#define GT_SHOWN 0
+#endif
+static int gt_wanted(void) { return GT_SHOWN && gp_on("gfxtab"); } /* /data/ps5-fg-patch-gfxtab (patches.inc) */
 
 /* where the tab's text went at this launch (0: none): the Series S table (seriess.inc) goes clear of it. gx_find takes
  * zero bytes for free, and the text can end in zeros (F4z2 critique N2) */
