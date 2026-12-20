@@ -5,12 +5,23 @@
 </p>
 <p align="center"><sub>Formerly <code>ps5-mvfg-fsr4</code>: old links still work.</sub></p>
 
-> **This fork (`fsr4`, by [windystrife](https://github.com/windystrife))** adds **FSR4 upscaling**: **FSR4-SOLIZ LITE**,
-> a lighter FSR4 model trained by windystrife for the base PS5, and the full **FSR 4.1.2**, both fitted into what
-> ps5-mvfg already has - see [FSR4 in this fork](#fsr4-in-this-fork) below. It is built on
-> **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) by [Swordpdf](https://github.com/Swordpdf)** (GPL-3.0): the
-> payload, the motion-vector frame generation, the in-game menu (its F4 builds' footer reads "MENU BY WINDYSTRIFE" at
-> the owner's wish - the menu's design and code are Swordpdf's) and everything below, with its contributors' work.
+> **This fork is ViceFX, by [windystrife](https://github.com/windystrife): now at 1.0.0** (20 December 2026), for
+> **GTA VI 01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro. On top of ps5-mvfg it adds:
+>
+> - **FSR4 upscaling:** FSR4-SOLIZ and FSR4-SOLIZ LITE, trained by windystrife for the base PS5, and the full FSR 4.1.2,
+>   from 720p, 1080p or 1440p up to 1440p or 4K ([FSR4 in this fork](#fsr4-in-this-fork));
+> - **Frame generation:** MOTION, FSR3 x2 / x3 / x4 and LSFG (with your own `Lossless.dll`);
+> - **WINDYFILM / WINDYLIGHTING as on the PC:** film LUTs, grain, halation, bloom, mist, lens flare and anamorphic
+>   streaks, 112 lenses with their own bokeh, depth of field (CINEMATICS ONLY / WHOLE GAME), WINDY NATURAL lighting;
+> - **Glossy cars**, a **Trainer**, **ViceTuner** and **VI-Patch** pages, and ViceFX's tabs in the game's own Settings.
+>
+> Get it: the **[1.0.0 release](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.0.0)** (the ELF and the lens
+> pack), or the Payload Manager source `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
+> What changed: [New in 1.0.0](#new-in-100-20-december-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
+>
+> It is built on **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) by [Swordpdf](https://github.com/Swordpdf)** (GPL-3.0):
+> the payload, the motion-vector frame generation, the in-game menu (its footer reads "MENU BY WINDYSTRIFE" at the
+> owner's wish - the menu's design and code are Swordpdf's) and everything below, with its contributors' work.
 
 <p align="center"><a href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ViceFX&currency_code=USD"><img src="https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Buy me a coffee with PayPal (tungnt.rec@gmail.com)"></a><br><sub>Like the FSR4 work? Buy windystrife a coffee: PayPal <b>tungnt.rec@gmail.com</b></sub></p>
 
@@ -20,6 +31,7 @@ generation, HDR: 39.2 real fps + 76.4 generated = 115.6 on screen. A generated f
 minimap and the payload's stats bar as shown.</sub></p>
 
 <p align="center">
+  <a href="https://github.com/windystrife/ps5-vicefx/releases/latest"><img src="https://img.shields.io/github/v/release/windystrife/ps5-vicefx?style=flat-square&color=ff8a2f&label=ViceFX" alt="ViceFX latest release"></a>
   <a href="https://github.com/Swordpdf/ps5-mvfg/releases/latest"><img src="https://img.shields.io/github/v/release/Swordpdf/ps5-mvfg?style=flat-square&color=ff2fd6&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-965aff?style=flat-square" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/PS5%20%C2%B7%20PS5%20Pro-jailbroken-2ee6ff?style=flat-square" alt="PS5 and PS5 Pro, jailbroken">

@@ -5,12 +5,24 @@
 </p>
 <p align="center"><sub>Tên cũ <code>ps5-mvfg-fsr4</code>: link cũ vẫn dùng được.</sub></p>
 
-> **Bản fork này (`fsr4`, của [windystrife](https://github.com/windystrife))** bổ sung **upscale FSR4**: **FSR4-SOLIZ LITE**,
-> một model FSR4 nhẹ hơn do windystrife tự train cho PS5 thường, và bản **FSR 4.1.2** đầy đủ, cả hai đều được gắn vào những gì
-> ps5-mvfg vốn đã có - xem mục [FSR4 trong bản fork này](#fsr4-trong-bản-fork-này) bên dưới. Bản fork được xây dựng trên
-> **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) của [Swordpdf](https://github.com/Swordpdf)** (GPL-3.0): phần
-> payload, frame generation dựa trên motion vector, menu trong game (dòng chân trang của các bản build F4 ghi "MENU BY WINDYSTRIFE" theo
-> ý muốn của chủ sở hữu - còn thiết kế và code của menu là của Swordpdf) cùng mọi thứ bên dưới, kèm công sức của những người đóng góp.
+> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.0.0** (20 tháng 12 năm 2026),
+> cho **GTA VI 01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak. Trên nền ps5-mvfg, bản này thêm:
+>
+> - **Upscale FSR4:** FSR4-SOLIZ và FSR4-SOLIZ LITE do windystrife train cho PS5 thường, và FSR 4.1.2 đầy đủ, từ 720p,
+>   1080p hoặc 1440p lên 1440p hoặc 4K ([FSR4 trong bản fork này](#fsr4-trong-bản-fork-này));
+> - **Frame generation:** MOTION, FSR3 x2 / x3 / x4 và LSFG (dùng `Lossless.dll` của riêng bạn);
+> - **WINDYFILM / WINDYLIGHTING giống bản PC:** film LUT, hạt film, halation, bloom, mist, lens flare và vệt anamorphic,
+>   112 ống kính với bokeh riêng, xoá phông (CINEMATICS ONLY / WHOLE GAME), ánh sáng WINDY NATURAL;
+> - **Xe bóng**, **Trainer**, các trang **ViceTuner** và **VI-Patch**, và các tab của ViceFX trong menu Settings của game.
+>
+> Tải: **[bản phát hành 1.0.0](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.0.0)** (ELF và gói ống kính),
+> hoặc nguồn Payload Manager `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
+> Có gì mới: [Có gì mới trong 1.0.0](#có-gì-mới-trong-100-20-tháng-12-năm-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
+>
+> Bản fork được xây dựng trên **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) của [Swordpdf](https://github.com/Swordpdf)**
+> (GPL-3.0): phần payload, frame generation dựa trên motion vector, menu trong game (dòng chân trang ghi "MENU BY
+> WINDYSTRIFE" theo ý muốn của chủ sở hữu - còn thiết kế và code của menu là của Swordpdf) cùng mọi thứ bên dưới, kèm
+> công sức của những người đóng góp.
 
 <p align="center"><a href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=tungnt.rec%40gmail.com&item_name=Coffee%20for%20ViceFX&currency_code=USD"><img src="https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Mời mình một ly cà phê qua PayPal (tungnt.rec@gmail.com)"></a><br><sub>Thấy phần FSR4 hay thì mời windystrife một ly cà phê nhé: PayPal <b>tungnt.rec@gmail.com</b></sub></p>
 
@@ -20,6 +32,7 @@ HDR: 39.2 fps thật + 76.4 khung hình tạo thêm = 115.6 trên màn hình. Đ
 minimap của game và thanh thông số của payload như lúc hiển thị.</sub></p>
 
 <p align="center">
+  <a href="https://github.com/windystrife/ps5-vicefx/releases/latest"><img src="https://img.shields.io/github/v/release/windystrife/ps5-vicefx?style=flat-square&color=ff8a2f&label=ViceFX" alt="ViceFX latest release"></a>
   <a href="https://github.com/Swordpdf/ps5-mvfg/releases/latest"><img src="https://img.shields.io/github/v/release/Swordpdf/ps5-mvfg?style=flat-square&color=ff2fd6&label=release" alt="Bản phát hành mới nhất"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-965aff?style=flat-square" alt="Giấy phép: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/PS5%20%C2%B7%20PS5%20Pro-jailbroken-2ee6ff?style=flat-square" alt="PS5 và PS5 Pro đã jailbreak">
