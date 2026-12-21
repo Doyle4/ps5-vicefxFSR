@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 #define WF_K_MAX 2.4f   /* the default night cap: an estimate (one night capture to confirm), tunable without a build */
-#define WF_KMAX_DEF 240 /* /data/ps5-fg-film-kmax's default, hundredths */
+#define WF_KMAX_DEF 240 /* /data/viceFx/ps5-fg-film-kmax's default, hundredths */
 #define WF_KMAX_LIM 1000 /* the file's range, -10.00 .. +10.00 */
 #define WF_PRE_EXPOSURE 1.0f /* the block UBO's preExposure (byte 84): fsr4_f4.inc writes {1, 1}; f4_hal.comp has no
                               * block UBO and uses wf_k.glsl's WF_PRE_EXPOSURE, the same 1.0 */
@@ -28,7 +28,7 @@ static inline float wf_k_cpu(float film_k, float ie, float pre)
     const float ka = ie > 0.0f && !isinf(ie) ? ie / pre * (float)(0.18 / 0.075) : 0.0f;
     return film_k < 0.0f ? fminf(ka, -film_k) : ka;
 }
-/* /data/ps5-fg-film-kmax (hundredths; absent: WF_KMAX_DEF) -> byte 116: v > 0 auto capped at v / 100, 0 auto uncapped
+/* /data/viceFx/ps5-fg-film-kmax (hundredths; absent: WF_KMAX_DEF) -> byte 116: v > 0 auto capped at v / 100, 0 auto uncapped
  * (the first look as it was), v < 0 fixed at -v / 100 (step 3b's way: -30 = 0.30) */
 static inline int wf_kmax_clamp(int v)
 {

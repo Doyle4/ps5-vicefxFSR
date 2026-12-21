@@ -6,9 +6,9 @@
  * The values (ScePadData button bits, as menu.inc's MB_*: L3 0x2, R3 0x4, L1 0x400, R1 0x800, touchpad 0x100000):
  *   MK_TOUCH       L1 + R1 + touchpad, on the read whose press completes the three (the menu's shortcut since it came).
  *                  The default: no switch.
- *   MK_TOUCH_HOLD  the same three held 1 s                    (/data/ps5-fg-menukey-hold)
- *   MK_L3R3        L3 + R3, on the press that completes the pair (/data/ps5-fg-menukey-l3r3)
- *   MK_L3R3_HOLD   L3 + R3 held 1 s                           (/data/ps5-fg-menukey-l3r3-hold)
+ *   MK_TOUCH_HOLD  the same three held 1 s                    (/data/viceFx/ps5-fg-menukey-hold)
+ *   MK_L3R3        L3 + R3, on the press that completes the pair (/data/viceFx/ps5-fg-menukey-l3r3)
+ *   MK_L3R3_HOLD   L3 + R3 held 1 s                           (/data/viceFx/ps5-fg-menukey-l3r3-hold)
  * One switch at a time (the menu writes them so). None, or more than one (set by hand), is the default: a state the row
  * cannot name never takes the menu's way in away. A value out of range is the default too (mk_valid).
  *
@@ -44,7 +44,7 @@ enum
  * digits, '+' and spaces: the pill face has them all (tests/menu_test.cpp checks) */
 #define MK_PILLS {"L1+R1+TOUCH", "HOLD 1 S", "L3+R3", "L3+R3 HOLD"}
 __attribute__((unused)) static const char *const MK_NAMES[MK_COUNT] = MK_PILLS;
-/* the switch of each value (/data/ps5-fg-<name>); the default has none. native/one/settings.inc lists them */
+/* the switch of each value (/data/viceFx/ps5-fg-<name>); the default has none. native/one/settings.inc lists them */
 __attribute__((unused)) static const char *const MK_SWITCHES[MK_COUNT] = {"", "menukey-hold", "menukey-l3r3",
                                                                           "menukey-l3r3-hold"};
 /* the worker log's "menu: open with ..." */

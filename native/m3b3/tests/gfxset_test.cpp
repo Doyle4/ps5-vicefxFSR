@@ -30,7 +30,7 @@ static bool flag_on(const char *n)
     return !strcmp(n, "patch-gfxprobe") ? g_probe_on : !strcmp(n, "gfxset-shots") ? g_shots_on
            : !strcmp(n, "patch-seriesx") ? g_flag_x : false;
 }
-#define F4V_SW_ANY "/data/ps5-fg-shot"
+#define F4V_SW_ANY "/data/viceFx/ps5-fg-shot"
 static void sw_set(const char *p, bool on)
 {
     if (!strcmp(p, F4V_SW_ANY) && on)

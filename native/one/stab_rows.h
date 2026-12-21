@@ -105,8 +105,8 @@ enum
 };
 static const char *const STAB_FAIL_NAMES[] = {"none", "module", "bytes", "elsewhere", "write", "back-out"};
 
-/* ---- the switch /data/ps5-fg-stab: absent / 0 off, 1 on, 2 on + dump logs, 3 probe (visit, collect; no tab) ---- */
-#define STAB_SWITCH_FILE "/data/ps5-fg-stab"
+/* ---- the switch /data/viceFx/ps5-fg-stab: absent / 0 off, 1 on, 2 on + dump logs, 3 probe (visit, collect; no tab) ---- */
+#define STAB_SWITCH_FILE "/data/viceFx/ps5-fg-stab"
 enum
 {
     STAB_MODE_OFF,
@@ -131,7 +131,7 @@ static inline uint32_t stab_mode_wants(uint32_t mode)
 }
 
 /* ---- the handshake file: the module writes it at its first poll ---- */
-#define STAB_THUNK_FILE "/data/ps5-framegen-logs/ps5-stab-thunk.txt"
+#define STAB_THUNK_FILE "/data/viceFx/ps5-framegen-logs/ps5-stab-thunk.txt"
 struct stab_addrs
 {
     uint64_t entry[STAB_NH]; /* in STAB_H_* order */

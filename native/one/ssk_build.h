@@ -1,7 +1,7 @@
 /* ssk_build.h - F4z3: the preset key's safety net (ps5-fsr4-lite THIET-KE-F4Z3-FULL-GFX.md v2, 1.4). Pure bytes, no
  * process access: the host test builds and runs them too (native/one/tests/ssk_test.c).
  *
- * Only with the test switch /data/ps5-fg-test-preset-key-x: the start-up's `mov esi, 0xcafed00d` (0x3f72d02) asks the
+ * Only with the test switch /data/viceFx/ps5-fg-test-preset-key-x: the start-up's `mov esi, 0xcafed00d` (0x3f72d02) asks the
  * preset file for the Series X key 0xbeefbabe instead. The loader 0x3f72db0(rdi = manager, esi = key, rdx = block)
  * returns al = 1 when the key is in the file (the node applied to the block), al = 0 when not (the block untouched);
  * the boot function ignores al, and no instruction runs between its `ret` and the Series S site 0x3f72d1d. So the site

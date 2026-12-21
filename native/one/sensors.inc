@@ -1,4 +1,4 @@
-/* sensors.inc - the stats overlay's readings (the module draws them: m3b3/menu.inc, /data/ps5-fg-stats on), sampled
+/* sensors.inc - the stats overlay's readings (the module draws them: m3b3/menu.inc, /data/viceFx/ps5-fg-stats on), sampled
  * from a payload process and written to SENSORS_PATH once a second. The game process may not make these calls
  * (2026-11-30, 13.00: temperatures, clock and power 0x80020002, CPU use 0x8002004e, the fan duty not exported there).
  * Included by the auto-launcher (native/auto/ps5fg_auto.c, a thread) and by the one payload (ps5fg.c, after the module
@@ -9,9 +9,9 @@
 
 #include "fan_switch.h" /* F5f: the Fan row's switches and the rewrite loop's plan (host-tested) */
 
-#define STATS_FLAG "/data/ps5-fg-stats"
-#define SENSORS_PATH "/data/ps5-framegen-logs/ps5-fg-sensors.txt"
-#define SENSORS_AUTO_LOCK "/data/ps5-fg-auto.pid" /* the auto-launcher's lock: it samples when it runs */
+#define STATS_FLAG "/data/viceFx/ps5-fg-stats"
+#define SENSORS_PATH "/data/viceFx/ps5-framegen-logs/ps5-fg-sensors.txt"
+#define SENSORS_AUTO_LOCK "/data/viceFx/ps5-fg-auto.pid" /* the auto-launcher's lock: it samples when it runs */
 
 typedef struct {
     int64_t sec, nsec;
@@ -162,7 +162,7 @@ static void sensors_sample(char *diag, size_t dcap) {
              (unsigned)rc_pw, line);
 }
 
-/* ---- F5f: the custom fan (the menu's Fan row, fan_switch.h). The module writes /data/ps5-fg-fan-<C>; this process
+/* ---- F5f: the custom fan (the menu's Fan row, fan_switch.h). The module writes /data/viceFx/ps5-fg-fan-<C>; this process
  * (privileged: the game's sandbox may not open the device) reads those switches every FAN_REWRITE_S and writes the
  * threshold to /dev/icc_fan each time while one is picked (the firmware puts its own curve back), FAN_AUTO_C once when
  * the pick goes back to AUTO. No switch: nothing is ever written, as before F5f. One writer at a time: the
@@ -170,9 +170,9 @@ static void sensors_sample(char *diag, size_t dcap) {
 static struct fan_hold g_fan = {-1, 0, 0.0};
 __attribute__((unused)) static int fan_switch_on(const char *name, void *ctx) {
     (void)ctx;
-    char p[64];
+    char p[96];
     struct stat st;
-    snprintf(p, sizeof(p), "/data/ps5-fg-%s", name);
+    snprintf(p, sizeof(p), "/data/viceFx/ps5-fg-%s", name);
     return stat(p, &st) == 0;
 }
 /* the ioctl (OnionHEN Mod's daemon_fan.cpp technique): 0 = written, else errno */

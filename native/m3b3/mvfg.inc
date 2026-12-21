@@ -2,7 +2,7 @@
  * HANDOFF item 51). Included by loop_label_inline.inc after mvview.inc (it uses mvview's upscaler hook, its
  * descriptor snapshot mv_snapshot and its two dummy views for the game's motion and depth).
  *
- * This generator is the default (since v0.5); /data/ps5-fg-lsfg (live, or the menu's Generator row) switches the chain
+ * This generator is the default (since v0.5); /data/viceFx/ps5-fg-lsfg (live, or the menu's Generator row) switches the chain
  * to LSFG, removing it switches back (LSFG's history restarts when it comes on). Everything else stays: the inline block, the frame ring, the output images the present thread
  * shows, the pacing. Per block j (recorded at frame j's publish, run at frame j+1's flip - item 50's command-buffer
  * ring keeps its tables and push constants alive until then):
@@ -16,7 +16,7 @@
  * Phase 2 (2026-12-01, the exact UI masks; mvfg.comp's header): pass 8 keeps the game's UI layer (frame j+1's, live
  * when the block runs - uicap run 2) as a 1-bit 4K mask in a 3-slot ring; pass 7 half_ 2 checks B's mask against B's
  * alpha-255 UI mark, and mvfg_after_chain turns the masks on (hud_mask bit 9) only while they agree (HDR: a
- * brightness correlation instead of the mark). Needs the layer's memory mapped; /data/ps5-fg-nouimask turns it off.
+ * brightness correlation instead of the mark). Needs the layer's memory mapped; /data/viceFx/ps5-fg-nouimask turns it off.
  * The GPU checks the tags itself: a frame whose snapshot never ran is shown as itself, not guessed. */
 
 #include "mvfg_spv.h"
@@ -26,7 +26,7 @@
 #error "mvfg_spv.h does not say whether its pass 0 takes a larger source down: run gen_mvfg_spv_h.sh"
 #endif
 /* option C (THIET-KE-FGC-1440-1217.md): this build's pass 0 takes a render above the ring down to it - beside FSR4 the
- * game's own 2560x1440 into the 1920x1080 ring; /data/ps5-fg-nodown (live) turns it off (option A: real frames) */
+ * game's own 2560x1440 into the 1920x1080 ring; /data/viceFx/ps5-fg-nodown (live) turns it off (option A: real frames) */
 #define FG_DOWNSNAP MVFG_SPV_DOWNSNAP
 
 /* the ring and the images: the largest render (2560x1440, a 1440p launch; the game never renders above its launch
@@ -88,27 +88,27 @@ struct fg_push
     float vib, con;  /* pass 9's restore (v0.9): the colour grade of the sharpening pass (post_rcas.inc), or 0 */
 };
 /* the fixed HUD rectangles (minimap, compass) shown from the nearer real frame while the shader sees that overlay up;
- * /data/ps5-fg-nohudmask turns it off */
+ * /data/viceFx/ps5-fg-nohudmask turns it off */
 static volatile bool g_fg_hud_mask = true;
 /* The HUD boxes only while the minimap / compass is seen on screen (#27's check): the default again since the owner's
- * test of main with #92 (2026-11-30, Pro 13.00 SDR: DETECT judged best). /data/ps5-fg-hudalways (live) keeps them always
+ * test of main with #92 (2026-11-30, Pro 13.00 SDR: DETECT judged best). /data/viceFx/ps5-fg-hudalways (live) keeps them always
  * on with the minimap's full rectangle (the earlier default: one test saw #27's check miss the minimap in a moving
- * scene). The old opt-in /data/ps5-fg-huddetect now means the default. */
+ * scene). The old opt-in /data/viceFx/ps5-fg-huddetect now means the default. */
 static volatile bool g_fg_hud_always = false;
 /* the extra HUD rectangles (mvfg.comp, hud_mask bit 2): status bars, money, vehicle-name popup. On unless
- * /data/ps5-fg-nohudextra exists (live, for A/B). */
+ * /data/viceFx/ps5-fg-nohudextra exists (live, for A/B). */
 static volatile bool g_fg_hud_extra = true;
 /* the LSFG Guard (2026-12-02, mvfg.comp pass 8): with LSFG generating, the player is taken from the real frame inside
- * her outline (the game's depth and motion). On by default (SDR + HDR for LSFG); /data/ps5-fg-noguard turns it off */
+ * her outline (the game's depth and motion). On by default (SDR + HDR for LSFG); /data/viceFx/ps5-fg-noguard turns it off */
 static volatile bool g_fg_guard_on = true;
 /* the Guard's head fix (mvfg.comp pass 8, hud_mask bit 14: LPZ's per-pixel check on her outline and around her), with
- * LSFG only. On unless /data/ps5-fg-noheadfix (live, for A/B) */
+ * LSFG only. On unless /data/viceFx/ps5-fg-noheadfix (live, for A/B) */
 static volatile bool g_fg_headfix_on = true;
 #define FG_GUARD_HEADFIX (1u << 14)
 /* V0.10 TEST 5H / 5J (upstream ed16e10 / 86b8991, Swordpdf; F6e): the shadow's edge (the box around the car at speed,
  * owner 2026-12-06): near a screen-still shadow's edge (MOTION's r5 hold, its soft-edge echo) the warped sample whose
  * brightness is clearly the nearer to the same place's (TEST 5H mixed the two). MOTION hud_mask bit 16. On unless
- * /data/ps5-fg-noshadowedge (live) */
+ * /data/viceFx/ps5-fg-noshadowedge (live) */
 static volatile bool g_fg_shadow_edge = true;
 static uint64_t g_fg_guard_blocks = 0;
 /* the hybrid (FSR3's picture with LSFG's UI pixels) is gone (owner, 2026-12-03): the exact UI masks keep every
@@ -116,15 +116,15 @@ static uint64_t g_fg_guard_blocks = 0;
 /* HDR output: the game's display buffers are 2:10:10:10 words instead of four bytes, and the resolve pass unpacks
  * them itself (mvfg.comp px(); the images stay R8G8B8A8 - the same 32 bits). Found from the game's own buffer
  * (mvfg_detect_hdr), with the pixel format the game registered as a veto (mvfg_registered_fmt): 8-bit registered
- * means never unpack. /data/ps5-fg-hdr or /data/ps5-fg-sdr forces it either way. LSFG's
+ * means never unpack. /data/viceFx/ps5-fg-hdr or /data/viceFx/ps5-fg-sdr forces it either way. LSFG's
  * passes do not know the layout - lsfg_hdr.inc reads and writes them as 2_10_10_10 for it (below; opt-in:
- * /data/ps5-fg-lsfg-hdr). */
+ * /data/viceFx/ps5-fg-lsfg-hdr). */
 static volatile bool g_fg_hdr = false;
 static int g_fg_hdr_votes = 0;
 static int g_fg_veto_votes = 0;              /* polls in a row the detector said 10-bit on an 8-bit registration */
 static volatile bool g_fg_veto_clash = false; /* ... 3 of them: the two disagree - paused (mvfg_check_reg_format) */
 static volatile bool g_fg_fmt_unknown = false; /* registered as a format the passes cannot read: real frames only */
-/* LSFG with 10-bit buffers (OPT-IN: /data/ps5-fg-lsfg-hdr, live, turns it on): its frame and output views are read
+/* LSFG with 10-bit buffers (OPT-IN: /data/viceFx/ps5-fg-lsfg-hdr, live, turns it on): its frame and output views are read
  * and written as 2_10_10_10 (lsfg_hdr.inc), so HDR no longer selects mvfg by itself - the mvfg flag decides, as in
  * SDR. Off (the default), or when that path cannot work here (lsfg_hdr_unavailable), HDR selects mvfg. Tested only
  * on a base PS5 at 13.60 with the unmodified game, 30 -> 60; 40 -> 120 (all 5 raw-view slots) and the Pro are not. */
@@ -192,14 +192,14 @@ static int mvfg_detect_hdr(void)
 /* menus (HANDOFF item 53): the game does not call its upscaler there, so the motion stays the last world frame's.
  * FG_STALE_RUN blocks in a row without a new apply call -> the snapshot is tagged STALE and the generated frames are the
  * nearer real frame. Two, not one: a single block without a call may be timing (the call landing a block late).
- * /data/ps5-fg-nostale turns it off. */
+ * /data/viceFx/ps5-fg-nostale turns it off. */
 #define FG_STALE_RUN 2u
 static volatile bool g_fg_stale_on = true;
 static uint64_t g_fg_calls_seen = 0, g_fg_stale_blocks = 0, g_fg_call_hist[4] = {};
 static uint32_t g_fg_zero_run = 0;
 /* camera cuts (HANDOFF item 55): a real frame for which the game reset its upscaler's history (mvview's g_mv_cuts) is
  * tagged CUT; the frames generated between it and the frame before are the nearer real frame (the motion across a cut
- * is meaningless). /data/ps5-fg-nocut turns it off. */
+ * is meaningless). /data/viceFx/ps5-fg-nocut turns it off. */
 static volatile bool g_fg_cut_on = true;
 static uint64_t g_fg_cuts_seen = 0, g_fg_cut_blocks = 0;
 
@@ -214,7 +214,7 @@ static bool g_fg_nomotion = false;
 static bool g_fg_store_ready = false;
 static const char *g_fg_store_missing = nullptr;
 static volatile bool g_fg_test_noresolve = false;
-/* dev builds only (G6_PROF=1 in front of build-m3b3c.sh): /data/ps5-fg-prof-<name> leaves one part of the block out,
+/* dev builds only (G6_PROF=1 in front of build-m3b3c.sh): /data/viceFx/ps5-fg-prof-<name> leaves one part of the block out,
  * live, so its GPU time shows in the counters (real fps, marker wait). The picture is wrong while one is on. */
 #ifndef G6_PROF
 #define G6_PROF 0
@@ -229,59 +229,59 @@ static volatile uint32_t g_fg_prof = 0;
 #else
 #define FG_PROF(bit) 0u
 #endif
-static volatile bool g_es_on = true; /* the early snapshot (below); /data/ps5-fg-noearlysnap turns it off */
-static volatile bool g_fg_blend2 = false; /* /data/ps5-fg-blend2: both-visible pixels blended from the two real frames (bit 5) */
-static volatile bool g_fg_no_uiover = false; /* /data/ps5-fg-nouiover: without the UI-over-the-generated-world rule (mvfg.comp, bit 9) */
+static volatile bool g_es_on = true; /* the early snapshot (below); /data/viceFx/ps5-fg-noearlysnap turns it off */
+static volatile bool g_fg_blend2 = false; /* /data/viceFx/ps5-fg-blend2: both-visible pixels blended from the two real frames (bit 5) */
+static volatile bool g_fg_no_uiover = false; /* /data/viceFx/ps5-fg-nouiover: without the UI-over-the-generated-world rule (mvfg.comp, bit 9) */
 /* F6e: upstream's MOTION resolve bundle (Swordpdf/ps5-mvfg f3e2fc8 .. 13e23e1; bsilva, Swordpdf, emoose), each part on by
  * default with a live switch that leaves it out (mvfg.comp hud_mask bits 16..28):
- * /data/ps5-fg-motion-nofillfix: MOTION without #182's fill_fix (Arctco's FSR3 rules ported to mvfg.comp's resolve:
+ * /data/viceFx/ps5-fg-motion-nofillfix: MOTION without #182's fill_fix (Arctco's FSR3 rules ported to mvfg.comp's resolve:
  * holes by A's own vectors, samples of another object thrown out, still places kept; hud_mask bit 19) */
 static volatile bool g_fg_no_fillfix = false;
-/* /data/ps5-fg-notemporal: without the temporal check (mvfg.comp r17, hud_mask bit 20) */
+/* /data/viceFx/ps5-fg-notemporal: without the temporal check (mvfg.comp r17, hud_mask bit 20) */
 static volatile bool g_fg_no_temporal = false;
-/* /data/ps5-fg-noexitfix: without TEST 5O's exit-band fix (mvfg.comp, hud_mask bit 21): the band at the screen's edge
+/* /data/viceFx/ps5-fg-noexitfix: without TEST 5O's exit-band fix (mvfg.comp, hud_mask bit 21): the band at the screen's edge
  * whose B sample is off the screen - at speed the bottom of the screen - takes the scattered texel's vector again, the
  * seam's depth, and r5 / fill_fix (2) against this frame's motion */
 static volatile bool g_fg_no_exitfix = false;
-/* /data/ps5-fg-exitdebug: TEST 5O's exit band tinted by the rule that drew it (mvfg.comp, hud_mask bit 22); in a build
+/* /data/viceFx/ps5-fg-exitdebug: TEST 5O's exit band tinted by the rule that drew it (mvfg.comp, hud_mask bit 22); in a build
  * with -DMVFG_SF_TINT=1 and the shadow fade on also issue #4's crossfaded pixels, half magenta */
 static volatile bool g_fg_exit_debug = false;
-/* /data/ps5-fg-noedgetol: TEST 5Q2's edge tolerance for B's sample off (mvfg.comp, hud_mask bit 24) */
+/* /data/viceFx/ps5-fg-noedgetol: TEST 5Q2's edge tolerance for B's sample off (mvfg.comp, hud_mask bit 24) */
 static volatile bool g_fg_no_edgetol = false;
-/* /data/ps5-fg-noseamfeather: TEST 5Q3/5Q5's exit-band seam off - feather and brightness match (mvfg.comp, hud_mask bit 25) */
+/* /data/viceFx/ps5-fg-noseamfeather: TEST 5Q3/5Q5's exit-band seam off - feather and brightness match (mvfg.comp, hud_mask bit 25) */
 static volatile bool g_fg_no_seamfeather = false;
-/* /data/ps5-fg-nobandgain: TEST 5Q5's exit-band brightness match alone off (mvfg.comp, hud_mask bit 26) */
+/* /data/viceFx/ps5-fg-nobandgain: TEST 5Q5's exit-band brightness match alone off (mvfg.comp, hud_mask bit 26) */
 static volatile bool g_fg_no_bandgain = false;
-/* /data/ps5-fg-nominimapring: r17/r18 skip nearhud's whole bottom-left corner again (x < 850, y > 1600), not only the
+/* /data/viceFx/ps5-fg-nominimapring: r17/r18 skip nearhud's whole bottom-left corner again (x < 850, y > 1600), not only the
  * minimap panel and 40 px around it (car-edges: a box beside the minimap at speed; mvfg.comp, hud_mask bit 27) */
 static volatile bool g_fg_no_minimapring = false;
-/* /data/ps5-fg-nearhudskip: with A's and B's own exact UI masks, the exit band's off-screen rule, the motion check and
+/* /data/viceFx/ps5-fg-nearhudskip: with A's and B's own exact UI masks, the exit band's off-screen rule, the motion check and
  * the band's seam work skip nearhud's corner (x < 850, y > 1600) and the top 300 rows again, as before TEST 5Y (a box
  * beside the minimap at speed, its edge at x = 850; mvfg.comp, hud_mask bit 28). With a borrowed mask (F4y) they skip
  * them anyway. */
 static volatile bool g_fg_nearhud_skip = false;
-/* /data/ps5-fg-noshadowhold: without r18, the same check where one sample alone is visible (the chase camera's shadow
+/* /data/viceFx/ps5-fg-noshadowhold: without r18, the same check where one sample alone is visible (the chase camera's shadow
  * under the bumper; mvfg.comp, hud_mask bit 17) - its rounds (the 4-tap means, the UI-over rule left out where r17 /
  * r18 held the pixel) included */
 static volatile bool g_fg_no_shadowhold = false;
 /* TEST 5V (#230): r18's shadow hold runs only while pass 7's cue has the player travelling over the ground (a car at
- * speed), not on foot, where it doubled the character's outline. /data/ps5-fg-holdalways (hud_mask bit 23, live) keeps
- * it on everywhere; /data/ps5-fg-drivelog (live) writes the cue's counts to the worker log every 60 blocks (a /data
+ * speed), not on foot, where it doubled the character's outline. /data/viceFx/ps5-fg-holdalways (hud_mask bit 23, live) keeps
+ * it on everywhere; /data/viceFx/ps5-fg-drivelog (live) writes the cue's counts to the worker log every 60 blocks (a /data
  * write on the present thread: for measuring only). Without pass 7 (the HUD rules off) the hold stays on. */
 static volatile bool g_fg_hold_always = false;
 static volatile bool g_fg_drive_log = false;
-/* issue #4 (THIET-KE-SHADOW-FLICKER.md): ON by default since 12-14 (the owner's call; /data/ps5-fg-noshadowfade turns it
- * off, live; the old /data/ps5-fg-shadowfade is no longer read) - where
+/* issue #4 (THIET-KE-SHADOW-FLICKER.md): ON by default since 12-14 (the owner's call; /data/viceFx/ps5-fg-noshadowfade turns it
+ * off, live; the old /data/viceFx/ps5-fg-shadowfade is no longer read) - where
  * both warped samples are the same surface and differ only by its light (a shadow that moves against the surface it
  * falls on: a pedestrian's, a passing car's, leaves'), the surface's light in A and in B crossfaded by t instead of the
  * nearer sample alone (mvfg.comp, hud_mask bit 30) */
 static volatile bool g_fg_shadow_fade = true;
-/* /data/ps5-fg-nostillmean: no still-pixel mean and no r5 unwarped blend where the UI is known (bumper-holes r4:
+/* /data/viceFx/ps5-fg-nostillmean: no still-pixel mean and no r5 unwarped blend where the UI is known (bumper-holes r4:
  * tearing and ghosting on the road at speed, at some softness; off by default upstream too; mvfg.comp, hud_mask bit 18) */
 static volatile bool g_fg_no_still_mean = false;
 static uint64_t g_fg_size_skips = 0; /* blocks not generated: the game's render size is not this build's */
 /* cost switches (2026-12-02: r18 left 0.1 ms of a 25 ms frame spare where the creator's main left 5.8): each of our
- * additions can be left out live, to measure what it costs. /data/ps5-fg-test-nop8: no pass 8 (the hole motion
+ * additions can be left out live, to measure what it costs. /data/viceFx/ps5-fg-test-nop8: no pass 8 (the hole motion
  * check); -nofill: pass 5 without the fill from the hole's border (hud_mask bit 6); -floor: the resolve is the two
  * warped samples blended and nothing else (bit 7); -novis: no depth / motion visibility test on A (bit 8). */
 static volatile bool g_fg_test_nop8 = false, g_fg_test_nofill = false, g_fg_test_lite = false, g_fg_test_novis = false;
@@ -307,7 +307,7 @@ static uint32_t g_fg_rw = 0, g_fg_rh = 0, g_fg_slot_w[3] = {}, g_fg_slot_h[3] = 
  * ring's when pass 0 takes the source down); g_fg_slot_src the source each slot was taken down from (pc.half_, 0 = as
  * it is) - fg_gen_size holds the blocks that would mix the two */
 static uint32_t g_fg_ww = 0, g_fg_wh = 0, g_fg_slot_src[3] = {};
-static volatile bool g_fg_nodown = false; /* /data/ps5-fg-nodown: no downsample (option A) */
+static volatile bool g_fg_nodown = false; /* /data/viceFx/ps5-fg-nodown: no downsample (option A) */
 static uint64_t g_fg_slot_seq[3] = {~0ull, ~0ull, ~0ull}, g_fg_size_changes = 0, g_fg_size_holds = 0;
 /* the tags buffer, mapped: tags 9 / 10 count the NaN / Inf motion vectors MOTION's snapshot / FSR3's motion prep
  * replaced, tag 11 the finite ones longer than the render is wide (left as they are), for whichever generator runs;
@@ -345,7 +345,7 @@ static VkImageView g_f4q_gview = VK_NULL_HANDLE;
 static VkDescriptorSet g_f4q_set_copy = VK_NULL_HANDLE;
 /* F6g: that copy in a pipeline of its own (fg_copy.comp: 352 words against pass 6's ~46 000 - pass 6's registers held
  * the copy to fewer waves in flight: 0.30 ms on the console before F6e grew pass 6, 0.51 after, the F4s minute lines),
- * set {game, P}. Not made (or /data/ps5-fg-oldcopy, live): pass 6 in copy mode, as before */
+ * set {game, P}. Not made (or /data/viceFx/ps5-fg-oldcopy, live): pass 6 in copy mode, as before */
 static VkPipeline g_f4q_copy_pipe = VK_NULL_HANDLE;
 static VkPipelineLayout g_f4q_copy_pl = VK_NULL_HANDLE;
 static VkDescriptorSetLayout g_f4q_copy_dsl = VK_NULL_HANDLE;
@@ -403,22 +403,22 @@ static uint32_t g_fg_mv_corrupt_max = 0;
 static VkBuffer g_fg_masks = VK_NULL_HANDLE;
 static VkDescriptorSet g_fg_set_uimask = VK_NULL_HANDLE;
 static void *g_fg_tags_mapped = nullptr;
-static volatile bool g_fg_uimask_want = true;  /* /data/ps5-fg-nouimask turns it off (live) */
-static volatile bool g_fg_uimask_debug = false; /* /data/ps5-fg-uimaskdebug: the masked pixels tinted magenta (live) */
+static volatile bool g_fg_uimask_want = true;  /* /data/viceFx/ps5-fg-nouimask turns it off (live) */
+static volatile bool g_fg_uimask_debug = false; /* /data/viceFx/ps5-fg-uimaskdebug: the masked pixels tinted magenta (live) */
 /* UI motion (2026-12-02, mvfg.comp PASS 12; #163's 11): with the exact masks, UI that moves with the world (prompts, markers) is
- * moved, not held; /data/ps5-fg-nouimotion turns it off (live) */
+ * moved, not held; /data/viceFx/ps5-fg-nouimotion turns it off (live) */
 static volatile bool g_fg_uimo_on = true;
 static VkDescriptorSet g_fg_set_uimo = VK_NULL_HANDLE;
 static uint64_t g_fg_uimo_blocks = 0;
 /* g_fg_ui_mapped (the UI layer's memory is mapped, queried every poll) lives in mvview.inc: uimocap reads it too */
 static volatile bool g_fg_uimask_on = false;   /* the self-check agrees: the resolves use the masks (bit 9) */
 /* The UI layer the self-check confirmed in an earlier session (2026-12-02, owner: a session started with the HUD hidden
- * never got the masks - a lone marker is 1 grid point, the check needs 8): /data/ps5-fg-uimask-ok.txt keeps one line
+ * never got the masks - a lone marker is 1 grid point, the check needs 8): /data/viceFx/ps5-fg-uimask-ok.txt keeps one line
  * per confirmed layer, its 8 descriptor words and the mode ("sdr" / "hdr"). The same words in the same mode at start:
  * the masks are on from the first block and the self-check goes on watching; 3 checks in a row that disagree turn
  * them off as before, and then only an agreeing check turns them back on this session. Another console, render
  * resolution or game version is another layer: confirmed once, as before. */
-#define FG_UIMASK_OK_FILE "/data/ps5-fg-uimask-ok.txt"
+#define FG_UIMASK_OK_FILE "/data/viceFx/ps5-fg-uimask-ok.txt"
 static bool g_fg_uim_known[2] = {false, false}; /* [hdr]: this layer was confirmed before in that mode */
 static bool g_fg_uim_distrust = false;          /* the checks turned the remembered masks off this session */
 static volatile bool g_fg_uimask_reset = false; /* the worker stopped the mask pass: the present thread starts over */
@@ -431,10 +431,10 @@ static volatile uint64_t g_fg_uim_check_blocks = 0; /* blocks the worker recorde
 static volatile uint64_t g_fg_uim_rec[64] = {};
 static uint64_t g_fg_uim_none = 0;
 /* F4y (THIET-KE-F4Y-UI.md). Y2: a frame without its own mask borrows the newest one at most 3 frames older (resolve bit
- * 31: fi_resolve / mvfg.comp mask_newest); /data/ps5-fg-uimask-nofallback turns it off (live). Beside FSR4 in UNLOCK FG
+ * 31: fi_resolve / mvfg.comp mask_newest); /data/viceFx/ps5-fg-uimask-nofallback turns it off (live). Beside FSR4 in UNLOCK FG
  * the chain is skipped about one block in five, and its masks with it: the 07/12 log had no generated block with both
  * A's and B's own masks, so the UI was warped with the world. Y3 (TEST 5N, Swordpdf/ps5-mvfg d83babc):
- * /data/ps5-fg-uimask-norescan keeps the chain scan to once a session (and after our resets), -oldoff the old OFF rule. */
+ * /data/viceFx/ps5-fg-uimask-norescan keeps the chain scan to once a session (and after our resets), -oldoff the old OFF rule. */
 static volatile bool g_fg_uim_fallback = true;
 static volatile bool g_fg_uim_oldoff = false;
 /* Y1: frame f got its mask (f + 1 at f % 64: block f-1 recorded the mask pass and its chain ran), and how each
@@ -447,7 +447,7 @@ static uint64_t g_fg_uim_use[5] = {};
  * agreed for UIM_SEARCH_AFTER checks in a row with the masks off, the present thread asks (g_fg_uim_search_want); the
  * worker captures one frame (dcbprobe, no files; at most UIM_SEARCHES a session) and takes the layer found there; the
  * checks then decide as for any layer. A confirmed layer goes to FG_UIMASK_OK_FILE, and the next session starts with
- * the last one there (unless /data/ps5-fg-uidesc.txt names one). */
+ * the last one there (unless /data/viceFx/ps5-fg-uidesc.txt names one). */
 #define UIM_SEARCH_AFTER 120u /* ~3 s of generated blocks */
 #define UIM_SEARCHES 3
 /* TEST 5N (F4y Y3): the chain scan (dcbprobe.inc uiauto_*, ~0.3 ms on one flip: 329 us on 07/12) again every 10 s, not
@@ -490,7 +490,7 @@ static uint8_t uim_okmodes(uint64_t base)
  *  - not named yet: ask the worker to look (at most UIM_SEARCHES a session) - the game's draws decide first;
  *  - not named, the searches used up, masks on from FG_UIMASK_OK_FILE and not confirmed this session: back to the HUD
  *    rules until a check agrees, as before.
- * /data/ps5-fg-uimask-oldoff: the rule before (below). */
+ * /data/viceFx/ps5-fg-uimask-oldoff: the rule before (below). */
 static void uim_no_agreement(void)
 {
     if (++g_fg_uim_fail_run < UIM_SEARCH_AFTER)
@@ -509,7 +509,7 @@ static void uim_no_agreement(void)
             return;
         g_fg_uimask_on = false;
         g_fg_uim_distrust = true;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF - the remembered layer gave no agreeing check in %u "
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF - the remembered layer gave no agreeing check in %u "
              "and the game's draws never named it: back to the HUD rules until one agrees\n", UIM_SEARCH_AFTER);
         return;
     }
@@ -523,7 +523,7 @@ static void uim_no_agreement(void)
         return;
     g_fg_uimask_on = false;
     g_fg_uim_distrust = true; /* the remembered word is not enough again this session: an agreeing check first */
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF - the remembered layer gave no agreeing check in %u: "
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF - the remembered layer gave no agreeing check in %u: "
          "back to the HUD rules until one agrees\n", UIM_SEARCH_AFTER);
 }
 static VkSampler g_fg_sampler = VK_NULL_HANDLE;
@@ -743,21 +743,21 @@ static void f4q_copy_build(VkDevice device, VkImageView p)
         g_f4q_copy_dsl = VK_NULL_HANDLE;
     }
     if (ok)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
-             "mvfg: F6g - the copy into P in its own pipeline (fg_copy.comp, %u words; /data/ps5-fg-oldcopy: pass 6 "
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
+             "mvfg: F6g - the copy into P in its own pipeline (fg_copy.comp, %u words; /data/viceFx/ps5-fg-oldcopy: pass 6 "
              "again, live)\n",
              (unsigned)g_fg_copy_spv_words);
     else
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: F6g - the copy into P stays pass 6's (copy mode): %s was refused\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "mvfg: F6g - the copy into P stays pass 6's (copy mode): %s was refused\n",
              step);
 }
 
-extern "C" void lsfg_heap_dump(const char *title); /* heap.cpp: the chunks and blocks into /data/ps5-heap.txt */
+extern "C" void lsfg_heap_dump(const char *title); /* heap.cpp: the chunks and blocks into /data/viceFx/ps5-heap.txt */
 extern "C" void lsfg_heap_scope(int delta);        /* heap.cpp: +1 / -1 around building pipelines (its arena) */
 static void mvfg_init_store(VkDevice device, VmaAllocator allocator);
 static void mvfg_init(VkDevice device, VmaAllocator allocator)
 {
-    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+    const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
     if (!g_mv_ready || !g_backend)
     {
         flog(L, "mvfg: needs mvview's hook (ready %d) and the backend\n", (int)g_mv_ready);
@@ -788,7 +788,7 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
             }
             fclose(f);
         }
-        /* where the game's UI was last time (the search's or a check's confirmation), unless /data/ps5-fg-uidesc.txt
+        /* where the game's UI was last time (the search's or a check's confirmation), unless /data/viceFx/ps5-fg-uidesc.txt
          * named a layer */
         if (last && uim_base(g_mv_ui_words) == 0xfbdd080000ull && last != 0xfbdd080000ull)
         {
@@ -1102,7 +1102,7 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
          (unsigned long long)(((uint64_t)(g_mv_ui_words[1] & 0xffu) << 32 | g_mv_ui_words[0]) << 8));
     g_fg_ready = sets;
     g_fg_store_ready = sets; /* F4W S3: the store's path with MOTION's (read only when g_fg_nomotion) */
-    flog(L, "mvfg: descriptor sets -> %s; %s (the default generator; /data/ps5-fg-lsfg or the menu picks LSFG)\n",
+    flog(L, "mvfg: descriptor sets -> %s; %s (the default generator; /data/viceFx/ps5-fg-lsfg or the menu picks LSFG)\n",
          sets ? "ok" : "FAILED",
          sets ? "READY" : "not available");
 }
@@ -1118,7 +1118,7 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
  * copy has no pass-6 fallback here: pass 6 is MOTION's */
 static void mvfg_init_store(VkDevice device, VmaAllocator allocator)
 {
-    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+    const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
     const uint64_t c0 = tsc();
     void *tags_mapped = nullptr;
     g_fg_tags = fg_buffer(allocator, FG_TAGS_BYTES, true, &tags_mapped);
@@ -1215,10 +1215,10 @@ static void mvfg_log_reg(const char *why)
     const volatile struct reg_shared *r = (const volatile struct reg_shared *)REG_STRUCT_ADDR;
     if (r->magic != REG_MAGIC)
     {
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "reg: %s (no reghook struct)\n", why);
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "reg: %s (no reghook struct)\n", why);
         return;
     }
-    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
          "reg: %s | game calls %llu, combined %llu (last rc %lld), expanded %llu, total %llu | last handle %#llx set %llu "
          "start %llu count %llu attr %#llx | game buffers (latest registration) %#llx %#llx | attr1 %016llx %016llx "
          "%016llx %016llx %016llx %016llx %016llx %016llx\n",
@@ -1254,7 +1254,7 @@ static void mvfg_check_reg_format(void)
         (g_fg_reg_change_tsc == 0 || TSC_NS(g_fg_reg_change_tsc, now) > 2000000000ull))
     {
         g_fg_reg_fmt = g_fg_hdr ? 1 : 0;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: our display buffers are registered as %s\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: our display buffers are registered as %s\n",
              g_fg_reg_fmt ? "10-bit (HDR)" : "8-bit (SDR)");
     }
     /* also when the detector and the registered format disagree (8-bit registered, 10-bit content): the game switched
@@ -1264,7 +1264,7 @@ static void mvfg_check_reg_format(void)
         return;
     g_fg_fmt_block = block;
     g_fg_fmt_blocks += block ? 1u : 0u;
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: %s\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: %s\n",
          block ? (g_fg_veto_clash ? "the game's buffers look 10-bit but are registered 8-bit (HDR switched in-game?): "
                                     "frame generation PAUSED, the game's own frames are shown"
                                   : "the game's display buffers changed format (HDR switched in-game?) but ours are still "
@@ -1308,7 +1308,7 @@ static void mvfg_after_chain(uint64_t seq, bool ran)
     if (!g_fg_tags_mapped)
         return;
     volatile uint32_t *const t = (volatile uint32_t *)g_fg_tags_mapped;
-    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+    const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
     /* TEST 5V (#230): the travel cue's counts, summed over 60 blocks (drivelog) */
     if (g_fg_drive_log && ran)
     {
@@ -1392,7 +1392,7 @@ static void mvfg_after_chain(uint64_t seq, bool ran)
              g_fg_uim_fallback ? "on" : "OFF");
     if (g_fg_uim_passes == 0)
         return; /* the mask pass never ran (LSFG, unmapped, switched off): nothing to say */
-    /* switched off (menu OFF, /data/ps5-fg-nouimask) or unmapped: a check recorded before that may still arrive -
+    /* switched off (menu OFF, /data/viceFx/ps5-fg-nouimask) or unmapped: a check recorded before that may still arrive -
      * it must not count towards turning the masks back on (emoose's log: ON logged right after the switch-off, then
      * OFF again). The streaks start over when they are wanted again. */
     if (!mvfg_uimask_can())
@@ -1544,7 +1544,7 @@ static bool f4k_busy(void); /* fsr4_f4k.inc: a comparison capture is running */
 static bool f4y_capture_busy(void)
 {
 #if G6_FSR4_F4
-    return f4k_busy() || sw_on("/data/ps5-fg-f4s-building");
+    return f4k_busy() || sw_on("/data/viceFx/ps5-fg-f4s-building");
 #else
     return false;
 #endif
@@ -1577,7 +1577,7 @@ static void mvfg_poll(void)
             __atomic_store_n(&g_uiauto_state, 0, __ATOMIC_RELEASE);
             g_fg_uim_scan_tsc = tsc();
             g_fg_uim_search_want = true;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: the game reset (its images were remade): no masks "
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: the game reset (its images were remade): no masks "
                  "until its UI layer is found again\n");
         }
     }
@@ -1589,7 +1589,7 @@ static void mvfg_poll(void)
         /* F4b: the UI masks only serve generated frames - no capture of a game frame for them in an F4 build */
         if ((!G6_FSR4_F4 || g_f4fg_on) && !g_fg_nomotion && g_fg_uimask_want && g_fg_uim_searches < UIM_SEARCHES &&
             dcbp_arm(true))
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: no check agreed in %u - looking for the game's UI layer in one frame's "
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: no check agreed in %u - looking for the game's UI layer in one frame's "
                  "draws (search %d of %d)\n", UIM_SEARCH_AFTER, ++g_fg_uim_searches, UIM_SEARCHES);
     }
     if (g_dcbp_ui_ready)
@@ -1599,10 +1599,10 @@ static void mvfg_poll(void)
         if (g_dcbp_ui_n != 0)
             g_fg_uim_relocate = false;
         if (g_dcbp_ui_n == 0)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: no UI layer in that frame's draws (no UI drawn then?) - %s\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: no UI layer in that frame's draws (no UI drawn then?) - %s\n",
                  g_fg_uim_searches < UIM_SEARCHES ? "another search later" : "no more searches this session");
         else if (g_dcbp_ui_base[0] == cur && (g_fg_uim_layer_found = true))
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: the game's UI layer is the one in use (%#llx, %u table(s)) - the checks go on\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: the game's UI layer is the one in use (%#llx, %u table(s)) - the checks go on\n",
                  (unsigned long long)cur, g_dcbp_ui_uses[0]);
         else
         {
@@ -1617,7 +1617,7 @@ static void mvfg_poll(void)
             g_fg_uimask_reset = true;
             g_fg_uim_newlayer = true;
             const uint32_t *const w = g_mv_ui_words;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: the game's UI layer is %#llx (read by its UI compose draw; %u table(s)%s), "
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: the game's UI layer is %#llx (read by its UI compose draw; %u table(s)%s), "
                  "not %#llx - in use now, the checks decide (descriptor %08x %08x %08x %08x %08x %08x %08x %08x)\n",
                  (unsigned long long)b, g_dcbp_ui_uses[0], g_dcbp_ui_n > 1 ? ", more than one found: the most used" : "",
                  (unsigned long long)cur, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
@@ -1640,7 +1640,7 @@ static void mvfg_poll(void)
             scans++;
             const uint64_t said = sig ? ab : 1ull;
             if (said != scan_said || ab != cur || !g_fg_uim_layer_found)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
                      "uimask: the chain scan found UI layer %#llx (%llu us, %u links, try %u, scan %u)%s\n",
                      (unsigned long long)ab, (unsigned long long)g_uiauto_us, g_uiauto_links, g_uiauto_tries, scans,
                      !sig ? " - not the UI layer's whole descriptor, ignored"
@@ -1663,7 +1663,7 @@ static void mvfg_poll(void)
             }
         }
         /* TEST 5N (F4y Y3): the scan again every UIM_RESCAN_S, from fresh kicks (kseq 0: the flip hook waits for two new
-         * ones), unless /data/ps5-fg-uidesc.txt named the layer or /data/ps5-fg-uimask-norescan; a scan still trying is
+         * ones), unless /data/viceFx/ps5-fg-uidesc.txt named the layer or /data/viceFx/ps5-fg-uimask-norescan; a scan still trying is
          * left alone, one that gave up (120 tries) starts over - before, a reset whose scan gave up after the searches
          * were used left the masks off for the session. F4: only with Frame gen built, never during a comparison
          * capture or while F4s builds (the scan costs ~0.3 ms on one flip). */
@@ -1674,7 +1674,7 @@ static void mvfg_poll(void)
                 g_fg_uim_scan_tsc = now;
             if (!g_uiauto_manual && g_fg_uimask_want && (!G6_FSR4_F4 || g_f4fg_on) && !g_fg_nomotion &&
                 now - g_fg_uim_scan_tsc >= UIM_RESCAN_S * g_tsc_hz && (st == 2 || (st == 0 && g_uiauto_tries >= 120u)) &&
-                !sw_on("/data/ps5-fg-uimask-norescan") && !f4y_capture_busy() &&
+                !sw_on("/data/viceFx/ps5-fg-uimask-norescan") && !f4y_capture_busy() &&
                 __atomic_exchange_n(&g_uiauto_lock, 1, __ATOMIC_ACQUIRE) == 0)
             {
                 g_fg_uim_scan_tsc = now;
@@ -1685,7 +1685,7 @@ static void mvfg_poll(void)
                 __atomic_store_n(&g_uiauto_lock, 0, __ATOMIC_RELEASE);
             }
         }
-        const bool want = !sw_on("/data/ps5-fg-nouimask");
+        const bool want = !sw_on("/data/viceFx/ps5-fg-nouimask");
         const uint64_t base = ((uint64_t)(g_mv_ui_words[1] & 0xffu) << 32 | g_mv_ui_words[0]) << 8;
         void *start = nullptr, *end = nullptr;
         uint32_t prot = 0;
@@ -1710,37 +1710,37 @@ static void mvfg_poll(void)
         if (want != g_fg_uimask_want || mapped != g_fg_ui_mapped || !logged || base != logged_base)
         {
             logged_base = base;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
                  "live: exact UI masks %s; UI layer %#llx %s (rc %d, %#llx .. %#llx prot %#x; %d mapping(s) to %#llx)\n",
-                 want ? "wanted" : "OFF (/data/ps5-fg-nouimask)", (unsigned long long)base,
+                 want ? "wanted" : "OFF (/data/viceFx/ps5-fg-nouimask)", (unsigned long long)base,
                  mapped ? "mapped" : "NOT mapped - no mask pass", q, (unsigned long long)(uintptr_t)start,
                  (unsigned long long)(uintptr_t)end, prot, spans, (unsigned long long)covered);
             logged = true;
         }
         g_fg_uimask_want = want;
-        const bool uimo = !sw_on("/data/ps5-fg-nouimotion");
+        const bool uimo = !sw_on("/data/viceFx/ps5-fg-nouimotion");
         if (uimo != g_fg_uimo_on)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: UI motion %s\n",
-                 uimo ? "on (UI that moves with the world is moved, not held)" : "OFF (/data/ps5-fg-nouimotion: all UI held)");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: UI motion %s\n",
+                 uimo ? "on (UI that moves with the world is moved, not held)" : "OFF (/data/viceFx/ps5-fg-nouimotion: all UI held)");
         g_fg_uimo_on = uimo;
-        const bool dbg = sw_on("/data/ps5-fg-uimaskdebug");
+        const bool dbg = sw_on("/data/viceFx/ps5-fg-uimaskdebug");
         if (dbg != g_fg_uimask_debug)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: UI mask debug view %s\n",
-                 dbg ? "ON (/data/ps5-fg-uimaskdebug: masked pixels magenta in the generated frames)" : "off");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: UI mask debug view %s\n",
+                 dbg ? "ON (/data/viceFx/ps5-fg-uimaskdebug: masked pixels magenta in the generated frames)" : "off");
         g_fg_uimask_debug = dbg;
         /* F4y: the fallback (Y2) and the old OFF rule (Y3), live */
         static bool fb_logged = false, oo_logged = false;
-        const bool fb = !sw_on("/data/ps5-fg-uimask-nofallback");
+        const bool fb = !sw_on("/data/viceFx/ps5-fg-uimask-nofallback");
         if (fb != g_fg_uim_fallback || !fb_logged)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: UI mask fallback %s\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: UI mask fallback %s\n",
                  fb ? "on (a frame without its own mask borrows the newest, at most 3 frames older; orange in SHOW)"
-                    : "OFF (/data/ps5-fg-uimask-nofallback: masks only when A and B both have their own)");
+                    : "OFF (/data/viceFx/ps5-fg-uimask-nofallback: masks only when A and B both have their own)");
         g_fg_uim_fallback = fb;
         fb_logged = true;
-        const bool oo = sw_on("/data/ps5-fg-uimask-oldoff");
+        const bool oo = sw_on("/data/viceFx/ps5-fg-uimask-oldoff");
         if (oo != g_fg_uim_oldoff || !oo_logged)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: UI masks %s\n",
-                 oo ? "turned off by 120 checks of too little UI, as before TEST 5N (/data/ps5-fg-uimask-oldoff)"
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: UI masks %s\n",
+                 oo ? "turned off by 120 checks of too little UI, as before TEST 5N (/data/viceFx/ps5-fg-uimask-oldoff)"
                     : "stay on while the HUD is hidden when the game's draws named the layer (TEST 5N)");
         g_fg_uim_oldoff = oo;
         oo_logged = true;
@@ -1749,7 +1749,7 @@ static void mvfg_poll(void)
         {
             g_fg_uimask_on = false;
             g_fg_uimask_reset = true;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF (%s)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF (%s)\n",
                  !want ? "switched off" : "the layer is not mapped");
         }
     }
@@ -1758,79 +1758,79 @@ static void mvfg_poll(void)
         uint32_t p = 0;
         for (int i = 0; i < FG_PROF_N; i++)
         {
-            char path[64];
-            snprintf(path, sizeof(path), "/data/ps5-fg-prof-%s", FG_PROF_NAMES[i]);
+            char path[96];
+            snprintf(path, sizeof(path), "/data/viceFx/ps5-fg-prof-%s", FG_PROF_NAMES[i]);
             if (sw_on(path))
                 p |= 1u << i;
         }
         if (p != g_fg_prof)
         {
             g_fg_prof = p;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: PROFILING switches %#x (parts of the block left out; the picture is wrong)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: PROFILING switches %#x (parts of the block left out; the picture is wrong)\n",
                  (unsigned)p);
         }
     }
 #endif
-    const bool mask = !sw_on("/data/ps5-fg-nohudmask");
+    const bool mask = !sw_on("/data/viceFx/ps5-fg-nohudmask");
     if (mask != g_fg_hud_mask)
     {
         g_fg_hud_mask = mask;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg HUD rectangles (minimap, compass) %s\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: mvfg HUD rectangles (minimap, compass) %s\n",
              mask ? "shown from the nearer real frame while up" : "interpolated like the rest");
     }
-    const bool always = sw_on("/data/ps5-fg-hudalways");
+    const bool always = sw_on("/data/viceFx/ps5-fg-hudalways");
     static bool hud_logged = false;
     if (always != g_fg_hud_always || !hud_logged)
     {
         g_fg_hud_always = always;
         hud_logged = true;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg HUD boxes %s\n",
-             always ? "always on, the minimap panel's own shape (/data/ps5-fg-hudalways; TEST 5N)"
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: mvfg HUD boxes %s\n",
+             always ? "always on, the minimap panel's own shape (/data/viceFx/ps5-fg-hudalways; TEST 5N)"
                     : "only while the minimap / compass is seen on screen (the default)");
     }
     {
-        const bool extra = !sw_on("/data/ps5-fg-nohudextra");
+        const bool extra = !sw_on("/data/viceFx/ps5-fg-nohudextra");
         static bool logged = false;
         if (extra != g_fg_hud_extra || !logged)
         {
             g_fg_hud_extra = extra;
             logged = true;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg money / status bars / vehicle popup [pr-1160-quality r1] %s\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: mvfg money / status bars / vehicle popup [pr-1160-quality r1] %s\n",
                  extra ? "each held by its own pixels while it is seen on screen"
                        : "interpolated like the rest");
         }
     }
     {
-        const bool guard = !sw_on("/data/ps5-fg-noguard");
+        const bool guard = !sw_on("/data/viceFx/ps5-fg-noguard");
         static bool logged = false;
         if (guard != g_fg_guard_on || !logged)
         {
             g_fg_guard_on = guard;
             logged = true;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: Guard %s\n",
-                 guard ? "on (LSFG and MOTION: the player from the real frame inside her outline)" : "off (/data/ps5-fg-noguard)");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: Guard %s\n",
+                 guard ? "on (LSFG and MOTION: the player from the real frame inside her outline)" : "off (/data/viceFx/ps5-fg-noguard)");
         }
-        const bool headfix = !sw_on("/data/ps5-fg-noheadfix");
+        const bool headfix = !sw_on("/data/viceFx/ps5-fg-noheadfix");
         static bool hf_logged = false;
         if (headfix != g_fg_headfix_on || !hf_logged)
         {
             g_fg_headfix_on = headfix;
             hf_logged = true;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: Guard head fix %s\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: Guard head fix %s\n",
                  headfix ? "on (LSFG: invented pixels on her outline and around her from the real frame)"
-                         : "off (/data/ps5-fg-noheadfix)");
+                         : "off (/data/viceFx/ps5-fg-noheadfix)");
         }
     }
     {
-        const bool edge = !sw_on("/data/ps5-fg-noshadowedge");
+        const bool edge = !sw_on("/data/viceFx/ps5-fg-noshadowedge");
         static bool logged = false;
         if (edge != g_fg_shadow_edge || !logged)
         {
             g_fg_shadow_edge = edge;
             logged = true;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: shadow edge fix %s\n",
-                 edge ? "on, TEST 5J (MOTION: the road moves under a still shadow's edge; /data/ps5-fg-noshadowedge = off)"
-                      : "off: the old hold (/data/ps5-fg-noshadowedge)");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: shadow edge fix %s\n",
+                 edge ? "on, TEST 5J (MOTION: the road moves under a still shadow's edge; /data/viceFx/ps5-fg-noshadowedge = off)"
+                      : "off: the old hold (/data/viceFx/ps5-fg-noshadowedge)");
         }
     }
     {
@@ -1842,22 +1842,22 @@ static void mvfg_poll(void)
         if (reg != -2 && fmt != logged_fmt)
         {
             logged_fmt = fmt;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: the game registered its display buffers as pixel format %#llx: %s\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: the game registered its display buffers as pixel format %#llx: %s\n",
                  (unsigned long long)fmt,
                  reg == 0   ? "8 bits per channel, never unpacked"
                  : reg == 1 ? "10 bits per channel registered, the buffer test decides"
                  : reg == 2 ? "a format the passes cannot read: real frames only (please report the value)"
                             : "none recorded: the buffer test decides");
         }
-        /* /data/ps5-fg-hdr or ps5-fg-sdr: forced either way, the veto included */
-        const int forced = sw_on("/data/ps5-fg-hdr") ? 1 : (sw_on("/data/ps5-fg-sdr") ? 0 : -1);
+        /* /data/viceFx/ps5-fg-hdr or ps5-fg-sdr: forced either way, the veto included */
+        const int forced = sw_on("/data/viceFx/ps5-fg-hdr") ? 1 : (sw_on("/data/viceFx/ps5-fg-sdr") ? 0 : -1);
         /* (review of #42) kept while a registration is being recorded (reg -2): clearing it first let frame generation
          * run for one poll in the middle of a registration of a format the passes cannot read */
         if (reg != -2)
             g_fg_fmt_unknown = false;
         if (forced == 1 || forced == 0)
         {
-            hdr = forced == 1, how = "forced by /data/ps5-fg-hdr | -sdr", g_fg_hdr_voted = true;
+            hdr = forced == 1, how = "forced by /data/viceFx/ps5-fg-hdr | -sdr", g_fg_hdr_voted = true;
             g_fg_veto_votes = 0, g_fg_veto_clash = false;
         }
         else if (reg == -2)
@@ -1878,7 +1878,7 @@ static void mvfg_poll(void)
             if (clash != g_fg_veto_clash)
             {
                 g_fg_veto_clash = clash;
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: buffer test vs registered format: %s\n",
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: buffer test vs registered format: %s\n",
                      clash ? "10-bit content on an 8-bit registration - they disagree" : "they agree again");
             }
         }
@@ -1908,49 +1908,49 @@ static void mvfg_poll(void)
             {
                 g_fg_uimask_on = false; /* the other mode's self-check must agree first */
                 g_fg_uimask_reset = true;
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF (the output changed to %s: checked again)\n",
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: OFF (the output changed to %s: checked again)\n",
                      hdr ? "HDR" : "SDR");
             }
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg display buffers are %s (%s)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: mvfg display buffers are %s (%s)\n",
                  hdr ? "10-bit (HDR output): unpacked in the resolve pass" : "8-bit (SDR output)", how);
         }
     }
     mvfg_check_reg_format();
-    const bool stale_on = !sw_on("/data/ps5-fg-nostale");
+    const bool stale_on = !sw_on("/data/viceFx/ps5-fg-nostale");
     if (stale_on != g_fg_stale_on)
     {
         g_fg_stale_on = stale_on;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg without new motion (menus) %s\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: mvfg without new motion (menus) %s\n",
              stale_on ? "shows the nearer real frame" : "warps with the old motion");
     }
-    const bool cut_on = !sw_on("/data/ps5-fg-nocut");
+    const bool cut_on = !sw_on("/data/viceFx/ps5-fg-nocut");
     if (cut_on != g_fg_cut_on)
     {
         g_fg_cut_on = cut_on;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg camera cuts %s\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: mvfg camera cuts %s\n",
              cut_on ? "show the nearer real frame" : "are interpolated like the rest");
     }
     /* 10-bit (HDR) display buffers: the input images hold packed 2:10:10:10 words, so the resolve unpacks them and
      * packs its output back the same way (mvfg.comp bytes(); nothing converts our buffers on present). LSFG's chain
-     * blends the packed words as four bytes, so HDR selects mvfg by itself - unless the opt-in /data/ps5-fg-lsfg-hdr
+     * blends the packed words as four bytes, so HDR selects mvfg by itself - unless the opt-in /data/viceFx/ps5-fg-lsfg-hdr
      * (lsfg_hdr.inc: LSFG's views read/written as 2_10_10_10) is set and that path works here.
      * Until the detector has voted, our display buffers get the real frame copied through instead of a guess. */
     /* the generator: MOTION by default (2026-11-30: testers without the old opt-in flag were all on LSFG in SDR);
-     * /data/ps5-fg-lsfg picks LSFG (the menu's Generator row writes it). The old /data/ps5-fg-mvfg flag only ever meant
+     * /data/viceFx/ps5-fg-lsfg picks LSFG (the menu's Generator row writes it). The old /data/viceFx/ps5-fg-mvfg flag only ever meant
      * MOTION, which is now the default anyway. */
     /* F4i: MOTION only in an FSR4 build (its backend is a store: no LSFG chain, and no FSR3) */
-    const bool mvfg_flag = G6_FSR4_F4 || !sw_on("/data/ps5-fg-lsfg");
+    const bool mvfg_flag = G6_FSR4_F4 || !sw_on("/data/viceFx/ps5-fg-lsfg");
 #if G6_FSR3
     /* MOTION is off only while FSR3 actually runs: selected but not built (yet), or failed to build, MOTION stays on -
      * falling through to LSFG instead brought back its green frames in HDR (fsr3.inc polls first, fsr3_active) */
     const bool fsr3_on = fsr3_active();
 #endif
-    const bool lsfg_hdr = sw_on("/data/ps5-fg-lsfg-hdr"); /* opt-in */
+    const bool lsfg_hdr = sw_on("/data/viceFx/ps5-fg-lsfg-hdr"); /* opt-in */
     if (lsfg_hdr != g_fg_lsfg_hdr)
     {
         g_fg_lsfg_hdr = lsfg_hdr;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: LSFG with 10-bit buffers %s\n",
-             lsfg_hdr ? "on (/data/ps5-fg-lsfg-hdr: its views read/written as 2_10_10_10, lsfg_hdr.inc)"
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: LSFG with 10-bit buffers %s\n",
+             lsfg_hdr ? "on (/data/viceFx/ps5-fg-lsfg-hdr: its views read/written as 2_10_10_10, lsfg_hdr.inc)"
                       : "off (HDR selects mvfg by itself)");
     }
 #if G6_FSR3
@@ -1958,86 +1958,86 @@ static void mvfg_poll(void)
 #else
     const bool want = g_fg_ready && (mvfg_flag || (g_fg_hdr && (!g_fg_lsfg_hdr || lsfg_hdr_unavailable())));
 #endif
-    /* diagnostic (final-1160 build 10): /data/ps5-fg-test-copy forces copy mode live - the generated frames become
+    /* diagnostic (final-1160 build 10): /data/viceFx/ps5-fg-test-copy forces copy mode live - the generated frames become
      * copies of the real one and passes 1-5 and 7 are skipped, so the game's frame time with and without it is what
      * the generation costs on the GPU */
     {
-        const bool test_copy = sw_on("/data/ps5-fg-test-copy");
+        const bool test_copy = sw_on("/data/viceFx/ps5-fg-test-copy");
         static bool was = false;
         if (test_copy != was)
         {
             was = test_copy;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: test copy mode %s\n", test_copy ? "ON (no generation)" : "off");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: test copy mode %s\n", test_copy ? "ON (no generation)" : "off");
         }
         g_fg_copy = !g_fg_hdr_voted || g_fg_fmt_unknown || test_copy;
-        /* diagnostic (build 13): /data/ps5-fg-test-noresolve - everything runs but the two 4K resolves only copy the
+        /* diagnostic (build 13): /data/viceFx/ps5-fg-test-noresolve - everything runs but the two 4K resolves only copy the
          * real frame: against the normal run that is the resolves' GPU cost, against test-copy the other passes' */
-        g_fg_test_noresolve = sw_on("/data/ps5-fg-test-noresolve");
+        g_fg_test_noresolve = sw_on("/data/viceFx/ps5-fg-test-noresolve");
         {
-            const bool a = sw_on("/data/ps5-fg-test-nop8"), b = sw_on("/data/ps5-fg-test-nofill");
-            bool c = sw_on("/data/ps5-fg-test-floor");
-            g_fg_test_novis = sw_on("/data/ps5-fg-test-stage2") || sw_on("/data/ps5-fg-test-stage3");
-            c = c || sw_on("/data/ps5-fg-test-stage3");
+            const bool a = sw_on("/data/viceFx/ps5-fg-test-nop8"), b = sw_on("/data/viceFx/ps5-fg-test-nofill");
+            bool c = sw_on("/data/viceFx/ps5-fg-test-floor");
+            g_fg_test_novis = sw_on("/data/viceFx/ps5-fg-test-stage2") || sw_on("/data/viceFx/ps5-fg-test-stage3");
+            c = c || sw_on("/data/viceFx/ps5-fg-test-stage3");
             if (a != g_fg_test_nop8 || b != g_fg_test_nofill || c != g_fg_test_lite)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: cost switches - pass 8 %s, border fill %s, resolve %s\n", a ? "OFF" : "on",
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: cost switches - pass 8 %s, border fill %s, resolve %s\n", a ? "OFF" : "on",
                      b ? "OFF" : "on", c ? "FLOOR" : "full");
             g_fg_test_nop8 = a, g_fg_test_nofill = b, g_fg_test_lite = c;
-            g_fg_no_uiover = sw_on("/data/ps5-fg-nouiover");
-            g_fg_no_temporal = sw_on("/data/ps5-fg-notemporal");
+            g_fg_no_uiover = sw_on("/data/viceFx/ps5-fg-nouiover");
+            g_fg_no_temporal = sw_on("/data/viceFx/ps5-fg-notemporal");
             {
-                const bool x = sw_on("/data/ps5-fg-noexitfix");
+                const bool x = sw_on("/data/viceFx/ps5-fg-noexitfix");
                 if (x != g_fg_no_exitfix)
-                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: MOTION exit-band fix %s\n",
-                         x ? "OFF (/data/ps5-fg-noexitfix)" : "on (the band at speed warped on)");
+                    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: MOTION exit-band fix %s\n",
+                         x ? "OFF (/data/viceFx/ps5-fg-noexitfix)" : "on (the band at speed warped on)");
                 g_fg_no_exitfix = x;
             }
-            g_fg_exit_debug = sw_on("/data/ps5-fg-exitdebug");
+            g_fg_exit_debug = sw_on("/data/viceFx/ps5-fg-exitdebug");
             {
-                const bool x = sw_on("/data/ps5-fg-oldcopy");
+                const bool x = sw_on("/data/viceFx/ps5-fg-oldcopy");
                 if (x != g_f4q_oldcopy && g_f4q_copy_pipe)
-                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: F6g copy into P %s\n",
-                         x ? "in pass 6 again (/data/ps5-fg-oldcopy)" : "in its own pipeline (fg_copy.comp)");
+                    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: F6g copy into P %s\n",
+                         x ? "in pass 6 again (/data/viceFx/ps5-fg-oldcopy)" : "in its own pipeline (fg_copy.comp)");
                 __atomic_store_n(&g_f4q_oldcopy, x, __ATOMIC_RELAXED);
             }
             {
-                const bool x = sw_on("/data/ps5-fg-noedgetol");
+                const bool x = sw_on("/data/viceFx/ps5-fg-noedgetol");
                 if (x != g_fg_no_edgetol)
-                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: MOTION edge tolerance %s\n",
-                         x ? "OFF (/data/ps5-fg-noedgetol)" : "on (B's sample up to 4 px past the edge)");
+                    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: MOTION edge tolerance %s\n",
+                         x ? "OFF (/data/viceFx/ps5-fg-noedgetol)" : "on (B's sample up to 4 px past the edge)");
                 g_fg_no_edgetol = x;
             }
-            g_fg_no_seamfeather = sw_on("/data/ps5-fg-noseamfeather");
-            g_fg_no_bandgain = sw_on("/data/ps5-fg-nobandgain");
-            g_fg_no_minimapring = sw_on("/data/ps5-fg-nominimapring");
-            g_fg_nearhud_skip = sw_on("/data/ps5-fg-nearhudskip");
-            g_fg_no_shadowhold = sw_on("/data/ps5-fg-noshadowhold");
+            g_fg_no_seamfeather = sw_on("/data/viceFx/ps5-fg-noseamfeather");
+            g_fg_no_bandgain = sw_on("/data/viceFx/ps5-fg-nobandgain");
+            g_fg_no_minimapring = sw_on("/data/viceFx/ps5-fg-nominimapring");
+            g_fg_nearhud_skip = sw_on("/data/viceFx/ps5-fg-nearhudskip");
+            g_fg_no_shadowhold = sw_on("/data/viceFx/ps5-fg-noshadowhold");
             {
-                const bool x = sw_on("/data/ps5-fg-holdalways");
+                const bool x = sw_on("/data/viceFx/ps5-fg-holdalways");
                 if (x != g_fg_hold_always)
-                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: MOTION shadow hold %s\n",
-                         x ? "everywhere (/data/ps5-fg-holdalways)" : "only while the player travels (on foot: off)");
+                    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: MOTION shadow hold %s\n",
+                         x ? "everywhere (/data/viceFx/ps5-fg-holdalways)" : "only while the player travels (on foot: off)");
                 g_fg_hold_always = x;
             }
-            g_fg_drive_log = sw_on("/data/ps5-fg-drivelog");
+            g_fg_drive_log = sw_on("/data/viceFx/ps5-fg-drivelog");
             {
-                const bool x = !sw_on("/data/ps5-fg-noshadowfade");
+                const bool x = !sw_on("/data/viceFx/ps5-fg-noshadowfade");
                 if (x != g_fg_shadow_fade)
-                    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: moving shadows: %s\n",
+                    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: moving shadows: %s\n",
                          x ? "crossfaded at the surface (default, issue #4)"
-                           : "nearer frame (/data/ps5-fg-noshadowfade)");
+                           : "nearer frame (/data/viceFx/ps5-fg-noshadowfade)");
                 g_fg_shadow_fade = x;
             }
-            g_fg_no_still_mean = sw_on("/data/ps5-fg-nostillmean");
-            g_fg_blend2 = sw_on("/data/ps5-fg-blend2");
-            g_fg_no_fillfix = sw_on("/data/ps5-fg-motion-nofillfix");
-            const bool es = !sw_on("/data/ps5-fg-noearlysnap");
+            g_fg_no_still_mean = sw_on("/data/viceFx/ps5-fg-nostillmean");
+            g_fg_blend2 = sw_on("/data/viceFx/ps5-fg-blend2");
+            g_fg_no_fillfix = sw_on("/data/viceFx/ps5-fg-motion-nofillfix");
+            const bool es = !sw_on("/data/viceFx/ps5-fg-noearlysnap");
             if (es != g_es_on)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: early snapshot %s\n", es ? "on" : "OFF (/data/ps5-fg-noearlysnap)");
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: early snapshot %s\n", es ? "on" : "OFF (/data/viceFx/ps5-fg-noearlysnap)");
             g_es_on = es;
-            const bool nodown = sw_on("/data/ps5-fg-nodown");
+            const bool nodown = sw_on("/data/viceFx/ps5-fg-nodown");
             if (FG_DOWNSNAP && nodown != g_fg_nodown)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: a render above the %ux%u ring is %s\n", FG_RW, FG_RH,
-                     nodown ? "refused (/data/ps5-fg-nodown: real frames, ON: NEEDS 1080P)" : "taken down to it (option C)");
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: a render above the %ux%u ring is %s\n", FG_RW, FG_RH,
+                     nodown ? "refused (/data/viceFx/ps5-fg-nodown: real frames, ON: NEEDS 1080P)" : "taken down to it (option C)");
             g_fg_nodown = nodown;
         }
     }
@@ -2049,12 +2049,12 @@ static void mvfg_poll(void)
     if (!want && g_backend)
         g_backend->Reset(); /* LSFG's history is stale after frames it did not see */
 #if G6_FSR3
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: %s\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: %s\n",
          want      ? "MOTION-VECTOR frame generation (mvfg)"
          : fsr3_on ? "mvfg off (FSR3 on)"
                      : "LSFG frame generation (mvfg off; LSFG restarts its history)");
 #else
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: %s\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: %s\n",
          want ? "MOTION-VECTOR frame generation (mvfg)" : "LSFG frame generation (mvfg off; LSFG restarts its history)");
 #endif
 }
@@ -2082,7 +2082,7 @@ static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h,
     {
         static uint32_t seen_w = 0, seen_h = 0;
         if ((*w != seen_w || *h != seen_h) && (*w != FG_RW || *h != FG_RH))
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: PSSR's motion texture is %ux%u; frame generation keeps %ux%u (PSSR)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "mvfg: PSSR's motion texture is %ux%u; frame generation keeps %ux%u (PSSR)\n",
                  *w, *h, FG_RW, FG_RH);
         seen_w = *w;
         seen_h = *h;
@@ -2100,19 +2100,19 @@ static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h,
     {
         g_fg_size_changes++;
         if (pick == FG_SZ_OK)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u (motion x %.3f to 4K)\n", sw, sh, (double)FG_OW / sw);
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u (motion x %.3f to 4K)\n", sw, sh, (double)FG_OW / sw);
         else if (pick == FG_SZ_DOWN)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
                  "mvfg: render size %ux%u is above this build's %ux%u ring: the snapshot is taken down to %ux%u (nearest "
                  "depth of each 2x2, motion x %.3f; x %.3f to 4K) - frames are generated\n",
                  sw, sh, FG_RW, FG_RH, *w, *h, (double)*w / sw, (double)FG_OW / *w);
         else if (too_big)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
                  "mvfg: render size %ux%u is above the %ux%u frame generation runs at in this build: real frames only "
                  "(Upscaling > Render resolution 1080P / 720P)\n",
                  sw, sh, FG_RW, FG_RH);
         else
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u: real frames only\n", sw, sh,
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u: real frames only\n", sw, sh,
                  FG_RW, FG_RH);
         g_fg_rw = sw;
         g_fg_rh = sh;
@@ -2151,7 +2151,7 @@ static void fg_bad_count(int which, const char *who)
     g_fg_bad_said[which] = true;
     /* pass 0 counts the texels it writes: the working size (option C: the ring's, one winner a ring texel) */
     const double read = 300.0 * (which == 0 ? (double)g_fg_ww * g_fg_wh : 1280.0 * 720.0 * 4.0);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
          "%s: motion vectors in the last 300 frames: NaN/Inf replaced by the game's no-motion value %u (%.4f %%); too "
          "long (left as the game wrote them) %u (%.4f %%) - render %ux%u\n",
          who, n, read > 0.0 ? 100.0 * n / read : 0.0, ln, read > 0.0 ? 100.0 * ln / read : 0.0, g_fg_rw, g_fg_rh);
@@ -2232,7 +2232,7 @@ static void mvfg_uimo_tiles(VkCommandBuffer cmd, int pass, VkDescriptorSet set, 
 
 /* the Guard (mvfg.comp pass 8) on this block's generated frames, after the generator wrote them - LSFG's
  * (lsfg_guard_record) or MOTION's resolves (mvfg_record): the player from the real frame inside her outline. MOTION:
- * SDR only; LSFG (hdr_ok): HDR too, with head fix and exact UI masks. /data/ps5-fg-noguard turns it off. */
+ * SDR only; LSFG (hdr_ok): HDR too, with head fix and exact UI masks. /data/viceFx/ps5-fg-noguard turns it off. */
 static void guard_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t r, uint32_t gens, uint32_t target, const char *who,
                            bool hdr_ok, int gpass)
 {
@@ -2264,7 +2264,7 @@ static void guard_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t r, uint32_t
         fg_dispatch(cmd, gpass, fg_resolve_set(r, g, tgt), pc, FG_OW, FG_OH); /* her pixels from the frame the resolve read */
     }
     if (++g_fg_guard_blocks == 1)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "Guard: first block recorded (%s, frame %u, ring %u, %u generated, %s%s)\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "Guard: first block recorded (%s, frame %u, ring %u, %u generated, %s%s)\n",
              who, pc.seq, r, gens, g_fg_hdr ? "HDR" : "SDR",
              g_fg_hdr ? ((pc.hud_mask & 4096u) ? ", UI masks" : ", no UI masks yet: compass box only") : "");
 }
@@ -2280,7 +2280,7 @@ static void mvfg_uimask_pass(VkCommandBuffer cmd, uint64_t seq)
     ps5vk_ps5_set_raw_view(g_mv_views[2], g_mv_ui_words);
     fg_dispatch(cmd, 11, g_fg_set_uimask, pc, FG_MW, FG_OH);
     if (g_fg_uim_passes++ == 0)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "uimask: the mask pass runs (block %llu, at the block's end)\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: the mask pass runs (block %llu, at the block's end)\n",
              (unsigned long long)seq);
 }
 static void mvfg_uimask_check(VkCommandBuffer cmd, uint64_t seq, VkDescriptorSet resolve_set, bool sw_hdr, bool hdr_out)
@@ -2312,7 +2312,7 @@ static void mvfg_uimask_check(VkCommandBuffer cmd, uint64_t seq, VkDescriptorSet
  * The write hook is installed before the size hook, so a size is never raised without the words being written. A
  * block not ready in time: no snapshot, that frame's tag does not match and it is shown without generated frames.
  * While early snapshots arrive the chain's own pass 0 only sets the tag's flags (pc.stale bit 2); when they stop
- * (a menu, the other upscaler) it copies again as before. /data/ps5-fg-noearlysnap (live) turns it off. */
+ * (a menu, the other upscaler) it copies again as before. /data/viceFx/ps5-fg-noearlysnap (live) turns it off. */
 #define ES_GOT_SIZE (GAME_BASE + 0xa3eb360ull)
 #define ES_GOT_WRITE (GAME_BASE + 0xa3eb368ull)
 #define ES_RING 8
@@ -2389,8 +2389,8 @@ static uint64_t es_write_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, ui
     }
     return rc;
 }
-/* 2026-12-03: THE EARLY SNAPSHOT WITH THE GAME'S OWN UPSCALER (on with TAA mode, /data/ps5-fg-patch-ps5-preset-taa,
- * or by itself with /data/ps5-fg-earlysnap-taa; read once at start).
+/* 2026-12-03: THE EARLY SNAPSHOT WITH THE GAME'S OWN UPSCALER (on with TAA mode, /data/viceFx/ps5-fg-patch-ps5-preset-taa,
+ * or by itself with /data/viceFx/ps5-fg-earlysnap-taa; read once at start).
  * With the base-PS5 configuration on a Pro and TAA in place of PSSR ("PS5 preset with TAA": the PSSR path flashes
  * where bright sky shows through foliage, TAA does not) the motion image is reused after the upscaler, as it was
  * with PSSR: by the flip the generators read junk (PS5 Pro 11.60, fast pans: 11x the real frames' stray pixels in
@@ -2462,15 +2462,15 @@ static void es_fallback_insert(void)
 /* the worker thread, once: both GOT slots must already point into a system library (PSSR has run) */
 static void es_install(void)
 {
-    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+    const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
     {
         const uint64_t act = *(volatile uint64_t *)(uintptr_t)MV_ACTIVE_ADDR;
         const bool fb = mv_plausible(act) && *(volatile uint64_t *)(uintptr_t)act == MV_VT_FALLBACK;
-        if (fb && (sw_on("/data/ps5-fg-earlysnap-taa") || sw_on("/data/ps5-fg-patch-ps5-preset-taa")))
+        if (fb && (sw_on("/data/viceFx/ps5-fg-earlysnap-taa") || sw_on("/data/viceFx/ps5-fg-patch-ps5-preset-taa")))
         {
             g_es_fb = true;
             g_es_hooked = true;
-            flog(L, "early snapshot: with the game's own upscaler (TAA mode or /data/ps5-fg-earlysnap-taa): the block goes into the render "
+            flog(L, "early snapshot: with the game's own upscaler (TAA mode or /data/viceFx/ps5-fg-earlysnap-taa): the block goes into the render "
                     "thread's command buffer after the upscaler's apply\n");
             return;
         }
@@ -2556,7 +2556,7 @@ static bool mvfg_record_body(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, u
     pc.t1 = 2.0f / 3.0f;
     /* bit 1 = the display buffers are 10-bit (HDR): the input images hold packed 2:10:10:10 words;
      * bit 2 = the money, the status bars and the vehicle popup, each held while it is seen on screen (mvfg.comp);
-     * bit 4 = the minimap and compass boxes always on (/data/ps5-fg-hudalways; off by default): their check is skipped */
+     * bit 4 = the minimap and compass boxes always on (/data/viceFx/ps5-fg-hudalways; off by default): their check is skipped */
     /* the element boxes (bit 2) only where the game's UI mark cannot do their job: 10-bit buffers, or the UI-over rule
      * switched off. With 8-bit buffers every UI pixel is known by its mark (mvfg.comp, the UI over the generated
      * world), and the boxes showed as rectangles in fast pans (owner, console, 2026-12-02). */
@@ -2578,7 +2578,7 @@ static bool mvfg_record_body(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, u
                   (g_fg_no_bandgain ? 67108864u : 0u) /* bit 26: the exit band's brightness not matched (TEST 5Q5) */ |
                   (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner */ |
                   (g_fg_nearhud_skip ? 268435456u : 0u) /* bit 28: the band / car rules skip nearhud's corner with own masks too (5Y) */ |
-                  (g_fg_shadow_fade ? 1073741824u : 0u) /* bit 30: issue #4's shadow fade (on unless /data/ps5-fg-noshadowfade) */;
+                  (g_fg_shadow_fade ? 1073741824u : 0u) /* bit 30: issue #4's shadow fade (on unless /data/viceFx/ps5-fg-noshadowfade) */;
     /* did the game run its upscaler (new motion) since the last block? */
     const uint64_t calls = g_mv_calls;
     const uint64_t new_calls = calls - g_fg_calls_seen;
@@ -2599,7 +2599,7 @@ static bool mvfg_record_body(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, u
      * that only snapshots (after a gap) is too short: no mask then (its tag stays old: that frame falls back to the HUD
      * rules). The raw words go on mvview's colour view just before the dispatch; they are taken when it is recorded. */
     /* as #138 has it (owner, 2026-12-03: "merge the pr the way it was intended"): MOTION and FSR3 read the masks while the
-     * menu's UI masks row is ON (the default); OFF (/data/ps5-fg-nouimask) leaves MOTION on bsk's HUD rules (#164) */
+     * menu's UI masks row is ON (the default); OFF (/data/viceFx/ps5-fg-nouimask) leaves MOTION on bsk's HUD rules (#164) */
     const bool uim = mvfg_uimask_can();
     if (uim && g_fg_uimask_on)
         pc.hud_mask |= 512u; /* bit 9: the exact UI masks (the shader still checks both slots' tags) */
@@ -2732,7 +2732,7 @@ static void f4q_diet_end(VkCommandBuffer cmd, uint64_t seq)
     pc.t = 0.5f;
     pc.hud_mask = 8u; /* bit 3: copy mode - imageStore(out = P, texelFetch(frameB = the game's frame)) */
     /* F4W S3: without MOTION (g_fg_nomotion) always the copy's own pipeline - pass 6 is MOTION's, never built then (the
-     * store's self check refused the session without the pipeline); /data/ps5-fg-oldcopy is not followed there */
+     * store's self check refused the session without the pipeline); /data/viceFx/ps5-fg-oldcopy is not followed there */
     if (g_f4q_copy_pipe && (g_fg_nomotion || !__atomic_load_n(&g_f4q_oldcopy, __ATOMIC_RELAXED)))
     {
         /* F6g: the same texel for texel in fg_copy.comp (no push constants; pass 6's tag store at (0, 0) is left out:
@@ -2745,7 +2745,7 @@ static void f4q_diet_end(VkCommandBuffer cmd, uint64_t seq)
         fg_dispatch(cmd, 6, g_f4q_set_copy, pc, FG_OW, FG_OH);
     __atomic_store_n(&g_f4q_pseq[seq % 3u], seq, __ATOMIC_RELEASE);
     if (g_f4q_copies++ == 0)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "mvfg: F4q diet store - first block: the game's frame %llu read at %#llx (words %08x %08x %08x %08x), copied "
              "into P at the block's end\n",
              (unsigned long long)seq, (unsigned long long)g_f4q_gsrc, g_f4q_gw[0], g_f4q_gw[1], g_f4q_gw[2],

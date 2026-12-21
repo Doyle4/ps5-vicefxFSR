@@ -157,7 +157,7 @@ static void check_help(const char *h, const char *where)
     }
 }
 
-/* the normal pages, so md_row_of(4, IT_GAMEGFX) has its page (with /data/ps5-fg-menu-gamegfx: DESIGN-GAMEBLOOM-1219
+/* the normal pages, so md_row_of(4, IT_GAMEGFX) has its page (with /data/viceFx/ps5-fg-menu-gamegfx: DESIGN-GAMEBLOOM-1219
  * commit 3 puts Original game there without it, test_origgame) */
 static void build_main(void)
 {
@@ -232,7 +232,7 @@ static void test_structure(void)
     for (int p = 0; p < MD_PAGES; p++)
         CHECK(g_md_rcount[p] <= MD_MAX_ITEMS, "page %d has %d rows", p, g_md_rcount[p]);
     CHECK(g_md_rcount[MD_GG] == 7, "page 5: %d rows", g_md_rcount[MD_GG]);
-    static const int WANT[4] = {10, 8, 7, 10};
+    static const int WANT[4] = {10, 9, 7, 10}; /* seriess-rt: RT BVH on Lighting */
     for (int k = 0; k < 4; k++)
         CHECK(g_md_rcount[MD_GG + 1 + k] == WANT[k], "page %d: %d rows, want %d", MD_GG + 1 + k, g_md_rcount[MD_GG + 1 + k],
               WANT[k]);
@@ -260,7 +260,8 @@ static void test_structure(void)
     }
     CHECK(page_of(bit_of("WaterReflectionResX")) < 0 && page_of(bit_of("WaterReflectionResY")) < 0,
           "L10: the water reflection pair on no page");
-    CHECK(page_of(bit_of("BvhQuality")) < 0 && page_of(bit_of("VolumetricsQuality")) < 0, "file-only / note rows");
+    CHECK(page_of(bit_of("BvhQuality")) == MD_GG + 2 && page_of(bit_of("VolumetricsQuality")) < 0,
+          "seriess-rt: RT BVH on Lighting; the volumetrics note row on no page");
     /* the Upscaling page: Game graphics right after the Graphics menu row */
     /* all39d: the Graphics menu row hidden (MD_GFXTAB_ROW 0): Game graphics comes after Keep after restart */
     const int gt0 = md_row_of(4, IT_GFXTAB), gg = md_row_of(4, IT_GAMEGFX);
@@ -359,7 +360,7 @@ static void test_page_states(void)
         for (int i = 0; i < g_md_rcount[p]; i++)
             if (g_md_rows[p][i].nvals)
                 CHECK(g_md_rows[p][i].greyed, "-off: page %d row %d greyed", p, i);
-    CHECK(strstr(item_of(bit_of("LodScale")).help, "OFF (/data/ps5-fg-patch-seriess-off)") != nullptr, "-off help");
+    CHECK(strstr(item_of(bit_of("LodScale")).help, "OFF (/data/viceFx/ps5-fg-patch-seriess-off)") != nullptr, "-off help");
     CHECK(md_gg_pick(g, MD_GG, 0, 1) == 0 && md_gg_pick(g, MD_GG, 1, 1) == 0, "-off: nothing changes");
 
     /* Game graphics OFF: members greyed, the preset not (n10) */
@@ -477,7 +478,7 @@ static void test_row_states(void)
     build(g);
     const md_item &hs = item_of(sun), &hv = item_of(bit_of("VolumetricsLightingQuality"));
     CHECK(hs.greyed && line1_has(hs.help, "Held at MEDIUM by Lighter shadows.") &&
-              strcmp(line2(hs.help), "/data/ps5-fg-patch-lightgfx-off lets this row work.") == 0,
+              strcmp(line2(hs.help), "/data/viceFx/ps5-fg-patch-lightgfx-off lets this row work.") == 0,
           "L11 sun: %s", hs.help);
     CHECK(hv.greyed && line1_has(hv.help, "Held at LOW by Lighter shadows."), "L11 volumetrics: %s", hv.help);
     int held = 0;
@@ -2710,7 +2711,7 @@ static void test_trainer(void)
     for (int i = 0; i < TR_NWEATHER; i++)
         CHECK(md_text_w(MF_PILL, TR_WEATHER_NAMES[i], 2.f) < 330.f, "weather %s fits its pill", TR_WEATHER_NAMES[i]);
     /* the switch help texts name the files the README names */
-    CHECK(strstr(g_tr_items[TR_R_SAVE].help, "/data/ps5-fg-tr-slots.txt") || g_tr_items[TR_R_SAVE].greyed,
+    CHECK(strstr(g_tr_items[TR_R_SAVE].help, "/data/viceFx/ps5-fg-tr-slots.txt") || g_tr_items[TR_R_SAVE].greyed,
           "Save here names the slots file");
 }
 
@@ -5236,8 +5237,16 @@ static void test_windyfilm(void)
                 want.ver = WF_FILES_VER, want.id = -3, want.grain = 0, want.hal = 0, want.bloom = 0, want.streak = 0;
                 v4 = v4 && !memcmp(&m4, &want, sizeof(want)) && !memcmp(&m4, &m5, sizeof(m5));
             }
-        CHECK(WF_FILES_VER == 4 && v4, "versions 2 and 3: film OFF (kept), effects OFF, the rest kept, version 4; loaded "
+        CHECK(WF_FILES_VER == 5 && v4, "versions 2 and 3: film OFF (kept), effects OFF, the rest kept, version 5; loaded "
                                        "again: no change");
+        {
+            /* version 4 -> 5 (owner 12-21): the film rows kept as they are, only the version (tclight: Windy Natural) */
+            const wf_files o{4, 3, 70, -2, 75, 90, 1, 0, 2, 3, 2, 1, 1}, m5 = wf_files_start(o);
+            wf_files want = o;
+            want.ver = 5;
+            CHECK(!memcmp(&m5, &want, sizeof(want)), "version 4: film %d, grain %d, halation %d kept, version 5", m5.id,
+                  m5.grain, m5.hal);
+        }
         {
             static const char *const HN[5] = {"OFF", "WIDE", "TIGHT", "WRAP", "LAB"};
             bool hn = WF_NHAL == 5;
@@ -5977,7 +5986,7 @@ static void test_lookworld(void)
 }
 
 /* DESIGN-GAMEBLOOM-1219 commit 3: Upscaling's Original game row in the place of Game graphics (that one back with
- * /data/ps5-fg-menu-gamegfx: the page has no room for both); Graphics menu stays; Circle on ORIGINAL GAME SETTINGS
+ * /data/viceFx/ps5-fg-menu-gamegfx: the page has no room for both); Graphics menu stays; Circle on ORIGINAL GAME SETTINGS
  * goes back to the row it was opened from */
 static void test_origgame(void)
 {
@@ -5995,7 +6004,11 @@ static void test_origgame(void)
                 md_build_pages(s);
                 const int gt0 = md_row_of(4, IT_GFXTAB), gg = md_row_of(4, IT_GAMEGFX), og = md_row_of(4, IT_ORIGGAME);
                 const int gt = MD_GFXTAB_ROW ? gt0 : md_row_of(4, IT_ULKEEP); /* all39d: the row before it */
-                CHECK(gt >= 0 && (MD_GFXTAB_ROW || gt0 < 0) && (sw ? gg == gt + 1 && og < 0 : og == gt + 1 && gg < 0) && g_md_rcount[4] <= MD_MAX_ITEMS,
+                /* seriess-rt: switch off = Game graphics, then Original game (MD_GAMEGFX_BESIDE) */
+                const bool beside = MD_GAMEGFX_BESIDE && !MD_GFXTAB_ROW;
+                CHECK(gt >= 0 && (MD_GFXTAB_ROW || gt0 < 0) &&
+                          (sw ? gg == gt + 1 && og < 0 : beside ? gg == gt + 1 && og == gg + 1 : og == gt + 1 && gg < 0) &&
+                          g_md_rcount[4] <= MD_MAX_ITEMS,
                       "switch %d pro %d render %d: Graphics menu %d, Game graphics %d, Original game %d (%d rows)", sw, pro,
                       top, gt, gg, og, g_md_rcount[4]);
                 CHECK(md_row_of(4, IT_F4TAA) == (G6_FSR4_F4 ? (sw ? gg : og) + 1 : -1),

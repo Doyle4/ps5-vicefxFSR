@@ -1,4 +1,4 @@
-/* gamegfx_file.h - F4z2 part B: /data/ps5-fg-game-graphics.txt, the Game graphics page's own choices (ps5-fsr4-lite
+/* gamegfx_file.h - F4z2 part B: /data/viceFx/ps5-fg-game-graphics.txt, the Game graphics page's own choices (ps5-fsr4-lite
  * THIET-KE-F4Z2-SERIES-S.md v2 B5, critique L12 / L15, critique 2 n11 / n12). Shared by the payload (seriess.inc reads
  * it at launch), the module (menu.inc reads it at start and writes it when a row changes) and the host test
  * (tests/gamegfx_file_test.c): no process access, C and C++.

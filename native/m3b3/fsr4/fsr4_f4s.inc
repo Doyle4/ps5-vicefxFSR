@@ -2,7 +2,7 @@
  * FSR 3.1 frame interpolation (fsr3.inc, the AMD MIT port) built beside FSR4 on F4q's diet store and run DRY - its frames
  * are written into the output image but never shown - against MOTION, with GPU timestamps around the inline FG block of
  * both generators.
- *   - the timestamps (every F4 build with Frame gen; /data/ps5-fsr4-nots turns them off): four RELEASE_MEM timestamps in
+ *   - the timestamps (every F4 build with Frame gen; /data/viceFx/ps5-fsr4-nots turns them off): four RELEASE_MEM timestamps in
  *     the worker's block - after its wait, in front of the 4K resolve, in front of the copy into P, at its end - written
  *     to one 64-byte line of the label page per block (seq % 8, label + 0x1200; FSR4's are at 0x1100..0x11FF). The
  *     worker reads a block's line 6 frames later. Without the switch below: one line a minute with MOTION's block ms.
@@ -10,33 +10,33 @@
  *     one block in four - one more line a minute for each ("F4s: ... steps ms").
  *     F7a: two more steps in the same blocks, slots 7 and 8 (F4S_MARK_D / E: after the pyramid up + OF, after UI
  *     motion) - the line is 128 bytes now, at label + 0x1800 (0x1400..0x17FF is fsr4_rstat.inc's).
- *   - /data/ps5-fg-f4s-ms at launch: FSR3 is built on the worker right after Frame gen READY (before Output 4K's reset:
+ *   - /data/viceFx/ps5-fg-f4s-ms at launch: FSR3 is built on the worker right after Frame gen READY (before Output 4K's reset:
  *     the 4K gate waits for it), its own images and buffers placed inside the allocator's blocks held already (rung 1 of
  *     2.2: never a new block from the kernel), then measured once Frame gen has run 20 s without a stop, and again after
  *     each game reset: 60 warm-up + 300 active blocks each of MOTION, FSR3, FSR3 without optical flow, MOTION again. In
  *     FSR3's windows the present gets gens 0 (real frames only). At the last active FSR3 block Frame gen is held (bit 16
  *     of g_f4q_fg_hold) while the writer thread saves that block's generated frame and P (the real frame after it) to
- *     /data/ps5-fg-compare/<stamp>-f4s/.
- *   - /data/ps5-fg-f4s-off: FSR3 is never built. /data/ps5-fg-f4s-building is there only while FSR3 is being built: a
+ *     /data/viceFx/ps5-fg-compare/<stamp>-f4s/.
+ *   - /data/viceFx/ps5-fg-f4s-off: FSR3 is never built. /data/viceFx/ps5-fg-f4s-building is there only while FSR3 is being built: a
  *     launch that finds it (the last build did not finish) builds nothing and takes the Generator flag back to MOTION.
  *   - step 4 (design 4.3, 4.4; run A2 12-06: FSR3 1.45 / 2.45 ms against MOTION's 4.19 / 5.46 - GO at both outputs):
- *     the Generator row (main page) MOTION / FSR3, its flag /data/ps5-fg-fsr3. FSR3 is built once a session on the
+ *     the Generator row (main page) MOTION / FSR3, its flag /data/viceFx/ps5-fg-fsr3. FSR3 is built once a session on the
  *     worker when the row picks it (at launch with the flag there: at once after Frame gen READY, Output 4K waiting for
  *     it) and then SHOWN - one generated frame a real one, as MOTION. Back to MOTION at once when the row says so, or
  *     whenever FSR3 cannot run a block (no build, g_fg_copy). The measure above stays, behind its switch only.
  *   - the freeze capture is also the frame gen set of the diet store (the menu's Capture frame gen set: the classic set
  *     wants display buffers from the kernel that the diet store's layout does not leave): the next generated frame
- *     shown, of either generator, and P after it -> /data/ps5-fg-compare/<stamp>-fgfz-<gen>/.
+ *     shown, of either generator, and P after it -> /data/viceFx/ps5-fg-compare/<stamp>-fgfz-<gen>/.
  * Included by loop_label_inline.inc after fsr4_f4k.inc. Everything here runs on the frame worker unless said otherwise. */
 
 #if G6_FSR4_FG
 
-#define F4S_FLAG_MS "/data/ps5-fg-f4s-ms"
-#define F4S_FLAG_OFF "/data/ps5-fg-f4s-off"
-#define F4S_BUILDING "/data/ps5-fg-f4s-building"
-#define F4S_DRYRUN "/data/ps5-fg-f4s-dryrun" /* there while an FSR3 window of the measure runs (a crash there: no FSR3 next) */
-#define F4S_FSR3_FLAG "/data/ps5-fg-fsr3" /* the Generator flag of the builds without FSR4 */
-#define F4S_LOGW "/data/ps5-framegen-logs/ps5-worker.txt"
+#define F4S_FLAG_MS "/data/viceFx/ps5-fg-f4s-ms"
+#define F4S_FLAG_OFF "/data/viceFx/ps5-fg-f4s-off"
+#define F4S_BUILDING "/data/viceFx/ps5-fg-f4s-building"
+#define F4S_DRYRUN "/data/viceFx/ps5-fg-f4s-dryrun" /* there while an FSR3 window of the measure runs (a crash there: no FSR3 next) */
+#define F4S_FSR3_FLAG "/data/viceFx/ps5-fg-fsr3" /* the Generator flag of the builds without FSR4 */
+#define F4S_LOGW "/data/viceFx/ps5-framegen-logs/ps5-worker.txt"
 #define F4S_KFREE_NEED (24ull << 20) /* the kernel's free memory a build wants (the driver, while it makes pipelines) */
 
 /* one line into the F4 log and, prefixed, into ps5-worker.txt */
@@ -228,7 +228,7 @@ static bool f4t_built(void)
 /* F4W S2: the legacy layout (F4o's live row: MOTION's whole block under FSR3 / LSFG, each built and freed as the row
  * moves), asked at module start by its own switch or by a measure that needs two or three generators built - why, or
  * nullptr: one generator a session (fsr4_f4.inc f4q_diet_decide) */
-#define F4O_LIVE_FLAG "/data/ps5-fg-f4o-live"
+#define F4O_LIVE_FLAG "/data/viceFx/ps5-fg-f4o-live"
 static const char *f4o_live_why(void)
 {
     if (sw_on(F4O_LIVE_FLAG))
@@ -236,7 +236,7 @@ static const char *f4o_live_why(void)
     if (G6_FSR3 && sw_on(F4S_FLAG_MS))
         return F4S_FLAG_MS " (the measure needs FSR3 and MOTION built)";
     if (f4t_ms_asked())
-        return "/data/ps5-fg-f4t-ms (the measure needs LSFG, FSR3 and MOTION built)";
+        return "/data/viceFx/ps5-fg-f4t-ms (the measure needs LSFG, FSR3 and MOTION built)";
     return nullptr;
 }
 /* F4o: the Generator row's pick at launch, for the layout (fsr4_f4.inc f4q_diet_decide runs before f4s_start and
@@ -539,7 +539,7 @@ static void f4s_poll(void)
     const bool fsr3_ms = g_f4s.ms || f4t_ms_on();
     if (g_f4o_live && g_f4s.build == 1 && f4o_free_due(true, want, fsr3_ms, f4o_settled_ms(), f4o_gpu_done(0)))
         f4s_free();
-    /* F4t: /data/ps5-fg-f4t-ms measures FSR3 beside LSFG - built for it as for F4S_FLAG_MS */
+    /* F4t: /data/viceFx/ps5-fg-f4t-ms measures FSR3 beside LSFG - built for it as for F4S_FLAG_MS */
     if (g_f4s.build != 0 || (!g_f4s.ms && !want && !f4t_ms_on()))
     {
         /* the Generator row's help */
@@ -738,7 +738,7 @@ static uint32_t f4s_room(void)
 #define F4S_HOLD_FREEZE 16u          /* g_f4q_fg_hold: the freeze capture's bit */
 static const int k_f4s_gen[F4S_NWIN] = {F4S_GEN_MOTION, F4S_GEN_FSR3, F4S_GEN_FSR3_NOOF, F4S_GEN_MOTION};
 static const char *const k_f4s_name[F4S_NWIN] = {"MOTION", "FSR3", "FSR3 no OF", "MOTION again"};
-/* F4t: /data/ps5-fg-f4t-ms - LSFG's schedule (THIET-KE-F4T-LSFG.md 3.1) */
+/* F4t: /data/viceFx/ps5-fg-f4t-ms - LSFG's schedule (THIET-KE-F4T-LSFG.md 3.1) */
 static const int k_f4t_gen[F4S_NWIN] = {F4S_GEN_MOTION, F4S_GEN_LSFG, F4S_GEN_FSR3, F4S_GEN_MOTION};
 static const char *const k_f4t_name[F4S_NWIN] = {"MOTION", "LSFG", "FSR3", "MOTION again"};
 struct f4s_win
@@ -841,7 +841,7 @@ static bool f4s_fsr3_ok(void)
  * 40->120, or (F5c) UNLOCK 120HZ, where the live switches then pick one or two by the frame rate (f5d_poll). Read by
  * the live switches (the limiter's vblanks), the worker and the status line.
  * F5d S6 (THIET-KE-F5D-X4.md): 3 in UNLOCK 120HZ on the x4 layout once FSR3 has its third generation's sets
- * (g_f5_x4_ready), unless /data/ps5-fg-x3cap (g_f5_x3cap, the live switches); f5d_poll then picks one, two or three.
+ * (g_f5_x4_ready), unless /data/viceFx/ps5-fg-x3cap (g_f5_x3cap, the live switches); f5d_poll then picks one, two or three.
  * And never more than one while FSR4's chain outputs 4K (f5_out_4k: Output 4K is x2 only - the x3 / x4 layouts leave
  * the 4K pairs out, so this never meets them) */
 static bool f5_out_4k(void)
@@ -980,7 +980,7 @@ static void f4s_next_window(uint64_t now)
         g_fsr3_last_seq = ~0ull; /* its first block primes dm + luma (the history is another generator's) */
 #endif
     f4s_dry_mark(w < F4S_NWIN && f4s_gen_fsr3(f4s_win_gen(w)));
-    f4t_dry_mark(w < F4S_NWIN && f4s_gen_lsfg(f4s_win_gen(w))); /* F4t: /data/ps5-fg-f4t-dryrun */
+    f4t_dry_mark(w < F4S_NWIN && f4s_gen_lsfg(f4s_win_gen(w))); /* F4t: /data/viceFx/ps5-fg-f4t-dryrun */
 #if G6_FSR4_LSFG
     if (w < F4S_NWIN)
         f4t_window_start();
@@ -1267,7 +1267,7 @@ static const char *f4s_fz_ask(void)
     if (f4v_busy())
         return "a screenshot is being taken";
     if (g_f4s_ms.state == F4S_RUN || g_f4s_ms.state == F4S_FREEZE)
-        return g_f4s_ms.lsfg ? "the LSFG measure runs (/data/ps5-fg-f4t-ms)" : "the FSR3 measure runs (/data/ps5-fg-f4s-ms)";
+        return g_f4s_ms.lsfg ? "the LSFG measure runs (/data/viceFx/ps5-fg-f4t-ms)" : "the FSR3 measure runs (/data/viceFx/ps5-fg-f4s-ms)";
     if (!g_f4q_diet)
         return "not on the diet store";
     g_f4s_fz.asked = true;
@@ -1615,7 +1615,7 @@ static uint32_t f4s_rec_end(uint32_t *buf, uint32_t n, uint64_t seq, bool shown)
     b.win = -1;
     if (!g_f4s_rec.on)
     {
-        f4s_fz_take(seq, g_f4s_rec.gen, shown, true); /* no stamps (/data/ps5-fsr4-nots): any block shown */
+        f4s_fz_take(seq, g_f4s_rec.gen, shown, true); /* no stamps (/data/viceFx/ps5-fsr4-nots): any block shown */
         return n;
     }
     g_f4s_rec.on = false;

@@ -18,12 +18,12 @@
  *
  * The switch: the row's pick has to settle (F4O_SETTLE_MS: the row steps MOTION -> FSR3 -> LSFG, so passing through FSR3
  * on the way to LSFG builds nothing), the generator it left is freed once the GPU has run its last block, and only then
- * is the new one built. The measure switches (/data/ps5-fg-f4s-ms, /data/ps5-fg-f4t-ms) want both built: nothing is
+ * is the new one built. The measure switches (/data/viceFx/ps5-fg-f4s-ms, /data/viceFx/ps5-fg-f4t-ms) want both built: nothing is
  * freed while they run.
  *
  * F4W (THIET-KE-F4W-ONE-GEN.md, 2026-12-16): one generator a session. The row's pick at launch is the session's
  * generator (S2: the row's later picks apply at the next launch; the switch above runs only on the legacy layout -
- * /data/ps5-fg-f4o-live or a measure). S3: an LSFG pick builds no MOTION - the pool holds LSFG's store and mvfg's tags
+ * /data/viceFx/ps5-fg-f4o-live or a measure). S3: an LSFG pick builds no MOTION - the pool holds LSFG's store and mvfg's tags
  * only (f5_pick.h F5_PARTS_LSFG, f5_tier_w), the store's own path (the copy into P) stands in for g_fg_ready, and a
  * block LSFG cannot make is the copy-only block (real frame only: f4o_block / f4o_nogen_why below). FSR3 keeps MOTION's
  * whole block under it until S4. The pure rules of F4W are at the end of this file. */
@@ -69,7 +69,7 @@ static inline const char *f4o_wait_name(int w)
 /* ---- F4W (THIET-KE-F4W-ONE-GEN.md): one frame generator a session ----
  * The Generator row's pick at launch is the session's generator (fsr4_f4.inc g_f4o_gen, F5_ONE_*); the row's later picks
  * apply at the next launch. The in-session switch above (f4o_free_due, f4o_build_wait) is reached only on the legacy
- * layout (/data/ps5-fg-f4o-live, or a measure switch). */
+ * layout (/data/viceFx/ps5-fg-f4o-live, or a measure switch). */
 
 /* the row's values (menu_draw.h GEN_*: MOTION 0, LSFG 1, FSR3 2 - fsr4_f4s.inc checks they are these) and F5_ONE_*
  * (MOTION 0, FSR3 1, LSFG 2) are not the same numbers: these two are the only way between them */

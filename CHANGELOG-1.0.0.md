@@ -1,5 +1,12 @@
 **ViceFX 1.0.0 changelog (since F7c)**
 
+**Hotfix 2, Lossless Scaling 3.3 (21 December 2026), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `1474416a…`:**
+
+* LSFG also takes Lossless Scaling 3.3's `Lossless.dll` (3.2.2.0 still works): the first launch with 3.3 translates its shaders once and keeps them in `lsfg-spirv.bin` beside the DLL
+* WINDY NATURAL 1.0 lighting starts ON once more after the update (film and lens picks kept)
+* Game graphics back on the Upscaling page (Series S / Series S low presets, a new RT BVH row on the Lighting page)
+* Every ViceFX file in one folder, `/data/viceFx/` (settings, switches, `ps5-lsfg`, `ps5-fg-lens`, logs in `ps5-framegen-logs`): the first start moves what older builds left in `/data/` there; nothing is deleted. The old `/data/ps5-lsfg/` is still read
+
 **Hotfix (21 December 2026), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `9f2f118c…`:**
 
 * Every film and lens effect starts OFF once after the update (film, grain, halation, bloom, streak, mist, lens, depth of field, lens effects; your picks are kept, turn them back on in the menu), and WINDY NATURAL lighting starts ON. Lighter: 1080p → 4K runs about 33 fps on a base PS5

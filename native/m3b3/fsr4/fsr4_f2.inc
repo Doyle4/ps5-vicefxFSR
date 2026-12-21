@@ -23,11 +23,11 @@
  *     floats, from the 16-byte table at +0x190, index by frame), sizes +0x44..+0x50, scales +0x90/+0x94, the frame
  *     counter +0x1c8 (mod +0x1c0). Only the descriptors already known to be image objects are followed (inputs
  *     +0x00 / +0x08 / +0x28 and returned[0]): a guessed pointer that is not mapped would fault inside the game.
- * Also: /data/ps5-fg-status.txt once a second for the OnionHEN Mod overlay (fg=0 in this build; see
+ * Also: /data/viceFx/ps5-fg-status.txt once a second for the OnionHEN Mod overlay (fg=0 in this build; see
  * feedback-fg-on-onionhen-overlay), from its own thread, for the whole session. */
 
 #define F2_DIR "/data/fsr4/f2"
-#define F2_STATUS "/data/ps5-fg-status.txt"
+#define F2_STATUS "/data/viceFx/ps5-fg-status.txt"
 #define F2_RING 64u
 #define F2_SEQ 8 /* caught frames in a row at render 1080p */
 #define F2L F1L

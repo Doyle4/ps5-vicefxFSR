@@ -1,7 +1,7 @@
 /* lookfx.inc - the look tick, the module's half (ps5-fsr4-lite THIET-KE-VICETUNER-PORT.md 3.3). Included by menu.inc
  * before menu_lk.inc.
  *
- * Only with /data/ps5-fg-look at the launch, the payload (native/one/lookhook.inc) writes "movabs r11, lk_thunk ; jmp
+ * Only with /data/viceFx/ps5-fg-look at the launch, the payload (native/one/lookhook.inc) writes "movabs r11, lk_thunk ; jmp
  * r11" over the 18 bytes at 0x64b3f68 (three whole instructions right after the prologue of the function that builds
  * the post-effect constants). lk_thunk replays them, keeps every register the function may still need, calls lk_apply
  * and jumps back to 0x64b3f7a. lk_apply runs on the game's render thread once a frame: it applies the published table
@@ -11,7 +11,7 @@
  *
  * Credits: ../one/look_rows.h (the site, the arrays and the entry semantics from ViceTuner v2.3.0 by HSgod, GPL-3.0). */
 
-#define LK_LOG "/data/ps5-framegen-logs/ps5-worker.txt"
+#define LK_LOG "/data/viceFx/ps5-framegen-logs/ps5-worker.txt"
 
 /* ---- what the payload writes (look_rows.h struct lk_shared; its address is in LK_THUNK_FILE) ---- */
 static volatile lk_shared g_lk_shared __attribute__((used, aligned(64))) = {LK_SHARED_MAGIC, 0, 0, 0, 0};

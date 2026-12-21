@@ -34,7 +34,7 @@ static void test_read(void)
     /* v1 ignores the field of view: the same answer for any */
     for (float fov : {0.f, 20.f, 32.79f, 60.f, 120.f, -5.f, NAN})
         CHECK(!wd_cine_read(true, PLAY, fov) && wd_cine_read(true, IDLE, fov) && !wd_cine_read(false, IDLE, fov));
-    /* the fixed planes of /data/ps5-fg-dof-z: not usable for the test */
+    /* the fixed planes of /data/viceFx/ps5-fg-dof-z: not usable for the test */
     CHECK(wd_cine_planes_usable(true, false) && !wd_cine_planes_usable(true, true) && !wd_cine_planes_usable(false, false) &&
           !wd_cine_planes_usable(false, true));
     CHECK(!wd_cine_read(wd_cine_planes_usable(true, true), IDLE, 0.f));
@@ -128,7 +128,7 @@ static void test_insert(void)
               wd_cine_insert(l, wd_cine_asked(0, 1), true, false, IDLE) && l.on == 1);
     }
     {
-        /* the planes not read (no camera, not this game build, a check failed) or fixed (/data/ps5-fg-dof-z): from off
+        /* the planes not read (no camera, not this game build, a check failed) or fixed (/data/viceFx/ps5-fg-dof-z): from off
          * never on; from on, off after three */
         for (int k = 0; k < 2; k++)
         {

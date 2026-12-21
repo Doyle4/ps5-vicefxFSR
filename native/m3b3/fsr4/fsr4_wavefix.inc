@@ -13,7 +13,7 @@
  * parameters, which the size and alignment tests leave alone. Every patched pipeline is a line in WF_LOG. */
 
 #ifndef WF_LOG
-#define WF_LOG "/data/ps5-framegen-logs/ps5-wavefix.txt"
+#define WF_LOG "/data/viceFx/ps5-framegen-logs/ps5-wavefix.txt"
 #endif
 extern "C" void ps5vk_flush_cpu_cache(const void *address, size_t bytes);
 static volatile uint32_t g_wf_sites = 0, g_wf_codes = 0, g_wf_left = 0, g_wf_seen = 0;

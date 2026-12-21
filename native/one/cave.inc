@@ -72,7 +72,7 @@ static uint32_t g_gpb_va;
 #include "seriess_build.h"
 static uint32_t g_ss_va;
 /* F4z3: the Series X key's net (seriess.inc, 51 bytes, ssk_build.h): placed after the Series S piece, around all the
- * others, only when /data/ps5-fg-test-preset-key-x is wanted at this launch; no room = no key swap (g_ssk_va 0) */
+ * others, only when /data/viceFx/ps5-fg-test-preset-key-x is wanted at this launch; no room = no key swap (g_ssk_va 0) */
 #include "ssk_build.h"
 static uint32_t g_ssk_va;
 
@@ -134,13 +134,13 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
         for (int i = 0; i < nx; i++)
             extra[ne].va = va[i], extra[ne].len = len[i], ne++;
     }
-    /* test switch /data/ps5-fg-test-cavemove: the launch hook's usual place counts as taken, so it moves as it does
+    /* test switch /data/viceFx/ps5-fg-test-cavemove: the launch hook's usual place counts as taken, so it moves as it does
      * around a baked-in mod - the moved hook can be tried on a console without one */
     {
         struct stat st;
-        if (stat("/data/ps5-fg-test-cavemove", &st) == 0 && ne < CL_MAX_EXTRA) {
+        if (stat("/data/viceFx/ps5-fg-test-cavemove", &st) == 0 && ne < CL_MAX_EXTRA) {
             extra[ne].va = 0x8f6a000u, extra[ne].len = 0x40u, ne++;
-            out("code area: TEST /data/ps5-fg-test-cavemove - the launch hook's usual place counts as taken\n");
+            out("code area: TEST /data/viceFx/ps5-fg-test-cavemove - the launch hook's usual place counts as taken\n");
         }
     }
     uint32_t sz[VP_NPIECES];

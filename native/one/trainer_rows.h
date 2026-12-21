@@ -106,7 +106,7 @@ static inline int tr_detour_steps(const uint8_t *orig, const uint8_t *patch, siz
 
 /* ---- the module <-> payload handshake ---- */
 /* the module writes this file at its start (menu_install): where its tick entries and its shared words are */
-#define TR_THUNK_FILE "/data/ps5-framegen-logs/ps5-trainer-thunk.txt"
+#define TR_THUNK_FILE "/data/viceFx/ps5-framegen-logs/ps5-trainer-thunk.txt"
 #define TR_THUNK_MAGIC 0x314B4E5548545254ull  /* "TRTHUNK1": the 8 bytes right before tr_scriptcall_thunk */
 #define TR_GGT_MAGIC 0x31544747545254ull      /* "TRTGGT1\0": the 8 bytes right before tr_ggt_entry */
 #define TR_SHARED_MAGIC 0x3352485354525452ull /* "RTRTSHR3": the first word of the module's tr_shared (F8.5) */
@@ -469,7 +469,7 @@ static inline uint32_t tr_joaat(const char *s)
     h += h << 15;
     return h;
 }
-/* the weather pick's file (/data/ps5-fg-tr-weather): one number; anything else, or out of range: 0 (SUNNY) */
+/* the weather pick's file (/data/viceFx/ps5-fg-tr-weather): one number; anything else, or out of range: 0 (SUNNY) */
 static inline int tr_weather_parse(const char *s)
 {
     if (!s)
@@ -778,7 +778,7 @@ static inline uint64_t tr_cycle_at(uint64_t arr1, uint32_t idx1, uint16_t cnt1)
 {
     return arr1 && idx1 < cnt1 ? arr1 + (uint64_t)idx1 * 40u : 0u;
 }
-/* the Season pick's file (/data/ps5-fg-tr-season): one number 0..4; anything else 0 (GAME) */
+/* the Season pick's file (/data/viceFx/ps5-fg-tr-season): one number 0..4; anything else 0 (GAME) */
 static inline int tr_season_parse(const char *s)
 {
     if (!s)
@@ -835,7 +835,7 @@ static const struct tr_veh TR_VEHS[TR_NVEH] = {
  * margin, so it does not land on the player - cars 9, motorbike and bicycle 4, helicopter 16 (rotor), plane 35
  * (wingspan): the distances chiev-vi's trainer uses for these kinds (docs: its AheadFor) */
 static const uint8_t TR_VEH_AHEAD[TR_NVEH] = {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 4, 4, 16, 35};
-/* the Spawn pick's file (/data/ps5-fg-tr-vehicle): the model name on the first line (a name, not an index, so a later
+/* the Spawn pick's file (/data/viceFx/ps5-fg-tr-vehicle): the model name on the first line (a name, not an index, so a later
  * list change cannot point at another vehicle); spaces, tabs, CR and LF around it are dropped; unknown, empty or over
  * 31 characters: the first entry */
 static inline int tr_veh_parse(const char *s)
@@ -911,7 +911,7 @@ static inline int tr_hour_step(int h, int d)
     return ((h + 24 + (d % 24)) % 24);
 }
 
-/* ---- the saved places (/data/ps5-fg-tr-slots.txt): four lines "x y z heading", "-" = empty ---- */
+/* ---- the saved places (/data/viceFx/ps5-fg-tr-slots.txt): four lines "x y z heading", "-" = empty ---- */
 #define TR_NSLOTS 4
 #define TR_COORD_MAX 100000.0
 struct tr_slot

@@ -38,18 +38,18 @@ uint64_t one_threadblob_placeholder(void);
 const char *one_stage_hash(void);
 int64_t sceKernelGetDirectMemorySize(void);
 
-#define CM_TEST_SWITCH "/data/ps5-fg-test-codemem-fail"
+#define CM_TEST_SWITCH "/data/viceFx/ps5-fg-test-codemem-fail"
 enum { CM_T_NONE = 0, CM_T_ALLOC, CM_T_OPEN, CM_T_SUM, CM_T_EXEC, CM_T_SILENT };
 
 /* fix (a) (THIET-KE-VIPATCH-STEP2.md crash follow-up): the first stage only allocates and maps the block (skip_load
  * STAGE_LOAD_MAP) and the payload writes the image into it from outside, so the game's open / read / close never run on
  * its thread. Opt-in while the real cause is not yet confirmed on the console. */
-#define CM_LOAD_PAYLOAD_SWITCH "/data/ps5-fg-codemem-load-payload"
+#define CM_LOAD_PAYLOAD_SWITCH "/data/viceFx/ps5-fg-codemem-load-payload"
 
 /* fix (b): pass the game's first display registration (the boot screen) straight to its own function and take over at
  * the next one, so the stage never holds the display thread during boot. The launch hook does not need the first
  * registration (reghook.c installs hook2 and appends buffers on whatever registration it is on). */
-#define CM_PASS_BOOT_SWITCH "/data/ps5-fg-codemem-pass-boot"
+#define CM_PASS_BOOT_SWITCH "/data/viceFx/ps5-fg-codemem-pass-boot"
 #define CM_PASS_BOOT_CALLS 1u /* how many first registrations to pass through when the switch is set */
 
 static struct cm_state g_cm_st;    /* the state file, carried through the launch and written at each step */
@@ -233,7 +233,7 @@ uintptr_t one_stage_setup(int pid, uintptr_t base, const struct m2inj_stage_in *
             (unsigned)STG_IMG_LOADER_OFF, (unsigned long long)info.sum);
     } else {
         /* write it to /data via a temp name, then rename, before the GOT slot changes */
-        (void)mkdir("/data/ps5-fg", 0777);
+        (void)mkdir("/data/viceFx/ps5-fg", 0777);
         char tmp[64];
         snprintf(tmp, sizeof(tmp), "%s.tmp", STAGE_IMAGE_PATH);
         int ok = 0;
@@ -287,7 +287,7 @@ uintptr_t one_stage_setup(int pid, uintptr_t base, const struct m2inj_stage_in *
     ss.skip_load = g_cm_test == CM_T_ALLOC ? STAGE_LOAD_NONE : (g_cm_load_payload ? STAGE_LOAD_MAP : STAGE_LOAD_FULL);
     ss.pass_calls = g_cm_pass_boot ? CM_PASS_BOOT_CALLS : 0; /* fix (b): pass the first registration(s) through */
     {
-        const char *path = g_cm_test == CM_T_OPEN ? "/data/ps5-fg/stage-missing.img" : STAGE_IMAGE_PATH;
+        const char *path = g_cm_test == CM_T_OPEN ? "/data/viceFx/ps5-fg/stage-missing.img" : STAGE_IMAGE_PATH;
         size_t l = strlen(path);
         if (l >= STAGE_PATH_BYTES)
             l = STAGE_PATH_BYTES - 1;

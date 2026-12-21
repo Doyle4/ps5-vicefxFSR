@@ -120,12 +120,12 @@ Black 1/4 +0.7: all of them together 8.6 ms; depth of field QUARTER (WHOLE GAME)
 LSFG 3.1 is the third generator (Main > Generator: `MOTION` / `FSR3` / `LSFG`), at Output 1440p and 4K, about 1.75 ms
 of GPU a generated frame at 4K on a base PS5. No ViceFX file carries Lossless Scaling's DLL: bring your own.
 
-1. Copy `Lossless.dll` (Lossless Scaling 3.2.2.0, from the app's Steam folder) over FTP to `/data/ps5-lsfg/` on the PS5.
+1. Copy `Lossless.dll` (Lossless Scaling 3.2.2.0, from the app's Steam folder) over FTP to `/data/viceFx/ps5-lsfg/` on the PS5.
 2. Pick `LSFG` on the Generator row and restart the game. One generator runs a session; the others are not loaded.
 
 On the Tuning page: **LSFG flow scale** `AUTO` / `50%` / `75%` / `100%` (optical-flow resolution, lower is faster;
  next launch), **LSFG in HDR** (experimental, checked on a base PS5 only) and **Character guard**, which keeps the
- player from the real frame with LSFG too. `/data/ps5-fg-f4t-no4k` holds an LSFG session at Output 1440p.
+ player from the real frame with LSFG too. `/data/viceFx/ps5-fg-f4t-no4k` holds an LSFG session at Output 1440p.
 
 Without the DLL an LSFG session shows real frames only, and the Generator row's help asks for it. LSFG makes one frame
 per real frame (x2), from the picture alone: the HUD and fast edges may smear a little more than with MOTION or FSR3.
@@ -173,7 +173,7 @@ with frame generation off.
 
 **FSR3 frame generation is lighter** (first out in F7b). Its UI motion step skips the screen tiles whose UI did not move: **0.43 → 0.09 ms**
 each real frame at x3 on a base PS5, the same result (its counters match the full search's). It is on by default;
-`/data/ps5-fg-uimo-full` (Settings, diagnostics row *uimo-full*, live) brings the full search back. The FSR4 log's
+`/data/viceFx/ps5-fg-uimo-full` (Settings, diagnostics row *uimo-full*, live) brings the full search back. The FSR4 log's
 FSR3 steps line has two more GPU timestamps (pyramid, UI motion). Where an FSR3 block's time goes now, at x3:
 the two resolves (one a generated frame) ~4.4 ms, the start (sharpening, motion vectors, optical flow, HUD) 0.47 ms,
 the copy 0.19 ms, pyramid 0.10 ms, UI motion 0.09 ms.
@@ -268,7 +268,7 @@ rendered by the game:
 - **Game TAA under FSR4** (Upscaling page, experimental): SKIP leaves the game's own TAA out on frames FSR4 upscales
   (about 1.4 ms of GPU). Its alpha stays old, and the TAA ghosts briefly when it runs again. Applies at once.
 - **Capture rows** on the Upscaling page (*Capture comparison*, *frame gen set*) save the shown
-  pictures to `/data/ps5-fg-compare/` for comparisons like the ones on this page.
+  pictures to `/data/viceFx/ps5-fg-compare/` for comparisons like the ones on this page.
 
 Memory on a base PS5 is the hard limit: FSR4 holds one 286 MiB reservation for both models, MOTION's pool is 178 MiB, and
 the game keeps at least 80 MiB free. All of it is checked at launch; when something would not fit, the FSR4 log says why
@@ -385,13 +385,13 @@ launch.
 |---|---|
 | **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (a generator's own rows show only while it is picked), Original game (opens the ORIGINAL GAME SETTINGS page) |
-| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
+| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/viceFx/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches ([VI-Patch](#vi-patch-from-the-menu)'s page first, then your own) |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
 
 **Fan** (Tuning, F5f, run on a console): the temperature the console's fan spins up at - `AUTO` (the console's own
-curve, 77 °C) or 70 / 65 / 60 / 55 / 50 °C. Lower is cooler and louder. The menu writes `/data/ps5-fg-fan-<C>`; the
+curve, 77 °C) or 70 / 65 / 60 / 55 / 50 °C. Lower is cooler and louder. The menu writes `/data/viceFx/ps5-fg-fan-<C>`; the
 auto-launcher (or, without it, the payload while the game runs) writes the threshold to `/dev/icc_fan` every 2 s, as
 [OnionHEN Mod](#recommended-onionhen-mod)'s fan control does, and the console's own 77 °C once when it goes back to
 `AUTO`. Without such a switch nothing is written. Use one fan control at a time (not this and OnionHEN Mod's together).
@@ -401,14 +401,14 @@ L1 + R1 and click the touchpad, the default), `HOLD 1 S` (hold L1 + R1 + touchpa
 sticks together) or `L3+R3 HOLD` (hold both sticks in for 1 second). It applies at once: the next opening uses it.
 While all of the picked buttons are down the game gets no input - for a HOLD value during the whole second, and letting
 go early opens nothing - so with an L3 + R3 value the game no longer gets L3 + R3 pressed together. Each button on its
-own still reaches the game. Circle still closes the menu from its main page. Switches: `/data/ps5-fg-menukey-hold`,
-`/data/ps5-fg-menukey-l3r3`, `/data/ps5-fg-menukey-l3r3-hold`; none, or more than one, is the default.
+own still reaches the game. Circle still closes the menu from its main page. Switches: `/data/viceFx/ps5-fg-menukey-hold`,
+`/data/viceFx/ps5-fg-menukey-l3r3`, `/data/viceFx/ps5-fg-menukey-l3r3-hold`; none, or more than one, is the default.
 
 **Stats bar** (Game patches > Overlay > `STATS`): [OnionHEN Mod](#recommended-onionhen-mod)'s game monitor bar, in its
 colours and layout: FRAME / REAL / GEN fps, CPU temperature and use, GPU temperature, clock and busy share, fan duty, the render
 size, draws and primitives a frame, the upscaler, APU power and the output format, centred at the top. Tuning > Overlay
 position moves it at once: `TOP` (the default), `BOTTOM`, or `AUTO` - the bottom centre while OnionHEN Mod's own bar is set
-to the top in its `config.ini`. `/data/ps5-fg-statbar-old` brings back the small overlay in the top-left corner. A warm
+to the top in its `config.ini`. `/data/viceFx/ps5-fg-statbar-old` brings back the small overlay in the top-left corner. A warm
 reading turns amber, a hot one red.
 
 The GPU's busy share (`GPU 61°C 2230MHz 63%`, FSR4 builds, F5f, not yet checked on a console) comes from the two GPU
@@ -433,11 +433,11 @@ returns); under them are **To map waypoint** and four **saved places** (Slot, Go
 - **WORLD**: Hour, Freeze time, Weather, Clear weather, Season, Slow motion, Traffic, Pedestrians.
 
 Hour and Freeze time write the game's own clock and work without anything else. Everything else needs the script
-tick, which goes in only with the switch `/data/ps5-fg-trainer` (the State row's Cross makes it; it applies at the next
+tick, which goes in only with the switch `/data/viceFx/ps5-fg-trainer` (the State row's Cross makes it; it applies at the next
 launch). Without that switch the game's code is not touched. The State row says READY, CLOCK ONLY, NOT STORY or OFF
 and why. Nothing runs outside story mode, and every switch on these pages is OFF at every launch: nothing is
-remembered except your weather, season, place and vehicle picks (the places in `/data/ps5-fg-tr-slots.txt`, the
-vehicle in `/data/ps5-fg-tr-vehicle`).
+remembered except your weather, season, place and vehicle picks (the places in `/data/viceFx/ps5-fg-tr-slots.txt`, the
+vehicle in `/data/viceFx/ps5-fg-tr-vehicle`).
 
 What to expect: God mode does not stop scripted deaths. Never wanted and Vehicle god mode can block a mission that
 needs the police or a wrecked car: switch them OFF for it. Refill ammo changes ammo counts, which your save keeps.
@@ -446,12 +446,12 @@ replaces the last, while you ride the earlier one stays. Weapon set **replaces**
 save keeps the result.
 Super jump pushes the first moments of a jump upward and does nothing to fall damage: use it with God mode. It is a
 test, and it goes again if it does not clearly jump higher on a console. There is no armour, no money and no "give
-all weapons": this game version has no safe way to set them. Log: `/data/ps5-framegen-logs/ps5-trainer.txt`. Copy your
+all weapons": this game version has no safe way to set them. Log: `/data/viceFx/ps5-framegen-logs/ps5-trainer.txt`. Copy your
 save before you try any of it.
 **Season** (GAME / FOG / RAIN / SUNNY / STORM; Left / Right pick, Cross applies) asks the game for that season's
 weather cycle, from [ViceTuner](https://github.com/HSgod/ViceTuner) (HSgod): it changes over a few minutes, not while
 a mission or script owns the weather, and the game may set its own again; GAME stops our tries. The pick is kept in
-`/data/ps5-fg-tr-season`.
+`/data/viceFx/ps5-fg-tr-season`.
 The rain rows rain at their own strength. In 01.002.001 the rain does not come from a weather type's own rain value:
 every frame the game's time-cycle pass picks the rain modifier (one index for the whole game, 5 on the console) and
 gives it an amount from the time cycle, and the rain level is that amount times a weight. The old DRIZZLE / RAIN /
@@ -509,9 +509,9 @@ Tuning's last row and Upscaling's **Original game** open the ORIGINAL GAME SETTI
 
 - The six rows are your own adjustment, on top of a look or of the game with the Look OFF; picking a look keeps them.
   They do not turn the film or Windy Natural off. No GPU cost from us: the game's passes run with other numbers.
-- They need the look tick, which goes in at a launch only with `/data/ps5-fg-look`. The page writes that switch while
+- They need the look tick, which goes in at a launch only with `/data/viceFx/ps5-fg-look`. The page writes that switch while
   a look is ON or any of the six rows is not at the game's own, and removes it when none is; the rows are kept in
-  `/data/ps5-fg-look.txt` (`gsat= gexp= gwarm= gbloom= ggrain= glens=`, each only when not at the game's own). The
+  `/data/viceFx/ps5-fg-look.txt` (`gsat= gexp= gwarm= gbloom= ggrain= glens=`, each only when not at the game's own). The
   first change needs one restart of the game; after that each change is live. Without the switch the game's code is
   not touched. A row's help says READY (live), NEXT LAUNCH, waiting (no frame from the game for 5 s) or, where the
   game's code differs at the tick's place, the rows show UNAVAILABLE.
@@ -546,7 +546,7 @@ as the ViceFX menu, in the same files.
 - Exposure, Desaturation, Warmth, Timecycle bloom, Film grain and Lens effects are the ORIGINAL GAME SETTINGS page's
   Exposure, Saturation, Warmth, Timecycle bloom, Film grain and Lens effects. Exposure and Desaturation show the PC's
   steps (half stops; 0 / 50 / 75 / 125 / 150 %): a finer value set on the ViceFX page shows as the nearest step here
-  and is kept until you pick one. The others are on this tab only and kept in the same `/data/ps5-fg-look.txt`
+  and is kept until you pick one. The others are on this tab only and kept in the same `/data/viceFx/ps5-fg-look.txt`
   (`gcon= gneon= gblack= ghdrw= gshadow= glod= gfar= gvig= gstars= gsun=`, each only when not at the game's own).
 - Lens flares, Moon and Sky ambient read `Not on PS5 yet`: ViceTuner's public source has no number for those game
   values. No lens flare on the VI-Patch tab switches the flares off.
@@ -566,7 +566,7 @@ as the ViceFX menu, in the same files.
 
 - a jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running);
 - the game at version 01.002.001 (other versions are not supported); any firmware;
-- if no logs show up in `/data/ps5-framegen-logs/` after a launch, the game cannot reach `/data` on your setup: start
+- if no logs show up in `/data/viceFx/ps5-framegen-logs/` after a launch, the game cannot reach `/data` on your setup: start
   ShadowMount+ first.
 
 **Install:**
@@ -576,7 +576,7 @@ as the ViceFX menu, in the same files.
    **[this fork's releases](https://github.com/windystrife/ps5-vicefx/releases)** instead.
    For the lenses (WINDYLIGHTING > Lens, lens bokeh and the lens pictures), also take `ps5-vicefx-1.0.0-lenses.zip`
    from the same release, unzip it and copy its `ps5-fg-lens` folder over FTP to `/data/` on the PS5, so the files sit
-   in `/data/ps5-fg-lens/` (`list.tsv`, `windylens.wld`, `pictures.wlp`, ...). Without it the Lens row has no lenses.
+   in `/data/viceFx/ps5-fg-lens/` (`list.tsv`, `windylens.wld`, `pictures.wlp`, ...). Without it the Lens row has no lenses.
 2. Close the game, then send the `.elf` to port 9021. It stays in the background and catches every launch until the
    console restarts.
 3. Start the game and load your save. Frame generation starts once you are in the world, and the banner says
@@ -608,7 +608,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
 ## Settings, presets and problems
 
 - **Presets:** `AUTO`, `QUALITY` and `PERFORMANCE` are built in and worked out for your console and screen. Save your
-  own from the Tuning page, or write them as text files in `/data/ps5-fg-presets/`:
+  own from the Tuning page, or write them as text files in `/data/viceFx/ps5-fg-presets/`:
   ```
   name=Night drive
   mode=40-120          # 40-120 | 60-120 | 30-60 | unlocked | off
@@ -616,9 +616,9 @@ the payload writes is checked against the game's own bytes first and skipped if 
   sharpness=med        # off | low | med | high
   color=cinema         # off | subtle | vivid | cinema
   ```
-- **All settings in one file:** `/data/ps5-fg/settings.txt` lists every switch, grouped, with a few words on each.
+- **All settings in one file:** `/data/viceFx/ps5-fg/settings.txt` lists every switch, grouped, with a few words on each.
   Edit it over FTP if you prefer that to the menu.
-- **Your own XML patches:** PS Patch System XML files in `/data/ps5-fg-patches/` (and the PS Patch System's own
+- **Your own XML patches:** PS Patch System XML files in `/data/viceFx/ps5-fg-patches/` (and the PS Patch System's own
   file) show up on the menu's **VI-Patch & XML patches** page, under its VI-Patch row (VI-Patch's file gets its own
   page: [VI-Patch from the menu](#vi-patch-from-the-menu)). An entry is applied whole or not at all, and never over the
   mod's own code.
@@ -629,21 +629,21 @@ the payload writes is checked against the game's own bytes first and skipped if 
   switch off. If something still writes over the launch hook before the game uses it, the game's own function is put
   back and the game starts without frame generation instead of crashing (issue #2).
 - **Game graphics settings:** Upscaling > **Graphics menu** `ON` (next launch) adds the game's own hidden Graphics page
-  as the first tab, `Graphics Settings`, of its Settings menu. With `/data/ps5-fg-patch-gfxprobe` (next launch) the payload notes
-  the settings as the game runs them in `/data/ps5-framegen-logs/ps5-gfxset.txt`, and each change you make there gets
-  a before / after record: real fps, GPU time, draws (`/data/ps5-fg-gfxset-shots`: a screenshot after each). It only
+  as the first tab, `Graphics Settings`, of its Settings menu. With `/data/viceFx/ps5-fg-patch-gfxprobe` (next launch) the payload notes
+  the settings as the game runs them in `/data/viceFx/ps5-framegen-logs/ps5-gfxset.txt`, and each change you make there gets
+  a before / after record: real fps, GPU time, draws (`/data/viceFx/ps5-fg-gfxset-shots`: a screenshot after each). It only
   reads; stand still while changing a row and wait about 10 s.
 - **Game graphics (base PS5):** Upscaling > **Game graphics** `ON` (next launch) opens its own pages: a **Graphics
   preset** (`GAME`, `SERIES X`, `SERIES S`, `SERIES S LOW`: the game's own values for those consoles wherever this
-  console's are higher) and a value per setting, saved in `/data/ps5-fg-game-graphics.txt` with the same keys as
+  console's are higher) and a value per setting, saved in `/data/viceFx/ps5-fg-game-graphics.txt` with the same keys as
   kittygasm's `settings.ini`. Every row only goes cheaper than the game’s own value. `SERIES X` also raises two rows
   (tinted shadows, grass distance) once one launch has noted the free memory, and stops raising them by itself
-  after two early ends in a row or when memory runs short (`/data/ps5-fg-gfx-up-tripped.txt`; picking `SERIES X` again
-  clears it). Since 12-19 the menu shows this row only with `/data/ps5-fg-menu-gamegfx` (made by hand; at the launch):
+  after two early ends in a row or when memory runs short (`/data/viceFx/ps5-fg-gfx-up-tripped.txt`; picking `SERIES X` again
+  clears it). Since 12-19 the menu shows this row only with `/data/viceFx/ps5-fg-menu-gamegfx` (made by hand; at the launch):
   without it Upscaling has **Original game** in its place (the page has no room for both). The switches and files
   above keep working either way.
-  `/data/ps5-fg-patch-gamegfx-full` adds the full list: 99 settings, with the Textures and Post and more pages.
-- **Something wrong?** Close the game and send `/data/ps5-fg/report.zip` with your console, firmware and mode. It holds
+  `/data/viceFx/ps5-fg-patch-gamegfx-full` adds the full list: 99 settings, with the Textures and Post and more pages.
+- **Something wrong?** Close the game and send `/data/viceFx/ps5-fg/report.zip` with your console, firmware and mode. It holds
   the session's logs and your settings, nothing else.
 
 ## Built-in game patches
@@ -652,14 +652,14 @@ the payload writes is checked against the game's own bytes first and skipped if 
 |---|---|---|
 | Frame rate, 120 Hz output | The game's frame step for 40, 60 or unlocked, and 120 Hz output (the Mode row) | illusionyy (the 120 Hz call) |
 | Motion blur off | No blur smearing what frame generation interpolates: the setting and the blur's strength. On by default (Motion blur `ON` turns it back on) | leomars32012-cyber, Lilpez, ZiZc3 |
-| No vignette, no dark edges | No dark corners at speed or when aiming, no darkening at the screen's edges: frame generation warps that darkening with the world. On by default, no menu row (`/data/ps5-fg-patch-novignette-off`, `-nodarkedges-off`) | ZiZc3, OverkillLabs3 |
-| No depth of field, no lens flare | A sharp background and no lens flares from the sun and lights, and GPU time back on a base PS5. On by default, no menu row (`/data/ps5-fg-patch-nodof-off`, `-nolensflare-off`; VI-Patch's No Bloom shares the lens flare's first line, the same bytes: both apply) | ZiZc3 |
+| No vignette, no dark edges | No dark corners at speed or when aiming, no darkening at the screen's edges: frame generation warps that darkening with the world. On by default, no menu row (`/data/viceFx/ps5-fg-patch-novignette-off`, `-nodarkedges-off`) | ZiZc3, OverkillLabs3 |
+| No depth of field, no lens flare | A sharp background and no lens flares from the sun and lights, and GPU time back on a base PS5. On by default, no menu row (`/data/viceFx/ps5-fg-patch-nodof-off`, `-nolensflare-off`; VI-Patch's No Bloom shares the lens flare's first line, the same bytes: both apply) | ZiZc3 |
 | Skip intro logos | Straight to the title screen | ZiZc3 |
 | Dynamic weather | Rain, clouds and storms again: the weather picks from all 181 of the game's cycles (experimental) | HSgod, arctco |
 | Story Mode Weather Fix | The season follows the story chapter (winter, spring, summer, autumn) instead of winter all game; one weather patch at a time | ZiZc3, TaPiOn-, idarius |
 | Field of view | A narrower (70-90 %) or 10-40 % wider third-person view; live once its code is in (70-140 %); first person as shipped | ZiZc3, Kemerd, HSgod (the narrow values) |
 | Close game fix | No hang (CE-108255-1) closing the game after a save; on by default | Eizovoid |
-| Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. On by itself on a base PS5, off on a Pro; no menu row (`/data/ps5-fg-patch-lightgfx-off` leaves it out, `/data/ps5-fg-patch-lightgfx` puts it on a Pro); next launch. While it is on, the Graphics menu's sun shadow and volumetrics rows change nothing | Lilpez (LPZ Framegen), Roospi22 |
+| Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. On by itself on a base PS5, off on a Pro; no menu row (`/data/viceFx/ps5-fg-patch-lightgfx-off` leaves it out, `/data/viceFx/ps5-fg-patch-lightgfx` puts it on a Pro); next launch. While it is on, the Graphics menu's sun shadow and volumetrics rows change nothing | Lilpez (LPZ Framegen), Roospi22 |
 | Graphics menu | The game's own hidden Graphics page as the first tab, `Graphics Settings`, of its Settings menu: its video, advanced graphics and graphics settings, named. Off by default, experimental; next launch | OverkillLabs3 (the settings' names), ZiZc3 |
 | Quality lock, LOD lock | The game stops cutting shadow quality in action / draw distance at speed (the ORIGINAL GAME SETTINGS page). Off by default; next launch | OverkillLabs3, HSgod |
 | GPU memory -1 GiB | Room for frame generation on a base PS5, or beside PSSR on a Pro (automatic) | Lilpez (the approach), artjsalina5 |
@@ -671,7 +671,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
 contributors. The menu runs VI-Patch's own file, on its own page; nothing of VI-Patch ships with this mod.
 
 - **Get it:** VI-Patch's `PPSA38500.xml` from [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (a
-  release or `src/`). Put it at `/data/ps5-fg-patches/VI-Patch.xml` (FTP), launch the game, then open Game patches >
+  release or `src/`). Put it at `/data/viceFx/ps5-fg-patches/VI-Patch.xml` (FTP), launch the game, then open Game patches >
   **VI-Patch & XML patches** > **VI-Patch**.
 - **Picks apply at the next launch** and stay when you replace the file with a newer VI-Patch. A changed pick is tried
   for one launch first: if the game does not get to the world with it, the next launch leaves it off (`Held`) and
@@ -719,7 +719,7 @@ controller with nothing pressed. None of them is part of the menu's own shortcut
 - **Freecam and Gyro aim** use memory words the Game graphics / Series S settings use: while one of them is on, those
   settings are skipped at that launch (the row says so).
 - **Untested entries:** the entries that add code are not yet tested with frame generation. They show `UNTESTED` and
-  are not applied until the page's **Untested entries** is `SHOW` (`/data/ps5-fg-vp-untested`).
+  are not applied until the page's **Untested entries** is `SHOW` (`/data/viceFx/ps5-fg-vp-untested`).
 
 **Do not:**
 
@@ -736,7 +736,7 @@ SoftCastleCode (Freecam), Raul. Their patches, their file; this mod only runs it
 
 See **[BUILD.md](BUILD.md)**. In short: a Linux or WSL shell (macOS works too), a PS5 payload SDK with its LLVM
 toolchain and the Vulkan headers. The FSR4 build (`toolchain/fsr4/build-f1-wsl.sh`) needs no `Lossless.dll` and puts
-none in the payload; at run time the LSFG generator reads the player's own copy from `/data/ps5-lsfg/`.
+none in the payload; at run time the LSFG generator reads the player's own copy from `/data/viceFx/ps5-lsfg/`.
 
 | Folder | What is in it |
 |---|---|
@@ -746,6 +746,7 @@ none in the payload; at run time the LSFG generator reads the player's own copy 
 | `native/m2r/`, `native/m3b2/` | the launch-time injector, firmware rows, and the loader's shared parts |
 | `driver/` | the PS5 Vulkan driver the module links (GPL-3.0, Mihawk-99) |
 | `third_party/lsfg-vk/` | the Lossless Scaling frame-generation backend (GPL-3.0, lsfg-vk + Eden Emulator Project) |
+| `third_party/vkd3d-shader/` | vkd3d 1.19's DXBC -> SPIR-V translator (LGPL-2.1-or-later, the Wine project): Lossless Scaling 3.3's shaders, translated on the console (`native/dxbc2spv/`) |
 | `patches/` | the game patches as a PS Patch System XML file, and the script that builds them in |
 
 **How it works in detail**, what is tied to the game and the firmware, and every switch behind the menu:

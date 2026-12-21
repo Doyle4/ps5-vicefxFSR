@@ -6,12 +6,12 @@ front page is the [README](../README.md); building is in [BUILD.md](../BUILD.md)
 ## The picture
 
 Frame generation uses the motion-vector generator by default, in SDR and HDR (before v0.5 SDR started on Lossless
-Scaling's LSFG unless `/data/ps5-fg-mvfg` existed). The in-game menu's **Generator** row switches live between
-`MOTION`, `LSFG` (`/data/ps5-fg-lsfg`), `FSR3` (`/data/ps5-fg-fsr3`, AMD FidelityFX FSR 3.1 Optical Flow + Frame
+Scaling's LSFG unless `/data/viceFx/ps5-fg-mvfg` existed). The in-game menu's **Generator** row switches live between
+`MOTION`, `LSFG` (`/data/viceFx/ps5-fg-lsfg`), `FSR3` (`/data/viceFx/ps5-fg-fsr3`, AMD FidelityFX FSR 3.1 Optical Flow + Frame
 Interpolation — see `docs/fsr3.md`). (`HYBRID`, FSR3's frame with LSFG's HUD pixels, is gone: the exact UI masks keep
-the HUD of every generator; an old `/data/ps5-fg-hybrid` runs as FSR3.)
+the HUD of every generator; an old `/data/viceFx/ps5-fg-hybrid` runs as FSR3.)
 
-**Character guard** (MOTION and LSFG, SDR; on unless `/data/ps5-fg-noguard`): after generation, the player is taken
+**Character guard** (MOTION and LSFG, SDR; on unless `/data/viceFx/ps5-fg-noguard`): after generation, the player is taken
 from the real frame inside their outline - the depth where the player stands, an upright near shape, the same motion,
 far background close by - shifted by their own motion, so no ghost trails around them. The method is LPZ Framegen's
 Guard (Lilpez, GPL-3.0), written here as pass 8 of `native/m3b3/mvfg.comp`. It leaves the HUD alone: the compass bar,
@@ -23,7 +23,7 @@ The compass is protected per pixel with 8-bit buffers (MOTION and FSR3): its cen
 game's own alpha, its letters by colour, its line by its rows - so the world behind it is interpolated like the rest of
 the picture instead of being held as a rectangle. With 10-bit buffers its box is kept from the nearer real frame.
 
-**Moving shadows** (issue #4; on by default, `/data/ps5-fg-noshadowfade` turns it off, live; MOTION only). The game's vectors move
+**Moving shadows** (issue #4; on by default, `/data/viceFx/ps5-fg-noshadowfade` turns it off, live; MOTION only). The game's vectors move
 surfaces, not the shadows on them, so MOTION showed a pedestrian's or a passing car's shadow where the nearer real
 frame had it: ahead of its caster on every other frame, or behind it, or past it and back, at half the output rate.
 With the switch, where the same surface point is darker in one real frame than in the other (every channel by about the
@@ -33,7 +33,7 @@ same amount, and its neighbours too) the two warped samples are blended by time,
 
 **Sharpening and colour** (the menu's Sharpness and Color & contrast rows; RCAS). With MOTION or FSR3 the real frame
 is sharpened once and the generated frames are built from the sharpened pictures: one full-screen pass a real frame,
-where v0.7 ran five. 10-bit buffers too (`/data/ps5-fg-sharp1-hdr-off` keeps the old way there); LSFG sharpens every
+where v0.7 ran five. 10-bit buffers too (`/data/viceFx/ps5-fg-sharp1-hdr-off` keeps the old way there); LSFG sharpens every
 shown frame, as before.
 
 ## What is tied to the game
@@ -92,11 +92,11 @@ remaining artifacts are in `docs/base-ps5-11.40/`.
 registered them with as a veto: registered 8-bit (`0x80..`) is never unpacked (the buffer test alone once took SDR
 frames for 10-bit on a base PS5 at 4.51: a flashing yellow wash), and if the test keeps saying 10-bit there, frame
 generation pauses instead of guessing. Registered `0x81..` lets the test decide (on a Pro 13.00 that value was seen
-over 8-bit content), a format the passes cannot read gives real frames, and `/data/ps5-fg-hdr` / `ps5-fg-sdr` force it.
+over 8-bit content), a format the passes cannot read gives real frames, and `/data/viceFx/ps5-fg-hdr` / `ps5-fg-sdr` force it.
 The resolve unpacks the packed `2:10:10:10` words and packs its output back the same way. Every released 120 build has done exactly this, v0.2
 included, and that is the path verified in HDR on a PS5 Pro (an 8-bit write instead gave an acid-washed picture on base
 PS5s). mvfg is selected automatically in HDR; LSFG's chain blends the packed words as four bytes. **Experimental,
-opt-in:** with `/data/ps5-fg-lsfg-hdr` (live) the 120 build's LSFG reads and writes its frame and output views as
+opt-in:** with `/data/viceFx/ps5-fg-lsfg-hdr` (live) the 120 build's LSFG reads and writes its frame and output views as
 `2_10_10_10` (`native/m3b3/lsfg_hdr.inc`), and HDR then no longer selects mvfg by itself - the generator choice
 decides, as in SDR (a console where that path cannot work falls back to mvfg). Tested only on a base PS5 at 13.60 with
 the unmodified game, one generated frame per real one. The frozen `VARIANT=60` payload does not have it: its LSFG
@@ -108,10 +108,10 @@ Four built-in patches go on by themselves: "PSSR scale 35 %" (a 1344x756 interna
 phases", "PSSR texture bias for 35 %" and "PS5 preset on PS5 Pro with PSSR". Frame generation then reads the motion
 vectors from PSSR's apply (the same 1440p-class colour, depth and vectors; holdmysocks' #73, idarius' #36) and runs at
 that size (the render size is read live, #157). "GPU memory -1 GiB" goes on by itself too, so PSSR's ~1 GiB and frame
-generation's memory both fit. `/data/ps5-fg-patch-pssr-35-off`, `-pssr-jitter-off`, `-pssr-lodbias-off` and
-`-ps5-preset-off` leave one of them out; `/data/ps5-fg-nopssr` turns PSSR off (the game's own upscaler at its own
+generation's memory both fit. `/data/viceFx/ps5-fg-patch-pssr-35-off`, `-pssr-jitter-off`, `-pssr-lodbias-off` and
+`-ps5-preset-off` leave one of them out; `/data/viceFx/ps5-fg-nopssr` turns PSSR off (the game's own upscaler at its own
 size, as v0.8). The menu's **Upscaling > Upscaler** row on such a Pro picks **PSSR 35%** or **GAME TAA** (next
-launch): the TAA mode (`/data/ps5-fg-patch-ps5-preset-taa`) turns PSSR off, applies the PS5 preset with the game's own
+launch): the TAA mode (`/data/viceFx/ps5-fg-patch-ps5-preset-taa`) turns PSSR off, applies the PS5 preset with the game's own
 TAA, launches at a 720p render that can then be changed live, and keeps L3 + R3 clean (PSSR flashes where bright sky
 shows through foliage; the game's TAA does not). A copy whose PSSR was taken out (the 13.00 backport fixes PSSR's
 import slot to an answer of "no PSSR") runs with the game's own upscaler, and the loader log says so. Without the
@@ -123,8 +123,8 @@ is what the 13.00 backport writes. A base PS5 has no PSSR.
 
 **Your own XML patches** (the menu's **Game patches** > **Your XML patches**): patches in the PS Patch System's XML
 format, from its own file `/data/user/patches/xml_prospero/PPSA38500.xml` and from every `*.xml` in
-`/data/ps5-fg-patches/`. At each launch the payload lists what it found in `/data/ps5-framegen-logs/ps5-fg-xml-list.txt`; the page shows
-that list, and an entry switched on (`/data/ps5-fg-xml-<id>`; the id is a hash of its name and lines, so an edited
+`/data/viceFx/ps5-fg-patches/`. At each launch the payload lists what it found in `/data/viceFx/ps5-framegen-logs/ps5-fg-xml-list.txt`; the page shows
+that list, and an entry switched on (`/data/viceFx/ps5-fg-xml-<id>`; the id is a hash of its name and lines, so an edited
 entry starts off again) is applied at the next launch, in the same stop as the built-in patches. An XML line carries
 no original bytes, so the payload is strict about where it writes:
 - only entries for this build (`AppVer` 01.002.001, `AppElf` eboot.bin), and only when the game's code is that build's;
@@ -135,8 +135,8 @@ no original bytes, so the payload is strict about where it writes:
   (hooks, code cave, the upscaler the motion vectors come from, the PSSR check), a built-in patch switched on at that
   launch, or another of your entries - unless it writes the bytes already there;
 - entries that set the frame rate, the output size or the render share are unavailable: the mod sets those itself
-  (`/data/ps5-fg-allow-res-patches` lets them run, for testing);
-- every line is logged in `/data/ps5-framegen-logs/ps5-fg-loader.txt` with the bytes it replaced; the page says why an entry was skipped.
+  (`/data/viceFx/ps5-fg-allow-res-patches` lets them run, for testing);
+- every line is logged in `/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt` with the bytes it replaced; the page says why an entry was skipped.
 Host test: `bash native/one/tests/run_user_patches_test.sh`.
 
 **Motion blur off** (optional, any console): the **"Motion blur off (cleaner generated frames)"** entry in
@@ -148,11 +148,11 @@ as applied by LPZ Framegen.
 
 **In-game menu**: hold **L1 + R1 and click the touchpad** - or the buttons picked in Tuning > **Menu button**
 (`HOLD 1 S`: the same three held for 1 second; `L3+R3`: both stick clicks together; `L3+R3 HOLD`: both held for
-1 second; live, `/data/ps5-fg-menukey-hold` / `-l3r3` / `-l3r3-hold`, none or more than one = the default;
+1 second; live, `/data/viceFx/ps5-fg-menukey-hold` / `-l3r3` / `-l3r3-hold`, none or more than one = the default;
 `native/m3b3/menu_key.h`). Up / Down select, Left / Right / Cross change, Circle goes back a page (and closes the menu
 on the main page); the game gets no input while it is open, nor while all of the picked buttons are down (a HOLD value's
 whole second included; a button on its own still reaches the game). Every row is one or
-more of the `/data/ps5-fg-*` switches, written at once and kept for the next launch; a row whose switches were set by
+more of the `/data/viceFx/ps5-fg-*` switches, written at once and kept for the next launch; a row whose switches were set by
 hand to a mix no value stands for shows OTHER / MIXED and leaves them alone until it is changed. Four pages, each
 showing only the rows that apply now (a row that cannot change anything at the moment is greyed, with the reason):
 - **Main:** Preset, Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`: frame generation, the frame-rate patch and
@@ -160,7 +160,7 @@ showing only the rows that apply now (a row that cannot change anything at the m
 - **Tuning:** HUD (`DETECT` / `ALWAYS` / `SOFT`), UI masks (`ON` / `OFF` / `SHOW`: exact masks from the game's own UI
   layer in SDR and HDR, found at run time), Scene changes (menus, pauses and camera cuts: `REAL` / `BLEND`),
   Character guard (MOTION in SDR, and LSFG), LSFG flow scale and LSFG in HDR (with LSFG), **Anti-Lag** (`OFF` / `ON`,
-  the pre-input pacer, `/data/ps5-fg-antilag`, see `docs/fsr3.md`), **Menu button** (`L1+R1+TOUCH` / `HOLD 1 S` /
+  the pre-input pacer, `/data/viceFx/ps5-fg-antilag`, see `docs/fsr3.md`), **Menu button** (`L1+R1+TOUCH` / `HOLD 1 S` /
   `L3+R3` / `L3+R3 HOLD`, above; in a build with LSFG it moves to Game patches while LSFG runs in HDR, where Tuning is
   full), and **Save as preset**.
 - **Upscaling:** Upscaler (`OFF` / `GAME TAA`; on a Pro with PSSR: `PSSR 35%` / `GAME TAA`), Output (`1440P` / `4K`),
@@ -172,10 +172,10 @@ showing only the rows that apply now (a row that cannot change anything at the m
   auto-launcher lets launches run without frame generation until it is started again), Your XML patches.
 
 A status banner in the top-right corner says FRAME GEN STARTING / ON and each live resolution change
-(`/data/ps5-fg-quiet`: none).
+(`/data/viceFx/ps5-fg-quiet`: none).
 
-**All settings in one file: `/data/ps5-fg/settings.txt`.** Every setting is a switch: an empty folder
-`/data/ps5-fg-<name>`, on while it is there. The menu writes them, and so can you over FTP - but there are about a
+**All settings in one file: `/data/viceFx/ps5-fg/settings.txt`.** Every setting is a switch: an empty folder
+`/data/viceFx/ps5-fg-<name>`, on while it is there. The menu writes them, and so can you over FTP - but there are about a
 hundred, so the payload also keeps one text file that shows them all, grouped, each with a few words on what it does:
 
 ```
@@ -192,16 +192,16 @@ antilag                        ## Anti-Lag: the pre-input pacer (live)
   applied, so what you set in the in-game menu since the file was written is kept.
 - The file is written again at every start from what is really switched on, so the menu's changes show up in it and
   notes of your own are not kept. A switch this build does not know is listed under **Other**.
-- It never touches anything that is not a switch: the logs, `/data/ps5-fg-patches`, `/data/ps5-fg-presets`, lock
+- It never touches anything that is not a switch: the logs, `/data/viceFx/ps5-fg-patches`, `/data/viceFx/ps5-fg-presets`, lock
   files. A name it does not accept (anything but `a-z`, `0-9`, `.`, `-`, up to 48 characters) is ignored and said in
   the loader log. A switch that is a file with content, or a folder with files in it, is left alone and stays on.
-- The loose `/data/ps5-fg-<name>` folders still work exactly as before (the menu, `setup_console.py --flags`); the file
+- The loose `/data/viceFx/ps5-fg-<name>` folders still work exactly as before (the menu, `setup_console.py --flags`); the file
   is only another way to see and set them. `settings.applied` next to it is the payload's own copy: leave it there.
 
-**One file to send with a problem: `/data/ps5-fg/report.zip`.** Written at every start of the payload (the one before
+**One file to send with a problem: `/data/viceFx/ps5-fg/report.zip`.** Written at every start of the payload (the one before
 is kept as `report-prev.zip`). It holds `report.txt` (date, build, firmware, console, the switches that are on, your
 XML patch files, the last 40 lines of the last session's loader log and of the module's log), every `.txt` log of
-`/data/ps5-framegen-logs/` up to 2 MiB, and `settings.txt` - at most 64 files and 16 MiB; frame captures (`.raw`) are
+`/data/viceFx/ps5-framegen-logs/` up to 2 MiB, and `settings.txt` - at most 64 files and 16 MiB; frame captures (`.raw`) are
 never included, and `report.txt` names any log left out. To report a problem: close the game, start frame generation
 once more (so the session's logs are complete and get picked up), then copy `report.zip` over FTP and send it. It
 contains the logs as they are - nothing else from the console.
@@ -213,7 +213,7 @@ and worked out for the console (base or Pro, by its direct memory) and the scree
 (Pro + 120 Hz screen: 40 → 120, otherwise 30 → 60; MOTION, Guard, sharpening LOW on a Pro, no motion blur; HUD
 ALWAYS in HDR), **QUALITY** (MOTION, sharpening MED and the CINEMA grade on a Pro, sharpening LOW on a base PS5)
 and **PERFORMANCE** (FSR3, no sharpening; LSFG is no longer in a preset). Your own are `.txt` files of `key=value` lines in
-`/data/ps5-fg-presets/` (the payload lists the first 10 at launch; Save as preset writes `my-preset-<n>.txt`):
+`/data/viceFx/ps5-fg-presets/` (the payload lists the first 10 at launch; Save as preset writes `my-preset-<n>.txt`):
 
 ```
 name=Night drive
@@ -238,20 +238,20 @@ the rows match, CUSTOM when they match none, STOCK at the shipped defaults. Text
 
 **Upscaler** (the menu's **Upscaling** > **Upscaler**). On a base PS5, or a Pro running the game's own upscaler:
 `OFF` (the default: the game's upscaler exactly as shipped, the payload hooks nothing in it, at its own 1440p) or `GAME
-TAA` (`/data/ps5-fg-upscaler-taa`: the hook for the output and render resolution below goes in while the game runs).
+TAA` (`/data/viceFx/ps5-fg-upscaler-taa`: the hook for the output and render resolution below goes in while the game runs).
 On a Pro with PSSR: `PSSR 35%` / `GAME TAA`, at the next launch (see PSSR above). Every launch starts as the game ships
-unless **Keep after restart** (`/data/ps5-fg-upscale-keep`) is ON: then the Upscaler, Output and Render picks come back
+unless **Keep after restart** (`/data/viceFx/ps5-fg-upscale-keep`) is ON: then the Upscaler, Output and Render picks come back
 at every launch. Back to `OFF` while it runs: when 4K or a lower render runs,
 first back to the game's own 1440p (through the game's reset, below), then the game's own code back. If that reset
 does not take (three tries), the hook stays in, passing the current sizes through, until the game closes; the row's help says so.
 
-**Output** (the menu's **Upscaling** > **Output**, `/data/ps5-fg-output-4k`, used with Upscaler `GAME TAA`): 1440p (the default) or 4K, changed
+**Output** (the menu's **Upscaling** > **Output**, `/data/viceFx/ps5-fg-output-4k`, used with Upscaler `GAME TAA`): 1440p (the default) or 4K, changed
 while the game runs. The game always launches at its own 1440p; at 4K the payload's hook sets the upscaler's output
 scale to 1.0 (3840x2160: post effects and HUD at 4K) and the render to 1080p or 720p, through the game's reset like
 the render resolution below. No game code is patched for it. The post chain at 4K costs GPU time (about 30 fps on a
 base PS5). Not while PSSR is kept live.
 
-**Render resolution** (the menu's **Upscaling** > **Render resolution**, `/data/ps5-fg-render-1080` / `/data/ps5-fg-render-720`, used with
+**Render resolution** (the menu's **Upscaling** > **Render resolution**, `/data/viceFx/ps5-fg-render-1080` / `/data/viceFx/ps5-fg-render-720`, used with
 Upscaler `GAME TAA`): the game renders below its output and its own TAA upscales, changed while it runs (1440p, 1080p
 or 720p at 1440p output; 1080p or 720p at 4K). The payload asks for the game's own device reset (the one a change of
 HDR makes): at its next safe point the game sizes its frame again, re-initialises its upscaler (its upscaling TAA
@@ -260,9 +260,9 @@ as a camera cut. Never a render above the one the game launched with (some targe
 with the non-PSSR upscaler (on a Pro: the TAA mode). Run on base PS5s and on a PS5 Pro 13.00 (TAA mode, 1080p
 and 720p).
 
-**Texture detail** (`/data/ps5-fg-lodbias-auto`, #195): `AUTO` sets the game's texture LOD bias for the live render
+**Texture detail** (`/data/viceFx/ps5-fg-lodbias-auto`, #195): `AUTO` sets the game's texture LOD bias for the live render
 size below the output, so textures stay as sharp as that size allows; it applies at once. After every live change
-the heat-haze input is cleared (#194: no "wavy glass" in the distance; `/data/ps5-fg-nohazefix` keeps it).
+the heat-haze input is cleared (#194: no "wavy glass" in the distance; `/data/viceFx/ps5-fg-nohazefix` keeps it).
 
 **MOTION and FSR3 at the render size** (always on): each frame they take the render size from the game's motion
 texture (2560x1440, 1920x1080 or 1280x720; the motion scale to 4K becomes 1.5, 2 or 3), and after a change they show
@@ -279,20 +279,20 @@ duty, APU power in watts. The sensors are read by the auto-launcher's process, t
 game process may not call them. No GPU-usage reading is exposed, so the GPU clock is shown.
 
 **Game patches without the PS Patch System** (the menu's Mode row and **Game patches** page): frame rate (Mode:
-UNLOCKED / 40 LOCK / FULL), 120 Hz output (Mode), the launch render resolution (`/data/ps5-fg-profile-balanced|fast|perf`:
+UNLOCKED / 40 LOCK / FULL), 120 Hz output (Mode), the launch render resolution (`/data/viceFx/ps5-fg-profile-balanced|fast|perf`:
 1260p / 1188p / 1116p instead of the game's 1440p, display buffers stay 4K; no menu row since V0.9:
 Render resolution sets the render live), motion blur, the game's FPS counter, skip
-intro logos (ZiZc3's patch), dynamic weather (HSgod's `weather_fix` + 181-cycle fix, experimental: `/data/ps5-fg-patch-weather`) or the
+intro logos (ZiZc3's patch), dynamic weather (HSgod's `weather_fix` + 181-cycle fix, experimental: `/data/viceFx/ps5-fg-patch-weather`) or the
 Story Mode Weather Fix (VI-Patch's Weather fix 3.3 by ZiZc3, TaPiOn- and idarius: the season follows the story chapter with
-the game's own season setter, 506 bytes of code at 0x0936a400 hooked at 0x0191bf25; `/data/ps5-fg-patch-weather-story`; one
+the game's own season setter, 506 bytes of code at 0x0936a400 hooked at 0x0191bf25; `/data/viceFx/ps5-fg-patch-weather-story`; one
 weather patch at a time, the story fix when both are on), field of view
 (ZiZc3's VI-Patch view cave: third person 10-30 % narrower or 10-40 % wider, first person as shipped;
-`/data/ps5-fg-patch-fov-70|80|90|110|120|130|140`, one at a time; while the code is in, the menu writes a new pick to its
+`/data/viceFx/ps5-fg-patch-fov-70|80|90|110|120|130|140`, one at a time; while the code is in, the menu writes a new pick to its
 live word 0xe7c7f80 at once - ViceTuner's narrow values, HSgod), GPU
 memory -1 GiB (no menu row: on by itself on a base PS5, and on a Pro that keeps PSSR) and the close game fix
-(Eizovoid's patch: no hang / CE-108255-1 closing after a save; on by default since v0.7, `/data/ps5-fg-patch-closefix-off`
+(Eizovoid's patch: no hang / CE-108255-1 closing after a save; on by default since v0.7, `/data/viceFx/ps5-fg-patch-closefix-off`
 turns it off). The payload applies
-the ones switched on (`/data/ps5-fg-patch-<id>`) the moment the game starts, before its game check, with the same bytes
+the ones switched on (`/data/viceFx/ps5-fg-patch-<id>`) the moment the game starts, before its game check, with the same bytes
 as `patches/PPSA38500.xml` (`native/one/game_patches.h`, written by `patches/make_xml.py`) and only where the game still
 holds the original bytes; a patch the PS Patch System already applied is left alone. They apply at the next launch.
 **120 Hz output: FORCED** makes the call the PS Patch System's "120 Hz forced" makes (`sceVideoOutConfigureOutput`
@@ -302,9 +302,9 @@ System loaded: frame-rate unlock + 120 Hz forced gave the full 40 -> 120 (2 gene
 **Quality lock and LOD lock** (the LOOK & WORLD page, from Tuning's last row): two game patches generated from
 ViceTuner's anti-downgrade tables (HSgod, `vt_antidowngrade.c`; research by OverkillLabs3): 23 and 13 sites, each
 re-pointing one rip-relative operand from a timecycle render word to a constant the game already has (no new code,
-no new data). `/data/ps5-fg-patch-qualitylock`, `-lodlock`, off by default, next launch like every entry above.
+no new data). `/data/viceFx/ps5-fg-patch-qualitylock`, `-lodlock`, off by default, next launch like every entry above.
 
-**The look tick** (the same page; ViceTuner's timecycle override, ported): with `/data/ps5-fg-look` at the launch, the
+**The look tick** (the same page; ViceTuner's timecycle override, ported): with `/data/viceFx/ps5-fg-look` at the launch, the
 payload (`native/one/lookhook.inc`) checks the 18 bytes at 0x64b3f68 (three whole instructions right after the prologue
 of the function that builds the post-effect constants) and writes `movabs r11, lk_thunk ; jmp r11` + 5 nop over them in
 three steps, as the Trainer's tick. The module's thunk (`native/m3b3/lookfx.inc`) replays the three instructions, keeps
@@ -314,8 +314,8 @@ before the game loads them - ViceTuner's cave rule, in C. The table is ViceTuner
 from the page's rows - Look (its 16 looks, their names and values unchanged: a look picked here gives ViceTuner's
 own table, `tests/lookfx_test.cpp` checks it against a snapshot of theirs), Saturation, Exposure, Warmth, Bloom, Film
 grain, Lens effects (OFF also drops the lens distortion, index 820, one entry more than their looks) - published to
-the tick by a buffer swap; the rows are kept in `/data/ps5-fg-look.txt`, and
-`/data/ps5-fg-look` is there while they are not at the game's own. Any other bytes at the site: nothing is written,
+the tick by a buffer swap; the rows are kept in `/data/viceFx/ps5-fg-look.txt`, and
+`/data/viceFx/ps5-fg-look` is there while they are not at the game's own. Any other bytes at the site: nothing is written,
 State OFF. Without the switch the game's code is not touched. Log: `look:` lines in `ps5-fg-loader.txt` (the site)
 and `ps5-worker.txt` (the ticks, the table).
 
@@ -323,7 +323,7 @@ and `ps5-worker.txt` (the ticks, the table).
 SUNNY / STORM makes the tick call the game's season setter 0x53bacd0(set hash, cycle hash) with the lock at 0xe6b6f10
 taken (0x1050 / 0x1000), only while no mission or script owns the weather (0xd796d50, 0xd796d68, 0xd796d4c), at most
 3 times 15 s apart until the active cycle is the one asked for. The payload checks the three functions' first bytes
-at the launch (read only); other bytes grey the row. GAME stops our tries. The pick: `/data/ps5-fg-tr-season`.
+at the launch (read only); other bytes grey the row. GAME stops our tries. The pick: `/data/viceFx/ps5-fg-tr-season`.
 
 ## Adding a firmware row
 
@@ -334,11 +334,11 @@ To add a row for a firmware:
    `python tester-package/tools/send_payload.py <ip> fwprobe.elf`), launch the game when the notification says so,
    and wait for the `fwprobe: done` notification (~2 min). It writes nothing into the game. It reports the firmware,
    the game check, the allocator slot at the hook's arm moment, and where the memory functions are, in
-   `/data/ps5-framegen-logs/ps5-fwprobe-<date>-<time>.txt` (one per run; `/data/ps5-framegen-logs/ps5-fwprobe.txt` = the latest).
+   `/data/viceFx/ps5-framegen-logs/ps5-fwprobe-<date>-<time>.txt` (one per run; `/data/viceFx/ps5-framegen-logs/ps5-fwprobe.txt` = the latest).
 3. Run it a second time: it ends with a row for `fw_profiles.h`, and sets the allocator fallback only if both runs
    saw the same address (otherwise `0`, always safe).
 4. If the game check fails (a different backport), the probe saves the checked bytes to
-   `/data/ps5-framegen-logs/ps5-fwprobe-regions.txt`. `native/tools/fp_solve.c` finds the patch that makes them match `FP_HASH`, and a
+   `/data/viceFx/ps5-framegen-logs/ps5-fwprobe-regions.txt`. `native/tools/fp_solve.c` finds the patch that makes them match `FP_HASH`, and a
    match proves everything else is identical (that is how "PSSR off" was found). Apply it, then probe again for
    PASS and the fallback upscaler.
 5. Paste the row (`tested = 0`), run a session, then set `tested = 1`.

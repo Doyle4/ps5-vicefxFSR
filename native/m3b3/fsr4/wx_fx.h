@@ -14,14 +14,14 @@
 #include <string.h>
 
 /* the rows' files, the value x 100; absent = 0 = OFF */
-#define WX_FILE_CA "/data/ps5-fg-lens-ca"           /* 0, 25, 50, 100, 200 */
-#define WX_FILE_VIG "/data/ps5-fg-lens-vig"         /* 0, 25, 30, 35, 45 */
-#define WX_FILE_NATVIG "/data/ps5-fg-lens-natvig"   /* 0, 50, 100 */
-#define WX_FILE_RADIAL "/data/ps5-fg-lens-radial"   /* 0, 10, 25, 50 */
-#define WX_FILE_DISTORT "/data/ps5-fg-lens-distort" /* 0, 3, 6, 10 */
-#define WX_FILE_SOFT "/data/ps5-fg-lens-soft"       /* softlens: 0, 8, 10, 12, 15, 18 */
+#define WX_FILE_CA "/data/viceFx/ps5-fg-lens-ca"           /* 0, 25, 50, 100, 200 */
+#define WX_FILE_VIG "/data/viceFx/ps5-fg-lens-vig"         /* 0, 25, 30, 35, 45 */
+#define WX_FILE_NATVIG "/data/viceFx/ps5-fg-lens-natvig"   /* 0, 50, 100 */
+#define WX_FILE_RADIAL "/data/viceFx/ps5-fg-lens-radial"   /* 0, 10, 25, 50 */
+#define WX_FILE_DISTORT "/data/viceFx/ps5-fg-lens-distort" /* 0, 3, 6, 10 */
+#define WX_FILE_SOFT "/data/viceFx/ps5-fg-lens-soft"       /* softlens: 0, 8, 10, 12, 15, 18 */
 /* hidden: tan of half the vertical field of view x 1000 (10 .. 50000); absent: the on-foot view at the FOV row */
-#define WX_FILE_TANY "/data/ps5-fg-lens-tany"
+#define WX_FILE_TANY "/data/viceFx/ps5-fg-lens-tany"
 #define WX_FOV_DEG 32.79f /* the game's on-foot vertical field of view (film.rs: 755) */
 #define WX_TANY_MIN 10
 #define WX_TANY_MAX 50000
@@ -94,7 +94,7 @@ static inline bool wx_soft(const float f[8])
 /* ---- O17, the live exposure (THIET-KE-EV-1218.md; the PC's "Exposure (EV)" row, settings.rs 528-552), film ON or
  * OFF: its file holds hundredths of a stop, -200 .. +200; absent = 0 = none. The block carries 2^EV as one float at
  * UBO byte 240 (F4_EV_AT), 0.0 meaning none, and f4_rcas.comp multiplies its last colour by it */
-#define WX_FILE_EV "/data/ps5-fg-ev"
+#define WX_FILE_EV "/data/viceFx/ps5-fg-ev"
 #define WX_EV_MAX 200
 static inline int wx_ev_clamp(int x100)
 {

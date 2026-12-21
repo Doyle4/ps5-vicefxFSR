@@ -11,9 +11,9 @@
  *      calls it only while it draws the world (not in menus or loading, HANDOFF item 53). ~16 calls/s for 5 s in a row
  *      = in the world. Then the slot is put back (mvview checks it holds the original) - the stub stays, unused;
  *   5. m3b3c_main (part_m3b3c.c = m3b3c.c unchanged): load the module into the same pid.
- * Progress: stdout/klog ("ps5-fg:") and /data/ps5-framegen-logs/ps5-fg-loader.txt.
- * Before step 1, at every start: /data/ps5-fg/settings.txt is brought in step with the /data/ps5-fg-* switches
- * (settings.inc: a person's edit of it is applied, then it is written again) and /data/ps5-fg/report.zip is written
+ * Progress: stdout/klog ("ps5-fg:") and /data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt.
+ * Before step 1, at every start: /data/viceFx/ps5-fg/settings.txt is brought in step with the /data/viceFx/ps5-fg-* switches
+ * (settings.inc: a person's edit of it is applied, then it is written again) and /data/viceFx/ps5-fg/report.zip is written
  * (report.inc: the logs and the settings in one file to send with a problem report).
  */
 #include <sys/stat.h>
@@ -42,6 +42,7 @@
 #include "reg_shared.h"
 #include "alloc_shared.h"
 #include "proc_write.h"
+#include "lsfg_cache.h" /* LSFG 3.3 (12-21): the player's DXBC-only Lossless.dll -> a SPIR-V cache (native/dxbc2spv) */
 
 int m2inj_main(void);
 extern int m2inj_wait_launch_s; /* m2inj.c: seconds to wait for the launch, < 0 = no limit */
@@ -60,14 +61,14 @@ int m3b3c_main(void);
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
 #define VA_EBOOT_END 0xe7c8000u
 #define VA_COUNT (VA_EBOOT_END - 8u)      /* the stub's call counter: the image's last 8 bytes, past both structs */
-#define LOG_PATH "/data/ps5-framegen-logs/ps5-fg-loader.txt"
-#define LOG_PREV "/data/ps5-framegen-logs/ps5-fg-loader-prev.txt" /* the last report, kept when a new one starts (a crash before the module
+#define LOG_PATH "/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt"
+#define LOG_PREV "/data/viceFx/ps5-framegen-logs/ps5-fg-loader-prev.txt" /* the last report, kept when a new one starts (a crash before the module
                                                    * loaded leaves its code-area lines there) */
 /* the auto-launcher (native/auto) writes AUTOARM_FLAG right before it sends this payload with the game closed: then the
  * launch is awaited with no time limit. ARMED_LOCK holds the pid of the payload that is waiting, so a second one (a
  * manual send while the launcher has one armed) refuses instead of hooking the same launch twice. */
-#define AUTOARM_FLAG "/data/ps5-fg-autoarm"
-#define ARMED_LOCK "/data/ps5-fg-armed.pid"
+#define AUTOARM_FLAG "/data/viceFx/ps5-fg-autoarm"
+#define ARMED_LOCK "/data/viceFx/ps5-fg-armed.pid"
 #ifndef ONE_60
 #define ONE_60 0 /* build.sh VARIANT=60: the 30->60 Lossless Scaling module (m3b3c.elf 9ee710a7) */
 #endif
@@ -174,10 +175,10 @@ static void notify(const char *msg) {
  * loaded (20-60 s after that), and nothing told the player: many reports of "not working" were a player who had not
  * waited. One notification says it is loading - nothing of ours can draw in the game before the module is in; from
  * then on the module's own banner says STARTING / ON and shows live changes (m3b3/menu.inc, menu_note). A failure
- * to start is said in words too. /data/ps5-fg-quiet: neither (the refusals above are still shown). */
+ * to start is said in words too. /data/viceFx/ps5-fg-quiet: neither (the refusals above are still shown). */
 static void step(const char *msg) {
     struct stat st;
-    if (stat("/data/ps5-fg-quiet", &st) == 0)
+    if (stat("/data/viceFx/ps5-fg-quiet", &st) == 0)
         return;
     notify(msg);
 }
@@ -190,7 +191,7 @@ static void sleep_ms(long ms) {
  * Pro 13.00, 2 of 2: the debugger's memory request into the game failed and the module's shader-compile thread went on at
  * address 0 right after a write() (the same crash a tester sent on 2026-12-04). The other tool sent after FRAME GEN ON
  * was fine, and so was the same order with frame generation off. So while the debugger's port is taken, frame
- * generation loads DBG_WAIT_S after the world, when such a tool has finished; /data/ps5-fg-nodbgwait loads it at once.
+ * generation loads DBG_WAIT_S after the world, when such a tool has finished; /data/viceFx/ps5-fg-nodbgwait loads it at once.
  * The port is tested by binding it, not by connecting: the debugger never sees us. */
 #define DBG_PORT 744
 #define DBG_WAIT_S 25
@@ -330,7 +331,7 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
 }
 
 #include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
-/* The network log (12-18, netlog.h): with /data/ps5-fg-netlog the log files below are streamed to a collector on the
+/* The network log (12-18, netlog.h): with /data/viceFx/ps5-fg-netlog the log files below are streamed to a collector on the
  * LAN (native/tools/netlog_collect.py) as they grow, from this payload's own threads, so a whole-console hang (all36
  * G8) no longer takes the last lines with it. The module is not changed. */
 #include "netlog.h"
@@ -359,14 +360,14 @@ static void one_nl_start(void) {
                                        "ps5-cargloss",  "ps5-heap",     "ps5-lsfg-heap", "ps5-timing",
                                        "ps5-lsfg-run",  "ps5-lsfg-agc", "ps5-hang",      "ps5-devmem",
                                        "ps5-trainer",   "ps5-wavefix"};
-    static const char LOGDIR[] = "/data/ps5-framegen-logs";
+    static const char LOGDIR[] = "/data/viceFx/ps5-framegen-logs";
     nl_add(&g_nl, LOGDIR, "ps5-fg-loader", NL_F_FRESH); /* rotated at the start: all of it is this launch's */
     for (size_t i = 0; i < sizeof(LOGS) / sizeof(LOGS[0]); i++)
         nl_add(&g_nl, LOGDIR, LOGS[i], 0);
     nl_add(&g_nl, LOGDIR, "ps5-lsfg-step", NL_F_WHOLE); /* the module's step digit, rewritten in place */
     nl_add(&g_nl, LOGDIR, "ps5-lsfg-crash", NL_F_WHOLE);
     char msg[200];
-    if (nl_start(&g_nl, NL_SWITCH, LOGDIR, "/data/ps5-fg-tclight-writing", NL_PORT, msg, sizeof(msg)) != 0)
+    if (nl_start(&g_nl, NL_SWITCH, LOGDIR, "/data/viceFx/ps5-fg-tclight-writing", NL_PORT, msg, sizeof(msg)) != 0)
         out("%s\n", msg);
     if (g_nl.on)
         atexit(one_nl_exit);
@@ -393,21 +394,21 @@ static int ss_keyx_wanted(int model); /* F4z3: the Series X key test (cave.inc p
 #if ONE_TESTER
 #include "cleanup.inc" /* v0.9 TEST 4: what earlier test rounds left in /data, removed at the start */
 #endif
-#include "settings.inc" /* /data/ps5-fg/settings.txt: every switch in one file a person can read and edit */
+#include "settings.inc" /* /data/viceFx/ps5-fg/settings.txt: every switch in one file a person can read and edit */
 #define RP_XML_DIR UP_DIR
 #define RP_PSP_XML UP_PSP_XML
 #define RP_VP_TRYING UP_VP_TRYING
 #define RP_VP_IDS UP_VP_IDS
-#include "report.inc"   /* /data/ps5-fg/report.zip: the logs and the settings in one file to send */
+#include "report.inc"   /* /data/viceFx/ps5-fg/report.zip: the logs and the settings in one file to send */
 #if !ONE_60 && !ONE_CONTROL
 #include "sensors.inc" /* the stats overlay's readings (the auto-launcher's, or ours: stay_for_sensors) */
 #endif
 
 #if !ONE_60 && !ONE_CONTROL
 #include "inputs_report.inc"
-#include "trainer.inc" /* the Trainer (test): the script tick, only with /data/ps5-fg-trainer (THIET-KE-TRAINER.md) */
-#include "lookhook.inc" /* the look tick (ViceTuner port V3): only with /data/ps5-fg-look */
-#include "stabhook.inc" /* the settings tab: WindyFilm rows in the game's Settings menu, only with /data/ps5-fg-stab */
+#include "trainer.inc" /* the Trainer (test): the script tick, only with /data/viceFx/ps5-fg-trainer (THIET-KE-TRAINER.md) */
+#include "lookhook.inc" /* the look tick (ViceTuner port V3): only with /data/viceFx/ps5-fg-look */
+#include "stabhook.inc" /* the settings tab: WindyFilm rows in the game's Settings menu, only with /data/viceFx/ps5-fg-stab */
 _Static_assert(UP_OUR_PUB == VA_PUB && UP_OUR_PUB_LEN == sizeof(struct pub_view),
                "user_patches.inc UP_OURS: the published inputs moved");
 #endif
@@ -752,7 +753,7 @@ static void one_report(int model, int64_t dms_mib, uint32_t fw) {
     rp_bundle(head, on);
 }
 static void report_switches(void) {
-    DIR *d = opendir("/data");
+    DIR *d = opendir("/data/viceFx"); /* every switch lives in the ViceFX folder (vfx_move.inc) */
     if (!d)
         return;
     char list[512];
@@ -775,9 +776,12 @@ static void report_switches(void) {
             "<name> unless you mean to test them\n", list);
 }
 
+#include "vfx_move.inc" /* 12-21: every ViceFX file in /data/viceFx; what older builds left in /data moves there */
+
 int main(void) {
+    vfx_move_start(find_game() > 0, "loader"); /* before the first log line: the early marks write to the new folder */
     em_begin(__DATE__ " " __TIME__, 1); /* first: a head line, "alive" each second for 20 s, "exit" at a clean exit */
-    (void)mkdir("/data/ps5-framegen-logs", 0777); /* every log goes here */
+    (void)mkdir("/data/viceFx", 0777); (void)mkdir("/data/viceFx/ps5-framegen-logs", 0777); /* every log goes here */
     em_mark("proc_set_name");
     proc_set_name(ONE_PROC_NAME); /* listed (and endable) in a payload manager; how a newer send finds this one */
     em_mark("signal");
@@ -786,6 +790,8 @@ int main(void) {
     (void)rename(LOG_PATH, LOG_PREV); /* the last report kept aside, this one starts fresh */
     em_mark("first_out");
     out("ps5-fg: one payload (" ONE_NAME ") - catch the launch, wait for the game world, load frame generation\n");
+    if (g_vfx_move_note[0])
+        out("%s\n", g_vfx_move_note);
     em_mark("raise_rights");
     raise_rights();
 #if ONE_TESTER
@@ -819,6 +825,17 @@ int main(void) {
         return 1;
     }
 #endif
+    em_mark("lsfg_cache");
+    {
+        /* Lossless Scaling 3.3.0.0's Lossless.dll has LSFG's shaders as DXBC only: translated here once per DLL into
+         * /data/viceFx/ps5-lsfg/lsfg-spirv.bin, which the module reads (lossless_dll.cpp). A 3.2.x DLL (own SPIR-V) needs nothing. */
+        char dll[256], msg[512];
+        if (lsfg_find_dll(dll, sizeof(dll)))
+        {
+            const int rc = lsfg_cache_prepare(dll, msg, sizeof(msg));
+            out("LSFG: %s%s\n", msg, rc < 0 ? " - LSFG will not start with this DLL" : "");
+        }
+    }
     em_mark("find_game");
     if (find_game() > 0) {
         out("the game is already running. Close it first, send this again, then launch it (the extra display buffers can "
@@ -863,7 +880,7 @@ int main(void) {
             snprintf(msg, sizeof(msg), "Frame generation: the firmware version could not be read.\nNothing was changed.");
         } else {
             out("This build refuses untested firmware (%#x has no row in fw_profiles.h). Nothing was written into the "
-                "game. To help add it, run fwprobe.elf twice and post both /data/ps5-fwprobe-*.txt files (README, \"To "
+                "game. To help add it, run fwprobe.elf twice and post both /data/viceFx/ps5-framegen-logs/ps5-fwprobe-*.txt files (README, \"To "
                 "add one\").\nps5-fg: done\n", fw);
             snprintf(msg, sizeof(msg), "Frame generation: firmware %x.%02x is not supported by this build.\nNothing was "
                      "changed.", (fw >> 24) & 0xff, (fw >> 16) & 0xff);
@@ -876,7 +893,7 @@ int main(void) {
             "Close the game and send this again after a fresh launch.\nps5-fg: done\n");
         /* on screen too: since issue #2 this is also the PS Patch System's switched-on entries leaving no room */
         notify("Frame generation is off at this launch: the game check refused it.\nSee "
-               "/data/ps5-framegen-logs/ps5-fg-loader.txt");
+               "/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt");
         return 1;
     }
     if (m2 == 4) { /* m2inj: something wrote over the launch hook before the game's first call; the game's own call is
@@ -886,7 +903,7 @@ int main(void) {
             "switched on, switch off the ones with code in the game's padding (the \"code area\" lines name them) and "
             "launch again.\nps5-fg: done\n");
         notify("Frame generation is off at this launch: another patch wrote over its code.\nSee "
-               "/data/ps5-framegen-logs/ps5-fg-loader.txt");
+               "/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt");
         return 1;
     }
     if (m2 == 5) { /* code memory (VI-Patch step 2): the first stage went to the game's own RegisterBuffers2 */
@@ -894,7 +911,7 @@ int main(void) {
             "generation is off at this launch. The next launch uses the old placement and the launches are counted "
             "towards turning code memory off (see the \"code memory\" lines).\nps5-fg: done\n");
         notify("Frame generation is off at this launch: code memory could not be used.\nSee "
-               "/data/ps5-framegen-logs/ps5-fg-loader.txt");
+               "/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt");
         return 1;
     }
     if (m2 != 0) {
@@ -946,11 +963,11 @@ int main(void) {
 #else
     if (debugger_port_taken()) {
         struct stat st;
-        if (stat("/data/ps5-fg-nodbgwait", &st) == 0) {
-            out("a debugger payload is running (port %d taken): loading at once (/data/ps5-fg-nodbgwait)\n", DBG_PORT);
+        if (stat("/data/viceFx/ps5-fg-nodbgwait", &st) == 0) {
+            out("a debugger payload is running (port %d taken): loading at once (/data/viceFx/ps5-fg-nodbgwait)\n", DBG_PORT);
         } else {
             out("a debugger payload is running (port %d taken, ps5debug): frame generation loads %d s after the world, so "
-                "a tool that writes into the game when the world appears has finished first (/data/ps5-fg-nodbgwait: "
+                "a tool that writes into the game when the world appears has finished first (/data/viceFx/ps5-fg-nodbgwait: "
                 "load at once)\n", DBG_PORT, DBG_WAIT_S);
             step("Frame generation loads in 25 seconds\n(a debugger payload is running). Keep playing.");
             for (int i = 0; i < DBG_WAIT_S * 40; i++) {
@@ -991,18 +1008,18 @@ int main(void) {
     else if (r != 0)
         out("The module was not started (see the module: lines above): frame generation is not running.\n");
     if (r != 0 && r != 5)
-        step("Frame generation did not start.\nClose the game and try again; the log in /data/ps5-framegen-logs says why.");
+        step("Frame generation did not start.\nClose the game and try again; the log in /data/viceFx/ps5-framegen-logs says why.");
 #if !ONE_60 /* the 30->60 module has no overlay */
     if (r == 0 || r == 5)
         sensors_start(pid);
 #endif
-#if !ONE_60 /* the Trainer (test): its script tick, only with /data/ps5-fg-trainer */
+#if !ONE_60 /* the Trainer (test): its script tick, only with /data/viceFx/ps5-fg-trainer */
     if (r == 0 || r == 5)
         trainer_install(pid, base);
     if (r == 0 || r == 5)
-        look_install(pid, base); /* the look tick (ViceTuner port V3): only with /data/ps5-fg-look */
+        look_install(pid, base); /* the look tick (ViceTuner port V3): only with /data/viceFx/ps5-fg-look */
     if (r == 0 || r == 5)
-        stab_install(pid, base); /* the settings tab: only with /data/ps5-fg-stab */
+        stab_install(pid, base); /* the settings tab: only with /data/viceFx/ps5-fg-stab */
 #endif
 #if !ONE_60 /* the 30->60 module has no apply hook to publish the inputs */
     if (r == 0 || r == 5)

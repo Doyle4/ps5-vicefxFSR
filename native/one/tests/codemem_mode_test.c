@@ -93,7 +93,7 @@ static const char *const LINE_TRIAL_NEW_A =
     "code memory: mode TRIAL (firmware 0x10400007, stage " HASH_A ": not proven on this console yet) - patches get step "
     "1's room at this launch";
 static const char *const LINE_OFF_SWITCH =
-    "code memory: mode OFF (/data/ps5-fg-codemem-off is there) - everything goes into the code padding as before";
+    "code memory: mode OFF (/data/viceFx/ps5-fg-codemem-off is there) - everything goes into the code padding as before";
 #define WHY_EXEC "it could not be made executable (50 tries, read back 3)"
 
 static void test_new_console_and_file_format(void) {
@@ -181,7 +181,7 @@ static void test_bad_launches(void) {
     result(R_BAD, WHY_EXEC);
     CHECK(launch(FW_A, HASH_A, 0, &ev) == CM_OFF, "two bad in a row -> OFF");
     CHECK_STR(g_line, "code memory: mode OFF (2 launches failed: " WHY_EXEC ") - everything goes into the code padding as "
-                      "before. Delete /data/ps5-fg/codemem.txt to try again");
+                      "before. Delete /data/viceFx/ps5-fg/codemem.txt to try again");
 
     /* TRIAL: bad, then good -> PROVEN; the bad count is gone, the reason kept */
     g_file[0] = 0;
@@ -204,7 +204,7 @@ static void test_bad_launches(void) {
     result(R_BAD, CM_WHY_TIMEOUT);
     CHECK(launch(FW_A, HASH_A, 0, &ev) == CM_OFF, "PROVEN, bad, bad -> OFF");
     CHECK_STR(g_line, "code memory: mode OFF (2 launches failed: " CM_WHY_TIMEOUT ") - everything goes into the code "
-                      "padding as before. Delete /data/ps5-fg/codemem.txt to try again");
+                      "padding as before. Delete /data/viceFx/ps5-fg/codemem.txt to try again");
 
     /* a reason over several lines is kept on one; a long one is cut */
     g_file[0] = 0;
@@ -407,7 +407,7 @@ static void test_answer(void) {
     CHECK(codemem_answer(&a, &X, NULL, why, sizeof(why)) == CM_CK_EXEC, "a block right past the eboot: %s", why);
 
     a = asked_ok(), a.open_rc = -1, a.got = 0, a.sum = UINT64_C(1469598103934665603);
-    check_fails(&a, NULL, CM_CK_OPEN, "the game could not open /data/ps5-fg/stage.img");
+    check_fails(&a, NULL, CM_CK_OPEN, "the game could not open /data/viceFx/ps5-fg/stage.img");
     CHECK(strstr(codemem_hint(CM_CK_OPEN), "ShadowMount+") != NULL, "the open hint names ShadowMount+");
     CHECK(codemem_hint(CM_CK_MAP)[0] == 0 && codemem_hint(CM_CK_NOEXEC)[0] == 0, "no hint for the other checks");
     a = asked_ok(), a.open_rc = 0; /* fd 0 is a file */
@@ -433,7 +433,7 @@ static void test_answer(void) {
     a = asked_ok(), a.alloc_rc = -1, a.open_rc = -1, a.got = 1, a.sum = 2;
     check_fails(&a, &e_miss, CM_CK_MAP, "the game could not map it (alloc rc 0xffffffff, map rc 0)");
     a = asked_ok(), a.open_rc = -1, a.got = 1, a.sum = 2;
-    check_fails(&a, &e_miss, CM_CK_OPEN, "the game could not open /data/ps5-fg/stage.img");
+    check_fails(&a, &e_miss, CM_CK_OPEN, "the game could not open /data/viceFx/ps5-fg/stage.img");
     a = asked_ok(), a.got = 1, a.sum = 2;
     check_fails(&a, &e_miss, CM_CK_SHORT, "the game read 1 of 6164 bytes");
     a = asked_ok(), a.sum = 2;
@@ -518,7 +518,7 @@ static void test_rounds(void) {
     }
     CHECK(launch(FW_A, HASH_A, 0, &ev) == CM_OFF, "C3c third launch OFF");
     CHECK_STR(g_line, "code memory: mode OFF (2 launches failed: it could not be made executable (0 tries, read back -1)) "
-                      "- everything goes into the code padding as before. Delete /data/ps5-fg/codemem.txt to try again");
+                      "- everything goes into the code padding as before. Delete /data/viceFx/ps5-fg/codemem.txt to try again");
     g_file[0] = 0;
     CHECK(launch(FW_A, HASH_A, 0, &ev) == CM_TRIAL, "C3c file deleted -> TRIAL");
 

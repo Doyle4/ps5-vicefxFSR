@@ -38,10 +38,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CM_STATE_PATH "/data/ps5-fg/codemem.txt"
-#define CM_OFF_SWITCH "/data/ps5-fg-codemem-off"
-#define CM_ON_SWITCH "/data/ps5-fg-codemem-on" /* 12-14: code memory is opt-in (codemem.inc) */
-#define CM_IMAGE_PATH "/data/ps5-fg/stage.img"
+#define CM_STATE_PATH "/data/viceFx/ps5-fg/codemem.txt"
+#define CM_OFF_SWITCH "/data/viceFx/ps5-fg-codemem-off"
+#define CM_ON_SWITCH "/data/viceFx/ps5-fg-codemem-on" /* 12-14: code memory is opt-in (codemem.inc) */
+#define CM_IMAGE_PATH "/data/viceFx/ps5-fg/stage.img"
 
 #define CM_FILE_MAX 1024u     /* a longer state file is damaged */
 #define CM_HASH_MAX 32u       /* the stage's source hash (m2r/build.sh writes 16 hex digits) */

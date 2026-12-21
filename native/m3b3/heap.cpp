@@ -65,7 +65,7 @@ struct large_rec { void *ptr; size_t size; size_t cap; bool freed; };
 static large_rec g_large[LSFG_MAX_LARGE];
 static int g_nlarge = 0;
 
-/* 2026-12-02 diagnostics: /data/ps5-heap.txt. A large request the direct chunks had no room for is written at once
+/* 2026-12-02 diagnostics: /data/viceFx/ps5-heap.txt. A large request the direct chunks had no room for is written at once
  * (the process may not live to report it: on 13.00 the game closed inside the shader compiler when MOTION's resolve
  * grew), and lsfg_heap_dump() writes the chunks and the block table. No allocation and no formatting library here:
  * open / write / close only. At most 160 lines a session. */
@@ -91,7 +91,7 @@ static char *put_u(char *o, unsigned long long v)
 static void heap_write(const char *b, size_t n)
 {
     const int first = g_heap_notes++ == 0;
-    const int fd = open("/data/ps5-framegen-logs/ps5-heap.txt", O_WRONLY | O_CREAT | (first ? O_TRUNC : O_APPEND), 0666);
+    const int fd = open("/data/viceFx/ps5-framegen-logs/ps5-heap.txt", O_WRONLY | O_CREAT | (first ? O_TRUNC : O_APPEND), 0666);
     if (fd >= 0) {
         (void)!write(fd, b, n);
         close(fd);
@@ -135,7 +135,7 @@ static void *record_new(void *p, size_t size)
  * base PS5 there the kernel has ~72 MiB free - a new 64 MiB chunk would leave the game ~8 (the first console run of
  * F4t closed the game in the middle of that build). While held: a new chunk is the request's own size (whole MiB), and
  * only while the chunks taken so held stay within the hold's budget - past it the request goes on as if the chunks
- * were all taken (the system heap, noted in /data/ps5-framegen-logs/ps5-heap.txt); and a request under the compiler
+ * were all taken (the system heap, noted in /data/viceFx/ps5-framegen-logs/ps5-heap.txt); and a request under the compiler
  * stack's size takes no freed block of that size or more, which the next compile's 32 MiB stack needs. Counted for
  * the build's checks (lsfg_heap_hold_stats). Off by default: nothing changes for any other build or time. */
 #define LSFG_HOLD_KEEP (32u * 1024u * 1024u) /* ps5vk_pipeline.c PS5VK_COMPILE_STACK_BYTES */
@@ -582,7 +582,7 @@ static bool direct_free_locked(void *p)
 /* ---- the arena: the module's own small blocks while a shader is compiled (2026-12-02) ----
  * Small allocations go to the game's own heap (above), and in the game that heap is nearly full: on a PS5 Pro 13.00 it
  * refused a 6,848-byte request in the middle of compiling MOTION's resolve once that shader had grown from 12,958 to
- * 15,981 words (/data/ps5-heap.txt: "SYSTEM HEAP REFUSED"), and Mesa does not check - the game closed in
+ * 15,981 words (/data/viceFx/ps5-heap.txt: "SYSTEM HEAP REFUSED"), and Mesa does not check - the game closed in
  * nir_opt_copy_prop_vars. So while a compile runs (lsfg_heap_scope: LSFG's, MOTION's, FSR3's, FSR4's pipelines) blocks
  * under 256 KiB come from an arena of our own instead. Outside a scope nothing changes; a block is recognised by its
  * address whoever frees it, and whenever.

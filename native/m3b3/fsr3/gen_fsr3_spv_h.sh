@@ -27,7 +27,7 @@ trap 'exit 143' TERM
 # Passes 18..24 (F5d, THIET-KE-F5D-X4.md S4) = passes 8..13 and 17 again with -DFSR3_X4=1: a block with three generated
 # frames (the x4 store, fsr3.inc FSR3_P_*_X4). Passes 0..17 compile from the same preprocessed source as before them.
 # Pass 25 (F7a, NGHIEN-CUU-FSR3-OPT.md #1 stage 1) = fi_resolve.comp with -DHW_HDR=0 -DB_HW10=1: pass 16 with B read
-# through the hardware's 2_10_10_10_UNORM view (beside FSR4, /data/ps5-fg-fsr3-hw10). Passes 15 / 16 compile from the
+# through the hardware's 2_10_10_10_UNORM view (beside FSR4, /data/viceFx/ps5-fg-fsr3-hw10). Passes 15 / 16 compile from the
 # same preprocessed source as before it (with B_HW10=0 fi_resolve.comp's B helpers expand to the calls they replaced).
 PASSES=(
   of_luma.comp

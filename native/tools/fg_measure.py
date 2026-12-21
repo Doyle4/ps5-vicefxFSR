@@ -1,7 +1,7 @@
 """Live A/B of the 40->120 loop's modes (loop_label_multi.inc's switches), over FTP.
 
 For each mode: set its flag directories in /data (MKD/RMD - the same mechanism as fg_toggle.py), wait for the
-module's twice-a-second poll + a settle time, then read /data/ps5-lsfg-run.txt at the start and end of a window
+module's twice-a-second poll + a settle time, then read /data/viceFx/ps5-lsfg-run.txt at the start and end of a window
 and report real fps, generated frames/s and frames on screen/s from the counter deltas (the module's own clock,
 elapsed_ms). The flags are put back as they were found at the end (so ps5-fg-nosuspend stays on).
 
@@ -42,7 +42,7 @@ def connect():
 def present(f):
     names = set()
     lines = []
-    f.retrlines("LIST /data", lines.append)
+    f.retrlines("LIST /data/viceFx", lines.append)
     for line in lines:
         parts = line.split(None, 8)
         if len(parts) == 9:
@@ -54,14 +54,14 @@ def set_flags(f, want):
     have = present(f)
     for flag in ALL:
         if flag in want and flag not in have:
-            f.mkd("/data/" + flag)
+            f.mkd("/data/viceFx/" + flag)
         elif flag not in want and flag in have:
-            f.rmd("/data/" + flag)
+            f.rmd("/data/viceFx/" + flag)
 
 
 def counters(f):
     b = io.BytesIO()
-    f.retrbinary("RETR /data/ps5-lsfg-run.txt", b.write)
+    f.retrbinary("RETR /data/viceFx/ps5-lsfg-run.txt", b.write)
     text = b.getvalue().decode("utf-8", "replace")
     first = text.splitlines()[0] if text else ""
     vals = {k: int(v) for k, v in re.findall(r"\b(flips|ok|hook|elapsed_ms)=(\d+)", first)}

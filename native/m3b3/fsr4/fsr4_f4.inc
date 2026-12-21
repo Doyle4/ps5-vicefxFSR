@@ -1,5 +1,5 @@
 /* fsr4_f4.inc - F4 of the FSR4 fork (THIET-KE-FSR4-MVFG.md): the student chain on screen, in place of the game's TAA
- * output, switched live from the menu (Upscaling > Upscaler > FSR4, /data/ps5-fg-upscaler-fsr4).
+ * output, switched live from the menu (Upscaling > Upscaler > FSR4, /data/viceFx/ps5-fg-upscaler-fsr4).
  *
  * Built only with G6_FSR4_F4=1 (toolchain/fsr4/build-f1-wsl.sh), in the FULL module (menu, live upscaler switch);
  * frame generation is forced off in this build (loop_label_inline.inc: gens 0).
@@ -14,10 +14,10 @@
  * game's TAA writes real data there, F2b's dumps: mean ~4.7k, correlated with luminance, so something may read it).
  *
  * F4c: a second family, the TEACHER - FSR4-Lite FP16, chain fp16P5h, 14 kernels (Upscaler > FSR4 FULL,
- * /data/ps5-fg-upscaler-fsr4full) - for the same three pairs (P5h_q, P5h_4, P5h_4q), through the same insertion, the
+ * /data/viceFx/ps5-fg-upscaler-fsr4full) - for the same three pairs (P5h_q, P5h_4, P5h_4q), through the same insertion, the
  * same exposure kernel and the same 112-byte UBO (the two generators write the same struct). Only the chain picked
  * holds memory; FSR4 <-> FSR4 FULL frees one and builds the other (GAME TAA shows for those seconds). And a test
- * switch, /data/ps5-fg-fsr4-jitflip (menu: FSR4 jitter FLIPPED): the jitter negated in the UBO, for both families.
+ * switch, /data/viceFx/ps5-fg-fsr4-jitflip (menu: FSR4 jitter FLIPPED): the jitter negated in the UBO, for both families.
  *
  * F4d: both families also for the game's LAUNCH render profiles (Game patches > Launch resolution: BALANCED 2240x1260,
  * FAST 2112x1188, PERF 1984x1116, each into 2560x1440; the game then renders that size from boot and no live render
@@ -40,7 +40,7 @@
  *   the game's render thread (f4_apply_before / f4_apply_after, from mv_apply_hook): memory only - it compares the
  *     live descriptors with the ones the next block was built for, writes the frame's constants into the block's own
  *     UBO, and copies the words (sceAgcCbNop + memcpy). It never waits, allocates, logs or calls Vulkan.
- *   status thread: /data/ps5-fg-status.txt once a second (the OnionHEN Mod overlay), the counters every 15 s.
+ *   status thread: /data/viceFx/ps5-fg-status.txt once a second (the OnionHEN Mod overlay), the counters every 15 s.
  *
  * In-stream order: every dispatch ps5vk records ends with a barrier (a RELEASE_MEM writing a fence value at the end of
  * the pipe + a wait for it). In a block replayed from the game's stream those must not use the device's fence: the
@@ -57,44 +57,44 @@
  * reset for it, as FSR4 runs in a game whose auto-exposure drifts. Up to F4d it was held and moved in steps: only
  * when the scene changed by a stop, and the kernel then reset the chain's history itself - with GTA's mean of ~13 that
  * was a full reset at every stop (panning sky <-> street), on the GPU, counted nowhere. That is still there as
- * /data/ps5-fg-fsr4-exp-step (menu: FSR4 exposure STEP), to compare. Resets the GPU raised are now counted: the
+ * /data/viceFx/ps5-fg-fsr4-exp-step (menu: FSR4 exposure STEP), to compare. Resets the GPU raised are now counted: the
  * render thread reads a block's reset word back when it takes that block's UBO again, 8 blocks later (f4_apply_after).
  * The game's own exposure is not used: where it lives in the upscaler's inputs was never identified.
  * i6 (issue #6, HDR flicker): the default follows K / the GEOMETRIC mean (log luminance, dark samples weighted out)
  * and only moves when it is 1/4 stop off, then stops within 1/32 stop: bit-identical in a steady scene, and F2b's
  * x11 cliff at a mean of 2.0 is gone. UBO word 27 is now a mode: 0 that, 1 STEP, 2 SMOOTH F7C (F4e..F7c's default,
- * /data/ps5-fg-fsr4-exp-f7c), 3 HOLD (a diagnostic: the exposure never moves, /data/ps5-fg-fsr4-exp-hold). The
+ * /data/viceFx/ps5-fg-fsr4-exp-f7c), 3 HOLD (a diagnostic: the exposure never moves, /data/viceFx/ps5-fg-fsr4-exp-hold). The
  * state image is 8 x 1 (4 x 1 up to F7c). i6b: mode 0 also holds once the target is within 1/8 stop or has crossed
  * to the other side (i6 chased a still scene's wandering target by a hair a frame: still trees flickered in i6, not
- * in HOLD); 4 SMOOTH i6a keeps i6's rule (/data/ps5-fg-fsr4-exp-i6a), and the kernel writes back into word 27 what
+ * in HOLD); 4 SMOOTH i6a keeps i6's rule (/data/viceFx/ps5-fg-fsr4-exp-i6a), and the kernel writes back into word 27 what
  * it did, counted on the 15 s exposure line. All in f4_exp.comp's header. The UBO's preExposure / previous preExposure
  * stay {1, 1}: FSR4's kernels divide pre and post alike by preExposure and none reads the previous one, so they cannot
  * carry an exposure change into the history. */
 
-#define F4_LOG "/data/ps5-framegen-logs/ps5-fsr4-f4.txt"
-#define F4_STATUS "/data/ps5-fg-status.txt"
-#define F4_FLAG "/data/ps5-fg-upscaler-fsr4" /* the menu's Upscaler row: FSR4 (with /data/ps5-fg-upscaler-taa) */
-#define F4_FLAG_FULL "/data/ps5-fg-upscaler-fsr4full" /* F4c: FSR4 FULL, the teacher chain (with ...-upscaler-taa) */
+#define F4_LOG "/data/viceFx/ps5-framegen-logs/ps5-fsr4-f4.txt"
+#define F4_STATUS "/data/viceFx/ps5-fg-status.txt"
+#define F4_FLAG "/data/viceFx/ps5-fg-upscaler-fsr4" /* the menu's Upscaler row: FSR4 (with /data/viceFx/ps5-fg-upscaler-taa) */
+#define F4_FLAG_FULL "/data/viceFx/ps5-fg-upscaler-fsr4full" /* F4c: FSR4 FULL, the teacher chain (with ...-upscaler-taa) */
 /* FILM-TAA 8.5: the kill switch - no film over the game's TAA (a TAA variant is drained and freed; FSR4 untouched) */
-#define F4_FLAG_FILM_TAA_OFF "/data/ps5-fg-film-taa-off"
+#define F4_FLAG_FILM_TAA_OFF "/data/viceFx/ps5-fg-film-taa-off"
 /* F4d: the jitter's sign in the UBO. No switch: BOTH components negated (the default since F4d). The three switches,
- * the first one found: as the game holds it / only x negated / only y negated. F4c's /data/ps5-fg-fsr4-jitflip may
+ * the first one found: as the game holds it / only x negated / only y negated. F4c's /data/viceFx/ps5-fg-fsr4-jitflip may
  * still be on a console: it is not read any more and changes nothing. */
-#define F4_FLAG_JIT_GAME "/data/ps5-fg-fsr4-jit-game"
-#define F4_FLAG_JIT_X "/data/ps5-fg-fsr4-jit-x"
-#define F4_FLAG_JIT_Y "/data/ps5-fg-fsr4-jit-y"
+#define F4_FLAG_JIT_GAME "/data/viceFx/ps5-fg-fsr4-jit-game"
+#define F4_FLAG_JIT_X "/data/viceFx/ps5-fg-fsr4-jit-x"
+#define F4_FLAG_JIT_Y "/data/viceFx/ps5-fg-fsr4-jit-y"
 /* F4e: the exposure moves in steps of a stop and resets the chain's history (F4c / F4d); no switch: smoothly. i6: the
  * first of the three found; none: the i6 exposure (f4_exp.comp mode 0) */
-#define F4_FLAG_EXP_STEP "/data/ps5-fg-fsr4-exp-step"
-#define F4_FLAG_EXP_F7C "/data/ps5-fg-fsr4-exp-f7c"   /* i6: F4e..F7c's smooth exposure (F2b's formula), as it was */
-#define F4_FLAG_EXP_HOLD "/data/ps5-fg-fsr4-exp-hold" /* i6, a diagnostic: the exposure never moves */
-#define F4_FLAG_EXP_I6A "/data/ps5-fg-fsr4-exp-i6a"   /* i6b, a diagnostic: i6's mode 0 (stops within 1/32 stop) */
-#define F4_FLAG_GAP_RESET "/data/ps5-fg-fsr4-gap-reset" /* 2d, a diagnostic: any gap starts the history over (F7c) */
-#define F4_FLAG_RCAS_HDR_OFF "/data/ps5-fg-fsr4-rcas-hdr-off" /* 2c, a diagnostic: RCAS sharpens HDR highlights (F4l) */
-#define F4_FLAG_RCAS_DARK_OFF "/data/ps5-fg-fsr4-rcas-dark-off" /* 2e: RCAS sharpens low light as before (night grain) */
-#define F4_FLAG_HIST_OFF "/data/ps5-fg-fsr4-hist-off" /* 2b, a diagnostic: the history keeps its exposure (F7c) */
+#define F4_FLAG_EXP_STEP "/data/viceFx/ps5-fg-fsr4-exp-step"
+#define F4_FLAG_EXP_F7C "/data/viceFx/ps5-fg-fsr4-exp-f7c"   /* i6: F4e..F7c's smooth exposure (F2b's formula), as it was */
+#define F4_FLAG_EXP_HOLD "/data/viceFx/ps5-fg-fsr4-exp-hold" /* i6, a diagnostic: the exposure never moves */
+#define F4_FLAG_EXP_I6A "/data/viceFx/ps5-fg-fsr4-exp-i6a"   /* i6b, a diagnostic: i6's mode 0 (stops within 1/32 stop) */
+#define F4_FLAG_GAP_RESET "/data/viceFx/ps5-fg-fsr4-gap-reset" /* 2d, a diagnostic: any gap starts the history over (F7c) */
+#define F4_FLAG_RCAS_HDR_OFF "/data/viceFx/ps5-fg-fsr4-rcas-hdr-off" /* 2c, a diagnostic: RCAS sharpens HDR highlights (F4l) */
+#define F4_FLAG_RCAS_DARK_OFF "/data/viceFx/ps5-fg-fsr4-rcas-dark-off" /* 2e: RCAS sharpens low light as before (night grain) */
+#define F4_FLAG_HIST_OFF "/data/viceFx/ps5-fg-fsr4-hist-off" /* 2b, a diagnostic: the history keeps its exposure (F7c) */
 #define F4_GAP_BRIDGE 3u /* 2d: a block this many applies after the last one (two frames with none) keeps the history */
-#define F4_FLAG_NOTS "/data/ps5-fsr4-nots"   /* no GPU timestamps around the block */
+#define F4_FLAG_NOTS "/data/viceFx/ps5-fsr4-nots"   /* no GPU timestamps around the block */
 /* F4f, EXPERIMENTAL, off unless the switch is there (menu: Game TAA under FSR4 = SKIP): the game's TAA is recorded
  * by the game as always, but on a frame where OUR block went into the stream its DISPATCH packets are turned into NOP
  * packets of the same length, so its compute does not run - the chain overwrites its output anyway. See the insertion
@@ -105,33 +105,33 @@
  *     any single frame our block misses (not ready, other images, no room), the TAA runs on a stale history and its
  *     picture may ghost for a few frames;
  *   - anything else the upscaler's compute passes write besides the output image is not written either. */
-#define F4_FLAG_SKIP_TAA "/data/ps5-fg-fsr4-skip-taa"
+#define F4_FLAG_SKIP_TAA "/data/viceFx/ps5-fg-fsr4-skip-taa"
 /* the flicker diagnostic (12-17, FABLE-FLICKER-1217 section 3 item 0): while the first is there f4_exp.comp writes each
  * frame's raw means (input, the game's TAA output, our last output, the exposure) into a 512-frame ring and the render
  * thread keeps the game's exposure texel and A beside it; the second (a file) dumps both rings to F4_FLK_OUT once,
  * then is renamed .done. No picture change */
-#define F4_FLAG_FLK "/data/ps5-fg-fsr4-flk"
-#define F4_FLAG_FLK_DUMP "/data/ps5-fg-fsr4-flk-dump"
-#define F4_FLK_OUT "/data/ps5-framegen-logs/ps5-fsr4-flk.txt"
+#define F4_FLAG_FLK "/data/viceFx/ps5-fg-fsr4-flk"
+#define F4_FLAG_FLK_DUMP "/data/viceFx/ps5-fg-fsr4-flk-dump"
+#define F4_FLK_OUT "/data/viceFx/ps5-framegen-logs/ps5-fsr4-flk.txt"
 /* fix 1 (12-17, FABLE-PREEXP-1217; f4_exp.comp's header): the game's per-frame pre-exposure, estimated on the GPU
  * against our history. Default: estimated and logged only (word 27 bit 10). PRE_OFF: not estimated (the kernel as
  * before). PRE_LOCK: fix 3, the gain lock on the input's own log mean instead (bit 12) */
-#define F4_FLAG_PRE_OFF "/data/ps5-fg-fsr4-pre-off"
+#define F4_FLAG_PRE_OFF "/data/viceFx/ps5-fg-fsr4-pre-off"
 /* fix 1b: applied by default (bit 11: the UBO's preExposure, state texel 7 for RCAS / halation / the film's k);
  * PRE_MEASURE keeps 1a's behaviour (estimated and logged only) */
-#define F4_FLAG_PRE_MEASURE "/data/ps5-fg-fsr4-pre-measure"
-#define F4_FLAG_PRE_LOCK "/data/ps5-fg-fsr4-pre-lock"
+#define F4_FLAG_PRE_MEASURE "/data/viceFx/ps5-fg-fsr4-pre-measure"
+#define F4_FLAG_PRE_LOCK "/data/viceFx/ps5-fg-fsr4-pre-lock"
 /* fx3 (12-18, FABLE-FLARE-1217): the streak's energy steadied on a node grid (f4_hal.comp modes 11, 12), on by default;
  * FLARE_OFF: not planned (fx2's passes, bit for bit); FLARE_MEASURE: the grid's mean kept (mode 11), not applied */
-#define F4_FLAG_FLARE_OFF "/data/ps5-fg-film-flare-off"
-#define F4_FLAG_FLARE_MEASURE "/data/ps5-fg-film-flare-measure"
+#define F4_FLAG_FLARE_OFF "/data/viceFx/ps5-fg-film-flare-off"
+#define F4_FLAG_FLARE_MEASURE "/data/viceFx/ps5-fg-film-flare-measure"
 /* flareskip (perf 12-20): the flare's copies (f4_hal.comp mode 10) skip a copy whose taps would read only texels of 0,
  * by fx3's grid (so only with fx3 on or measured), on by default; FLARE_NOSKIP: every copy summed, as before */
-#define F4_FLAG_FLARE_NOSKIP "/data/ps5-fg-film-flare-noskip"
+#define F4_FLAG_FLARE_NOSKIP "/data/viceFx/ps5-fg-film-flare-noskip"
 /* labtile (perf 12-20): Lab grain's lattice noise baked into the template once a frame (f4_grain.comp) where its
  * period divides the tile (wf_grain.h wf_glab_period), on by default; LABTILE_OFF: per pixel in the last dispatch, as
  * before (the same blocks, word for word) */
-#define F4_FLAG_LABTILE_OFF "/data/ps5-fg-film-labtile-off"
+#define F4_FLAG_LABTILE_OFF "/data/viceFx/ps5-fg-film-labtile-off"
 #define F4L(...) flog(F4_LOG, __VA_ARGS__)
 #define F4_RING 8u
 #define F4_MAX_WORDS 16384u
@@ -152,7 +152,7 @@
 #define F4_PIPE_DOFZ (F4_KMAX + 8) /* ... f4_dofz.comp, back to full size (D5) */
 #define F4_PIPE_PASS (F4_KMAX + 9) /* FILM-TAA: f4_pass.comp, the game's TAA output into the mu-law copy RCAS reads; made at
                                     * the first TAA-film use, kept for the session (f4_variant_destroy frees < F4_KMAX) */
-#define WD_FLAG_TEST "/data/ps5-fg-dof-test" /* Step B: the depth of field is made this session without WF_CAP_DOF */
+#define WD_FLAG_TEST "/data/viceFx/ps5-fg-dof-test" /* Step B: the depth of field is made this session without WF_CAP_DOF */
 #define F4_HIST_GX 64u /* f4_hist.comp's fixed grid (its GRID): it walks the history in strides */
 #define F4_HIST_GY 36u
 #define F4_NOP1 0xffff1000u /* a one-word type-3 NOP */
@@ -431,9 +431,9 @@ static struct
 static f4_slot g_f4_slots[F4_RING];
 static volatile int g_f4_flag = 0;      /* the worker's poll: 0 no FSR4, 1 FSR4 (the student), 2 FSR4 FULL (the teacher) */
 /* F4r (THIET-KE-F4R P3): a test factor on the motion's scale in the UBO (floats 8-9, 1/LW and 1/LH), per mille:
- * 1000 as before (the default, bit for bit); /data/ps5-fg-fsr4-mvk holds a number, clamped to -2000..2000. The kit's
+ * 1000 as before (the default, bit for bit); /data/viceFx/ps5-fg-fsr4-mvk holds a number, clamped to -2000..2000. The kit's
  * render-switch set forces its own (g_f4r_mvk_force, F4R_MVK_NONE: not forced) */
-#define F4R_MVK_FILE "/data/ps5-fg-fsr4-mvk"
+#define F4R_MVK_FILE "/data/viceFx/ps5-fg-fsr4-mvk"
 #define F4R_MVK_NONE (-100000)
 static volatile int g_f4r_mvk = 1000, g_f4r_mvk_force = F4R_MVK_NONE;
 static inline int f4r_mvk_now(void)
@@ -480,7 +480,7 @@ static volatile int g_f4_rcashdr_off = 0; /* 2c: F4_FLAG_RCAS_HDR_OFF */
 static volatile int g_f4_rcasdark_off = 0; /* 2e: F4_FLAG_RCAS_DARK_OFF */
 static volatile int g_f4_hist_off = 0; /* 2b: F4_FLAG_HIST_OFF */
 static volatile int g_f4_taa_off = 0;  /* FILM-TAA 8.5: F4_FLAG_FILM_TAA_OFF, the kill switch */
-/* F4l: the menu's Sharpness row (the /data/ps5-fg-rcas-low|med|high switches, f4_poll) drives FSR4's own RCAS, the
+/* F4l: the menu's Sharpness row (the /data/viceFx/ps5-fg-rcas-low|med|high switches, f4_poll) drives FSR4's own RCAS, the
  * block's last dispatch: OFF / LOW / MED / HIGH = s 0 / 0.35 / 0.70 / 0.95 on AMD's 0..1 scale, the strength
  * exp2(-(2 - 2 s)) = 0 / 0.406 / 0.660 / 0.933 (the display RCAS of the plain mvfg builds used 0 / 0.40 / 0.68 / 0.92).
  * g_f4_sharp_force (F4k): -1 follows the menu, 0 forces OFF for the comparison's upscaler shots. */
@@ -495,12 +495,12 @@ static inline int f4_sharp_now(void)
     const int v = f >= 0 ? f : __atomic_load_n(&g_f4_sharp, __ATOMIC_ACQUIRE);
     return v < 0 ? 0 : v > 3 ? 3 : v;
 }
-/* F4u: the menu's Color & contrast row (the /data/ps5-fg-color-subtle|vivid|cinema switches, f4_poll) grades the
+/* F4u: the menu's Color & contrast row (the /data/viceFx/ps5-fg-color-subtle|vivid|cinema switches, f4_poll) grades the
  * colour in the same last dispatch, after RCAS, on the game's TAA output while it is still scene-linear (before the
  * game's post, tonemap and HUD). OFF / SUBTLE / VIVID / CINEMA = contrast 0 / 0.16 / 0.26 / 0.42 (an S-curve in stops
  * around the exposure state's smoothed mean luminance, texel 1), vibrance 0 / 0.45 / 1.00 / 0.30 (design
  * THIET-KE-F4U-COLOR.md). The levels go to the kernel in UBO byte 100 (f4_grade_word): bits 0..9 contrast x 1000,
- * bits 10..20 vibrance x 1000, bit 31 the test split (/data/ps5-fg-color-split: the left half graded only).
+ * bits 10..20 vibrance x 1000, bit 31 the test split (/data/viceFx/ps5-fg-color-split: the left half graded only).
  * g_f4_color_force (F4k): -1 follows the menu, 0..3 forces that level for the comparison's shots. */
 static volatile int g_f4_color = 0;
 static volatile int g_f4_color_force = -1;
@@ -532,36 +532,36 @@ static inline uint32_t f4_grade_word(void)
     return w | (__atomic_load_n(&g_f4_color_split, __ATOMIC_ACQUIRE) ? 0x80000000u : 0u);
 }
 /* WindyFilm (the lighting handoff's WINDYFILM-PS5.md, step 2): the film colour in the same last dispatch, after RCAS
- * and the grade (f4_rcas.comp, wf_film.glsl). The row's state is three files, read by f4_poll: /data/ps5-fg-film-id
- * (the film's id in /data/ps5-fg-film/films.json; not there or 0: no film), -str (strength %, default 100), -ei (the
+ * and the grade (f4_rcas.comp, wf_film.glsl). The row's state is three files, read by f4_poll: /data/viceFx/ps5-fg-film-id
+ * (the film's id in /data/viceFx/ps5-fg-film/films.json; not there or 0: no film), -str (strength %, default 100), -ei (the
  * LUT EI in thirds of a stop, -3..+6, default 0; the film's own "ei" in films.json is added to it), -con (the film's share of
  * its own contrast %, 0..100, default 50; the rest of the luminance is the game's own light), -hdr (the HDR contrast of
- * the result %, 50..100, default 85: Y -> Y^h around the display's white). The table (/data/ps5-fg-film/<films.json's file>, never in the
+ * the result %, 50..100, default 85: Y -> Y^h around the display's white). The table (/data/viceFx/ps5-fg-film/<films.json's file>, never in the
  * payload) is read by the worker straight into the half of g_f4.film not in use; then g_f4_film_half flips and the
  * blocks from then on read it (f4_film_word, UBO byte 112). k (byte 116) is 0 in step 2: the kernel takes the chain's
  * own exposure for it (a first picture only); step 3 gives the game's. */
-#define WF_DIR "/data/ps5-fg-film"
-#define WF_FLAG_ID "/data/ps5-fg-film-id"
-#define WF_FLAG_STR "/data/ps5-fg-film-str"
-#define WF_FLAG_EI "/data/ps5-fg-film-ei"
-#define WF_FLAG_CON "/data/ps5-fg-film-con" /* the film's contrast share %, default 50 (the PC's, 12-17) */
-#define WF_FLAG_HDR "/data/ps5-fg-film-hdr" /* the HDR contrast %, default 100 (the PC's since f0cfd878, 12-20) */
+#define WF_DIR "/data/viceFx/ps5-fg-film"
+#define WF_FLAG_ID "/data/viceFx/ps5-fg-film-id"
+#define WF_FLAG_STR "/data/viceFx/ps5-fg-film-str"
+#define WF_FLAG_EI "/data/viceFx/ps5-fg-film-ei"
+#define WF_FLAG_CON "/data/viceFx/ps5-fg-film-con" /* the film's contrast share %, default 50 (the PC's, 12-17) */
+#define WF_FLAG_HDR "/data/viceFx/ps5-fg-film-hdr" /* the HDR contrast %, default 100 (the PC's since f0cfd878, 12-20) */
 #define WF_FLAG_VER WF_FILE_VER             /* wf_film.h: under WF_FILES_VER the rows' files are step 4c's: not read */
-#define WF_FLAG_KMAX "/data/ps5-fg-film-kmax" /* k's night cap, hundredths (wf_k.h wf_kbyte); absent: 240 */
-#define WF_FLAG_GRAIN "/data/ps5-fg-film-grain"   /* step 5a: the grain 0 OFF .. 3 Strong, 5d: 4..6 Even Fine .. Strong,
+#define WF_FLAG_KMAX "/data/viceFx/ps5-fg-film-kmax" /* k's night cap, hundredths (wf_k.h wf_kbyte); absent: 240 */
+#define WF_FLAG_GRAIN "/data/viceFx/ps5-fg-film-grain"   /* step 5a: the grain 0 OFF .. 3 Strong, 5d: 4..6 Even Fine .. Strong,
                                                    * 7 Lab (wf_menu.h), default OFF */
 /* WindyFilm 5d: Even grain's tables behind the two film tables in their room (f4_rcas.comp WF_EVEN_BASE: in uvec2) */
 #define WF_EVEN_AT (2u * WF_NODES * 8u)
 #define WF_FILM_ROOM (WF_EVEN_AT + WF_EVEN_BYTES)
 static_assert(WF_EVEN_AT / 8u == 71874u, "f4_rcas.comp's WF_EVEN_BASE");
 static_assert(WF_NGRAIN - 1 == WF_GROW_MAX, "the Grain row's picks are wf_gword's levels");
-#define WF_FLAG_GAUGE "/data/ps5-fg-film-gauge"   /* its gauge 0..3, default 2 (35 mm) */
-#define WF_FLAG_HAL "/data/ps5-fg-film-hal"       /* step 5b: the halation 0 OFF, 1 Wide, 2 Tight, default OFF */
-#define WF_FLAG_BLOOM "/data/ps5-fg-film-bloom"   /* the bloom 0 OFF, 1 Low, 2 Normal, 3 Strong, default OFF */
-#define WF_FLAG_STREAK "/data/ps5-fg-film-streak" /* step 5c: the streak 0 OFF, 1 Short, 2 Normal, 3 Long, default OFF;
+#define WF_FLAG_GAUGE "/data/viceFx/ps5-fg-film-gauge"   /* its gauge 0..3, default 2 (35 mm) */
+#define WF_FLAG_HAL "/data/viceFx/ps5-fg-film-hal"       /* step 5b: the halation 0 OFF, 1 Wide, 2 Tight, default OFF */
+#define WF_FLAG_BLOOM "/data/viceFx/ps5-fg-film-bloom"   /* the bloom 0 OFF, 1 Low, 2 Normal, 3 Strong, default OFF */
+#define WF_FLAG_STREAK "/data/viceFx/ps5-fg-film-streak" /* step 5c: the streak 0 OFF, 1 Short, 2 Normal, 3 Long, default OFF;
                                                    * 4 the UDS-style flare (THIET-KE-FLARE-1217.md) */
-#define WF_FLAG_SCOL "/data/ps5-fg-film-scol"     /* its colour 0 blue, 1 own, 2 amber, default 0 */
-#define WF_FLAG_SSTR "/data/ps5-fg-film-sstr"     /* its strength 0..5 (0.25 0.5 1 1.5 2 3), default 2 */
+#define WF_FLAG_SCOL "/data/viceFx/ps5-fg-film-scol"     /* its colour 0 blue, 1 own, 2 amber, default 0 */
+#define WF_FLAG_SSTR "/data/viceFx/ps5-fg-film-sstr"     /* its strength 0..5 (0.25 0.5 1 1.5 2 3), default 2 */
 #define WF_FLAG_HALSTR WFX_HSTR_FILE /* FILM3: the halation's strength x 100, 25 .. 300 (the nearest of WF_HSTR_PCT; out of
                                      * range: 100), default 100 (wf_menu.h's row writes it) */
 static_assert(WFX_NHSTR == WF_NHSTR && WFX_HSTR_DEF == WF_HSTR_DEF, "the Halation strength row's values are wf_hal.h's");
@@ -577,16 +577,16 @@ static volatile int g_f4_film_str = 100;
 static volatile int g_f4_film_ei = 0;
 static volatile int g_f4_film_con = WF_CON_PCT_DEF; /* the film's contrast share % (WINDYFILM's Film contrast row) */
 static volatile int g_f4_film_hdr = WF_HDR_PCT_DEF; /* the HDR contrast % (WINDYFILM's HDR contrast row) */
-static volatile int g_f4_film_kmax = WF_KMAX_DEF; /* /data/ps5-fg-film-kmax: byte 116 = wf_kbyte of it (wf_k.h) */
+static volatile int g_f4_film_kmax = WF_KMAX_DEF; /* /data/viceFx/ps5-fg-film-kmax: byte 116 = wf_kbyte of it (wf_k.h) */
 /* UBO byte 116 (and the halation passes' k): Fable 12-16, the first look's auto k with a night cap by default */
 static inline float f4_film_kbyte(void)
 {
     return wf_kbyte(__atomic_load_n(&g_f4_film_kmax, __ATOMIC_ACQUIRE));
 }
 /* PROMPT-5 steps 5-6 (12-17): k from the game's r by the curve measured with no film (wf_k.h wf_k_curve), by default;
- * this file brings back the auto k above (the chain's own metering, night cap). /data/ps5-fg-film-kmax below 0 (a
+ * this file brings back the auto k above (the chain's own metering, night cap). /data/viceFx/ps5-fg-film-kmax below 0 (a
  * fixed k by hand) still wins; A x r x 0.70 (Fable 12-17, below) is eased in over the curve once found and trusted. */
-#define WF_FLAG_KOLD "/data/ps5-fg-film-kold"
+#define WF_FLAG_KOLD "/data/viceFx/ps5-fg-film-kold"
 static volatile int g_f4_film_kold = 0;  /* f4_poll: WF_FLAG_KOLD is there */
 static volatile float g_f4_film_kr = 0;  /* the last block's curve k (0: the block did not take it) */
 static volatile float g_f4_film_krr = 0; /* ... and the r it came from */
@@ -596,10 +596,10 @@ static volatile int g_f4_film_bias = 0;  /* the film in use's own EI (films.json
  * (live, the worker's poll): -g the gain in hundredths of a stop (-400 .. +396), -gam and -sat in % (100 = none), -off
  * the kill switch. Absent = neutral = word 0. The render thread puts the word in a block only while the output is HDR
  * and settled (f4_hm_word_now); every SDR block gets 0: SDR byte-identical. */
-#define WF_FLAG_HM_OFF "/data/ps5-fg-hdrmatch-off"
-#define WF_FLAG_HM_G "/data/ps5-fg-hdrmatch-g"
-#define WF_FLAG_HM_GAM "/data/ps5-fg-hdrmatch-gam"
-#define WF_FLAG_HM_SAT "/data/ps5-fg-hdrmatch-sat"
+#define WF_FLAG_HM_OFF "/data/viceFx/ps5-fg-hdrmatch-off"
+#define WF_FLAG_HM_G "/data/viceFx/ps5-fg-hdrmatch-g"
+#define WF_FLAG_HM_GAM "/data/viceFx/ps5-fg-hdrmatch-gam"
+#define WF_FLAG_HM_SAT "/data/viceFx/ps5-fg-hdrmatch-sat"
 static volatile uint32_t g_f4_hm_word = 0u; /* the trim asked (the worker: wf_hm_word of the files; 0 = none) */
 static volatile uint32_t g_f4_hm_last = 0u; /* the trim word the last block carried (as floats at 224; F4v pre= hm=) */
 /* the render thread: the trim word for a block now - 0 unless the output is HDR and settled (the game's buffers
@@ -758,12 +758,12 @@ static volatile int g_f4_lens_amt = WL_AMT_DEF, g_f4_lens_ana = WL_ANA_DEF; /* t
 #define WD_FLAG_FOCUS WFD_FOCUS_FILE     /* 0 AUTO, -1 THE CHARACTER, else centimetres 100 .. 5000 */
 #define WD_FLAG_BOOST WFD_BOOST_FILE     /* Bokeh boost x 100: 0, 100 .. 600 */
 #define WD_FLAG_BOOSTAT WFD_BOOSTAT_FILE /* Boost threshold x 100: 10 .. 200 */
-#define WD_FLAG_READS "/data/ps5-fg-dof-reads"      /* the gather's reads at the largest circle: 32 .. 160 */
-#define WD_FLAG_Z "/data/ps5-fg-dof-z"              /* the depth's planes, "near far inverted", e.g. "0.05 10000 1" */
-#define WD_FLAG_TANY "/data/ps5-fg-dof-tany"        /* the field of view's tan (half, vertical) x 1000 */
-#define WD_FLAG_TINT "/data/ps5-fg-dof-tint"        /* the debug tint: green in focus, red in front, blue behind */
+#define WD_FLAG_READS "/data/viceFx/ps5-fg-dof-reads"      /* the gather's reads at the largest circle: 32 .. 160 */
+#define WD_FLAG_Z "/data/viceFx/ps5-fg-dof-z"              /* the depth's planes, "near far inverted", e.g. "0.05 10000 1" */
+#define WD_FLAG_TANY "/data/viceFx/ps5-fg-dof-tany"        /* the field of view's tan (half, vertical) x 1000 */
+#define WD_FLAG_TINT "/data/viceFx/ps5-fg-dof-tint"        /* the debug tint: green in focus, red in front, blue behind */
 #define WD_FLAG_QUAL WFD_QUAL_FILE                  /* dofhalf: DOF quality, 0 AUTO, 1 QUARTER (absent), 2 HALF */
-#define WD_FLAG_MAP "/data/ps5-fg-dof-map"          /* dofmap: the lens's bokeh map, absent or not 0 on, 0 round */
+#define WD_FLAG_MAP "/data/viceFx/ps5-fg-dof-map"          /* dofmap: the lens's bokeh map, absent or not 0 on, 0 round */
 static_assert(WD_Q_AUTO == 0 && WD_Q_QUARTER == WFD_QUAL_DEF && WD_Q_HALF == 2 && WFD_NQUAL == 3,
               "the DOF quality row's index is the file's value and wd_dof.h's WD_Q_*");
 struct wd_rows
@@ -787,11 +787,11 @@ static wd_cine g_wd_cine = {0, 0};
  * greys by them */
 static volatile int g_wd_frate = 0;    /* the last DOF block's easing x 10000 (the render thread's, for the 15 s line) */
 static uint64_t g_wd_last_tsc = 0;     /* the render thread's: when the last DOF block went in */
-#define WD_FLAG_PROBE "/data/ps5-fg-dof-probe"         /* B7: one block of "dof probe:" lines, then renamed .done */
-#define WD_FLAG_SUBJOFF "/data/ps5-fg-dof-subject-off" /* B7: THE CHARACTER's read off (AUTO) */
-#define WD_FLAG_CINE "/data/ps5-fg-cine-probe" /* D0: while it is there, one sample a second (wl_subject.h
+#define WD_FLAG_PROBE "/data/viceFx/ps5-fg-dof-probe"         /* B7: one block of "dof probe:" lines, then renamed .done */
+#define WD_FLAG_SUBJOFF "/data/viceFx/ps5-fg-dof-subject-off" /* B7: THE CHARACTER's read off (AUTO) */
+#define WD_FLAG_CINE "/data/viceFx/ps5-fg-cine-probe" /* D0: while it is there, one sample a second (wl_subject.h
                                               * wls_cine_sample) to WD_CINE_LOG; WD_CINE_MAX samples, then .done */
-#define WD_CINE_LOG "/data/ps5-framegen-logs/cine-probe.txt"
+#define WD_CINE_LOG "/data/viceFx/ps5-framegen-logs/cine-probe.txt"
 #define WD_CINE_MAX 900 /* 15 min: the owner's scene list with room; ~4.4 KB a sample, ~4 MB at most */
 static volatile int g_wd_subj_off = 0;  /* B7: WD_FLAG_SUBJOFF */
 static volatile int g_wd_zfix = 0;      /* WD_FLAG_Z is set: its planes, not the camera's */
@@ -805,7 +805,7 @@ static const char *const f4_subj_names[WD_SUBJ_NOSRC + 1] = {
  * upscaler inputs +0x40 near, +0x44 far, +0x48 the vertical angle (radians), which mvview.inc copied into g_mv_in on
  * the render thread in the call that runs f4_apply_after. Read only; no game address that is not read already. The
  * render thread takes the tan at each insert; the status thread says each flip (f4_fov_say) */
-#define WFV_FLAG_OFF "/data/ps5-fg-livefov-off" /* the kill switch: today's 0.577 / the Field of view row's tan */
+#define WFV_FLAG_OFF "/data/viceFx/ps5-fg-livefov-off" /* the kill switch: today's 0.577 / the Field of view row's tan */
 static volatile int g_wfv_off = 0;      /* WFV_FLAG_OFF as the status thread read it last (once a second) */
 static volatile int g_wfv_tan_u6 = 0;   /* the last insert's: the live tan x 1e6; 0 refused; -1 switched off */
 static volatile uint32_t g_wfv_bad = 0; /* inserts whose words were refused (wfv_tan_up 0) */
@@ -1042,13 +1042,13 @@ static void f4_game_exposure(const float *chain_v /* the chain's log2 exposure, 
  * PROMPT-5 (12-16, the order the PC side learned): measure first, fix after. The search and its log run with the film
  * OFF too (step 3: the candidates at noon and at night, with no film). Fable 12-17: the PS5's constant is 0.70 (four
  * console shots), and the film takes A's k once it is found and within WF_A_TRUST stops of the r-curve's. */
-#define WF_FLAG_AOFF "/data/ps5-fg-film-aoff" /* A by hand: bytes from the texel (decimal or 0x hex, signed); 0: A off */
+#define WF_FLAG_AOFF "/data/viceFx/ps5-fg-film-aoff" /* A by hand: bytes from the texel (decimal or 0x hex, signed); 0: A off */
 /* Fable 12-17 (FABLE-WINDYFILM-K-INDOOR-1217.md): once found, A's k is used by default while it is within
  * WF_A_TRUST stops of the r-curve's, eased in and out over WF_A_MIXBLK blocks; the r-curve otherwise (and with
- * /data/ps5-fg-film-anouse: the search, the lock and the log go on). /data/ps5-fg-film-ak: the constant in hundredths
+ * /data/viceFx/ps5-fg-film-anouse: the search, the lock and the log go on). /data/viceFx/ps5-fg-film-ak: the constant in hundredths
  * (30..150, default 70) */
-#define WF_FLAG_ANOUSE "/data/ps5-fg-film-anouse"
-#define WF_FLAG_AK "/data/ps5-fg-film-ak"
+#define WF_FLAG_ANOUSE "/data/viceFx/ps5-fg-film-anouse"
+#define WF_FLAG_AK "/data/viceFx/ps5-fg-film-ak"
 #define WF_A_RESCAN_S 600u                    /* seconds after the last sweep before the near scan sweeps again */
 static volatile int g_wfa_ao_on = 0;          /* f4_film_poll: the file is there */
 static volatile int64_t g_wfa_ao = 0;         /* its value */
@@ -1065,7 +1065,7 @@ static struct
     volatile uint32_t gen; /* the render thread's: +1 at each lost lock (the scan starts again) */
     wf_acand c[WF_A_NCAND];
     volatile uint32_t nc;
-    volatile int lock; /* 0 searching, 1 by offset, 2 at its address, 3 by hand (/data/ps5-fg-film-aoff) */
+    volatile int lock; /* 0 searching, 1 by offset, 2 at its address, 3 by hand (/data/viceFx/ps5-fg-film-aoff) */
     volatile int64_t loff;
     volatile uint64_t labs;
     volatile float A, q[4], r, k; /* the last good read */
@@ -2294,7 +2294,7 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
         memcpy(u + 100, &gw, 4);
         /* WindyFilm: byte 112 the film word (wf_film.h wf_word; 0 = no film), 116 film_k (wf_k.h, Fable 12-16): its
          * sign the mode - the default -2.4, the first look's auto k (every frame metered to middle grey) capped at 2.4
-         * for the night; /data/ps5-fg-film-kmax moves the cap, 0 lifts it, a negative value fixes k */
+         * for the night; /data/viceFx/ps5-fg-film-kmax moves the cap, 0 lifts it, a negative value fixes k */
         const uint32_t fw = f4_film_word();
         /* WindyFilm 5a: byte 120 the grain word (0 unless this block has the template's dispatch), 124 the frame (the
          * template's seed and offset), 128..191 the template's constants for this stock and the gauge's pitch at this
@@ -2322,10 +2322,10 @@ static void f4_apply_after(uint64_t a, uint64_t b, bool inputs_ok, bool cut)
         const bool kon = wf_fx_kon(fw, gw5) || fx[3] > 0.0f;
         const float fkb = kon ? f4_film_kbyte() : 0.0f;
         /* PROMPT-5 steps 5-6 (12-17): k from the game's r by the measured curve (> 0 = fixed for this block), unless
-         * /data/ps5-fg-film-kmax fixes k by hand or /data/ps5-fg-film-kold asks for the old auto k; no r read yet
+         * /data/viceFx/ps5-fg-film-kmax fixes k by hand or /data/viceFx/ps5-fg-film-kold asks for the old auto k; no r read yet
          * (base 0) or a bad one: the old k. Fable 12-17 (indoors the curve is 0.75 stop low): A x r x 0.70 once A's
          * buffer is found (wf_a.h) and trusted (within WF_A_TRUST stops of the curve), eased in and out over
-         * WF_A_MIXBLK blocks (w); /data/ps5-fg-film-anouse keeps the curve. The search, w and the log run film ON or
+         * WF_A_MIXBLK blocks (w); /data/viceFx/ps5-fg-film-anouse keeps the curve. The search, w and the log run film ON or
          * OFF; WF_A_UNTRUSTRUN untrusted blocks in a row drop A and the search starts again */
         const float fka = wfa_block();
         const float rr = g_f4_gx.last[0];
@@ -2760,7 +2760,7 @@ static void f4_mem_report(const char *when, uint64_t want, bool worker)
     }
     F4L("%s\n", s);
     if (worker)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4 %s\n", s);
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4 %s\n", s);
 }
 
 /* F4n (THIET-KE-F4N-4K-FG.md): Output 4K with Frame gen asked at launch. g_f4n_fg_out: the chains left out of the
@@ -3085,7 +3085,7 @@ static VkDescriptorSet f4_set(int k, const f4_bind *b, uint32_t nb, uint32_t blo
 }
 
 /* Step B: the depth of field is made this session - its menu rows are in (WF_CAP_DOF in WF_CAPS, wf_menu.h) or the
- * test file /data/ps5-fg-dof-test was there when FSR4 was first picked. Without it nothing of it is made: no compile,
+ * test file /data/viceFx/ps5-fg-dof-test was there when FSR4 was first picked. Without it nothing of it is made: no compile,
  * no buffer, no set, the blocks as before */
 static bool f4_dof_wanted(void)
 {
@@ -3282,7 +3282,7 @@ static void f4_base_step(void)
     else if (g_f4.base_step == 2)
     {
         /* WindyFilm: the two tables' room for RCAS's binding 4 (562 KiB), only when the tables are on this console
-         * (/data/ps5-fg-film/films.json at FSR4's first pick: memory is short beside Frame gen); else 16 bytes and no
+         * (/data/viceFx/ps5-fg-film/films.json at FSR4's first pick: memory is short beside Frame gen); else 16 bytes and no
          * film this session */
         struct stat fst;
         const bool have_films = stat(WF_DIR "/films.json", &fst) == 0;
@@ -3799,7 +3799,7 @@ static void f4_build_step(void)
                          : "; NOTE: 3.0x is OUTSIDE the student's trained range (1.333x-2.0x) - expect a weaker picture "
                            "than at 2.0x; FSR4 FULL has this ratio as its own Ultra Performance");
     if (f4_untrained(V))
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4g: chain %s (%s) runs OUTSIDE the student's trained range (1.333x-2.0x)\n", V.name, V.what);
     f4_mem_report("after a chain became READY", 0, false); /* F4c: what the game itself holds at this size */
 }
@@ -4617,7 +4617,7 @@ static void f4_log_profile(const char *when, uint32_t lw, uint32_t lh, uint32_t 
              f4_has_pair(1, lw, lh, ow, oh) ? "yes" : "NO",
              hint);
     F4L("%s\n", s);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4d: %s\n", s);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4d: %s\n", s);
 }
 
 /* F4j: FSR4's reservation as it would be with its 4K pairs kept (f4_defer) - for the "4K beside Frame gen" line */
@@ -4650,7 +4650,7 @@ static bool f4t_holds_4k(void); /* Output 4K waits while LSFG is still to be bui
  *    worker, every allocation into that pool; then g_f4fg_on: one generated frame a real frame at the most
  *    (loop_label_inline.inc), none in 40 -> 120.
  * Anything short of that: real frames only, as F4h, and the F4 log says why. */
-#define F4FG_FLAG "/data/ps5-fg-f4-fg"
+#define F4FG_FLAG "/data/viceFx/ps5-fg-f4-fg"
 #define F4FG_HEADROOM (80ull << 20) /* left free for the game after both pools (the kernel's free blocks, summed) */
 #define F4FG_MARGIN (4ull << 20)    /* on top of the placed sizes */
 static bool worker_run(void (*fn)(void *), void *arg, uint32_t timeout_ms); /* loop_label_inline.inc (below) */
@@ -4661,7 +4661,7 @@ static uint64_t g_f4fg_need = 0; /* F4m: the pool f4fg_build sized (kept even wh
 static uint64_t g_f4fg_store_bytes = 0; /* F4n: the store's share of it (the frame ring + the output images, placed first) */
 static bool g_f4fg_pool_kept = false;   /* F4n: MOTION failed and left resources in its pool (not given back) */
 static uint64_t g_f4n_img2 = 0;         /* F4n: two RGBA16F 3840x2160 images as the driver sizes and places them */
-#define F4N_NO_YIELD_FLAG "/data/ps5-fg-f4n-no-yield" /* F4n off: Frame gen keeps the 4K pairs out, as F4m */
+#define F4N_NO_YIELD_FLAG "/data/viceFx/ps5-fg-f4n-no-yield" /* F4n off: Frame gen keeps the 4K pairs out, as F4m */
 
 /* the kernel's free direct memory: the largest block (2 MiB aligned) and the free blocks summed walking up from 0 (a
  * lower bound, as f4_mem_report says). What the GAME has: the gfx-up fuse's baseline reads this one */
@@ -4762,7 +4762,7 @@ static void f4fg_refuse(const char *fmt, ...)
     vsnprintf(s, sizeof(s), fmt, ap);
     va_end(ap);
     F4L("F4i: Frame gen NOT built: %s - real frames only this session (FSR4 as F4h)\n", s);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4i: Frame gen NOT built: %s\n", s);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4i: Frame gen NOT built: %s\n", s);
 }
 /* the Frame gen pool as the driver sizes it, everything in the order the store and mvfg_init make it: F4i's store (frame
  * ring 3 + outputs 2) and MOTION with two pyramids, or F4q's diet store (P - a storage image too - + one output) and one
@@ -4843,24 +4843,24 @@ static uint64_t f4fg_size(VkDevice device, VmaAllocator allocator, const f5_layo
 /* F4q 2 (THIET-KE-F4Q 2): at module start, before FSR4's reservation - does the diet store fit beside FSR4 with its 4K
  * pairs (all = that reservation)? The kernel's free sum K0 - all - pool >= F4FG_HEADROOM, and the largest block holds
  * each; 8 MiB short is taken from FSR4's 16 MiB margin (rung 2: its largest chain still has 8 left). True: *take is
- * FSR4's reservation. False (short, refused, or /data/ps5-fg-f4q-ring3): F4n's layout (168 + 296, the store given for 4K) */
-#define F4Q_RING3_FLAG "/data/ps5-fg-f4q-ring3"
+ * FSR4's reservation. False (short, refused, or /data/viceFx/ps5-fg-f4q-ring3): F4n's layout (168 + 296, the store given for 4K) */
+#define F4Q_RING3_FLAG "/data/viceFx/ps5-fg-f4q-ring3"
 /* F5 (THIET-KE-F5-X3-FSR3.md S2): the menu's Frame gen row at ON X3 - the x3 layout, if the kernel has it: FSR4 with its
  * 1440p pairs only (n1440) + the diet store with two outputs and both pyramids, 80 MiB left for the game. Then Mode
  * 40 -> 120 carries two generated frames a real one (FSR3) and Output stays 1440P. Short: the layout this launch would
  * have had without the switch (the F4q line below says which). The rule itself is f5_pick.h's f5_tier (host-tested) */
-#define F5_X3_FLAG "/data/ps5-fg-f4-x3"
+#define F5_X3_FLAG "/data/viceFx/ps5-fg-f4-x3"
 /* F5d (THIET-KE-F5D-X4.md S2): the menu's Frame gen row at ON X4 - the x4 layout, if the kernel has it: FSR4 with its
  * 1440p pairs only + the diet store with three outputs (f5_fg_layout's pyramids), 80 MiB left for the game; Output
  * stays 1440P (Output 4K is x2 only). Short: the x3 layout, then the layout this launch would have had without either
  * switch. The x4 layout is the x3 layout and more: g_f5_x3 is set with it, so everything x3 does (the 1440p pairs
  * only, Output held, Mode 40->120 with two) holds there too; g_f5_x4 adds the third output */
-#define F5_X4_FLAG "/data/ps5-fg-f4-x4"
+#define F5_X4_FLAG "/data/viceFx/ps5-fg-f4-x4"
 static_assert(F5_HEADROOM == F4FG_HEADROOM, "f5_pick.h keeps the game's headroom of f4fg_build");
 /* F4o (f5_pick.h f5_tier_one, f4o_pick.h): the Generator row's pick at launch - F5_ONE_* (fsr4_f4s.inc) */
 static int f4o_launch_gen(void);
 static const char *f4o_live_why(void); /* F4W S2: the legacy layout's switch at module start, or nullptr */
-/* F4W S3: LSFG picked, its 4K layout asked - F8: unless /data/ps5-fg-f4t-no4k (fsr4_f4t.inc; false without LSFG) */
+/* F4W S3: LSFG picked, its 4K layout asked - F8: unless /data/viceFx/ps5-fg-f4t-no4k (fsr4_f4t.inc; false without LSFG) */
 static bool f4t_4k_asked(void);
 /* F4W S3: an LSFG session's tier - FSR4's 4K pairs kept beside LSFG's store (F5_TIER_LSFG_4K: the Output row open;
  * g_f4o_lsfg stays false, the diet store's BOTH paths as MOTION's), or no layout fits the pick (F5_TIER_NONE: no frame
@@ -4935,7 +4935,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
     bool passed = false;
     /* F4W S3: one generator a session - an LSFG pick sizes the pool for LSFG's store alone (no mvfg block: f5_pick.h
      * F5_PARTS_LSFG, the parts the driver sized above) and f5_tier_w tries FSR4's 4K pairs first with
-     * /data/ps5-fg-f4t-4k, then its 1440p pairs; neither fits: no frame gen this session, never MOTION's layout.
+     * /data/viceFx/ps5-fg-f4t-4k, then its 1440p pairs; neither fits: no frame gen this session, never MOTION's layout.
      * MOTION and FSR3 picks, and the legacy layout: f5_tier_one, to the byte (FSR3's lean pools are S4) */
     const bool lean = !g_f4o_live && gen == F5_ONE_LSFG;
     uint64_t store_l = 0, tags_l = 0;
@@ -4965,7 +4965,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             "FSR3: x2 / x3 / x4 as asked; LSFG: FSR4's 1440p pairs + the x2 store). FSR3 and LSFG are built only while the "
             "row picks them, each freed when the row leaves it - F4W's legacy layout (%s): the row switches live\n",
             F4O_GEN_NAME[gen], live_why);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: legacy layout (%s): the Generator row switches live\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: legacy layout (%s): the Generator row switches live\n",
              live_why);
     }
     else
@@ -4973,7 +4973,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
         F4L("F4o: one generator a session - built for %s (the row at launch); the row's later picks apply at the next "
             "launch\n",
             F4O_GEN_NAME[gen]);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4o: one generator a session - built for %s (the row at launch); the row's later picks apply at the "
              "next launch\n",
              F4O_GEN_NAME[gen]);
@@ -4985,7 +4985,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             "block) - the x2 store (pool %.1f MiB) and the rule below\n",
             x3_flag ? F5_X3_FLAG : "", x3_flag && x4_flag ? " and " : "", x4_flag ? F5_X4_FLAG : "", F4O_GEN_NAME[gen],
             (double)pool / 1048576.0);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: x3 / x4 asked, the Generator is %s at launch: x2 layout\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: x3 / x4 asked, the Generator is %s at launch: x2 layout\n",
              F4O_GEN_NAME[gen]);
     }
     if (lean)
@@ -5011,7 +5011,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
                 : !n1440  ? "this build's table has no 1440p-output pair"
                 : short1 > 0 ? "short of the game's 80"
                              : "the largest block");
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
                  "fsr4 F4o: LSFG at launch: no layout fits - no frame gen this session (real frames only)\n");
             return false; /* f4fg_build refuses (g_f4o_nogen); FSR4 takes its 4K pairs back (f4n_after_fg (b)) */
         }
@@ -5022,7 +5022,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             snprintf(why, sizeof(why), "LSFG: Output held at 1440P (with the 4K pairs the game would keep %.1f)",
                      kept4 > 0 ? (double)kept4 / 1048576.0 : 0.0);
         else
-            snprintf(why, sizeof(why), "LSFG: Output held at 1440P (/data/ps5-fg-f4t-no4k), FSR4's 4K pairs (%.1f MiB) left "
+            snprintf(why, sizeof(why), "LSFG: Output held at 1440P (/data/viceFx/ps5-fg-f4t-no4k), FSR4's 4K pairs (%.1f MiB) left "
                                        "free for LSFG's build and the game",
                      all > n1440 ? (double)(all - n1440) / 1048576.0 : 0.0);
         F4L("F4o: LSFG at launch: FSR4 %.1f + pool %.1f (store %.1f, no mvfg block: tags %.2f) of the kernel's %.1f "
@@ -5030,7 +5030,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             (double)fsr4 / 1048576.0, (double)pool_l / 1048576.0, (double)store_l / 1048576.0,
             (double)tags_l / 1048576.0, (double)sum / 1048576.0, (double)big / 1048576.0,
             keptl > 0 ? (double)keptl / 1048576.0 : 0.0, (double)F4FG_HEADROOM / 1048576.0, why);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4o: LSFG at launch: FSR4 %.1f + pool %.1f (store %.1f, no mvfg block): the game keeps %.1f - %s\n",
              (double)fsr4 / 1048576.0, (double)pool_l / 1048576.0, (double)store_l / 1048576.0,
              keptl > 0 ? (double)keptl / 1048576.0 : 0.0, k4 ? "Output 4K open" : "Output held at 1440P");
@@ -5047,7 +5047,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             (double)motion / 1048576.0, (double)sum / 1048576.0, (double)big / 1048576.0,
             keptl > 0 ? (double)keptl / 1048576.0 : 0.0, (double)F4FG_HEADROOM / 1048576.0,
             all > n1440 ? (double)(all - n1440) / 1048576.0 : 0.0);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: LSFG layout (FSR4 1440p pairs + the x2 store)\n");
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: LSFG layout (FSR4 1440p pairs + the x2 store)\n");
         return true; /* the diet store's paths, one output and one pyramid */
     }
     if (gen == F5_ONE_LSFG)
@@ -5077,7 +5077,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             LSFG_W, LSFG_H, (double)motion4 / 1048576.0, lay4.pyramids, lay4.share_l0 ? ", level 0 shared" : "",
             (double)sum / 1048576.0, (double)big / 1048576.0, kept4 > 0 ? (double)kept4 / 1048576.0 : 0.0,
             (double)F4FG_HEADROOM / 1048576.0, why);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x4 asked - %s\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x4 asked - %s\n",
              g_f5_x4 ? "X4 layout (FSR4 1440p pairs + the x4 store)" : "SHORT: x3 tried next");
         if (g_f5_x4)
             return true; /* the diet store's paths, with the second and third outputs and pyramids (level 0 shared) */
@@ -5096,7 +5096,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             : !pool3 ? "SHORT: the driver refused a throw-away image while sizing the x3 store - the layout below"
             : !n1440 ? "SHORT: this build's table has no 1440p-output pair - the layout below"
                      : "SHORT: the layout below (x2), as without the switch");
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x3 %s - %s\n", x3_asked ? "asked" : "tried",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x3 %s - %s\n", x3_asked ? "asked" : "tried",
              g_f5_x3 ? "X3 layout (FSR4 1440p pairs + the x3 store)" : "SHORT: this launch's x2 layout");
         if (g_f5_x3)
             return true; /* the diet store's paths, with the second output and pyramid */
@@ -5310,7 +5310,7 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
         lsfg_heap_scope(1); /* the compiler's small blocks from our own arena, not the game's heap (heap.cpp) */
         if (!worker_run([](void *p) { mvfg_init(((f4fg_boot *)p)->device, ((f4fg_boot *)p)->allocator); }, &boot, 3000))
         {
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
                  "fsr4 F4i: the frame worker did not take MOTION's start-up job - built on the start-up thread\n");
             mvfg_init(device, allocator);
         }
@@ -5325,7 +5325,7 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     {
         const char *const miss = g_fg_store_missing ? g_fg_store_missing : "a part of the store's path";
         F4L("F4o: %s missing - frame gen off this session\n", miss);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: %s missing - frame gen off this session\n", miss);
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: %s missing - frame gen off this session\n", miss);
     }
     if (!store_ok || !fg_up)
     {
@@ -5355,7 +5355,7 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
             "frames only until then; one generated frame a real frame (Mode 30->60 / 60->120)%s\n",
             (double)need / 1048576.0, (double)st.statistics.allocationBytes / 1048576.0, st.statistics.allocationCount,
             g_f4o_lsfg4k ? "; FSR4 keeps its 4K pairs" : "; Output held at 1440P");
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4i: Frame gen READY (LSFG's store beside FSR4, no MOTION, pool %.1f MiB)\n", (double)need / 1048576.0);
         f4_mem_report("after F4i's Frame gen pool", 0, true);
         return;
@@ -5370,14 +5370,14 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     if (x4)
         F4L("F5: the x4 store is up (three outputs by generation, %u pyramids%s): FSR3 builds its third generated frame "
             "on it (the fsr3: F5 x4 store lines); UNLOCK 120HZ then picks x2, x3 or x4 by the frame rate (FSR3; "
-            "/data/ps5-fg-x3cap: x3 at the most, live), Mode 40->120 carries two as on the x3 store; MOTION keeps one, "
+            "/data/viceFx/ps5-fg-x3cap: x3 at the most, live), Mode 40->120 carries two as on the x3 store; MOTION keeps one, "
             "none in 40->120\n",
             lay.pyramids, lay.share_l0 ? ", level 0 shared" : "");
     else if (x3)
         F4L("F5: the x3 store is up (two outputs by generation, two pyramids): Mode 40->120 carries two generated frames "
             "a real one once FSR3 is built and the Generator row is FSR3 (fsr4_f4s.inc); MOTION keeps one, none in "
             "40->120\n");
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4i: Frame gen READY (MOTION beside FSR4, pool %.1f MiB%s)\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4i: Frame gen READY (MOTION beside FSR4, pool %.1f MiB%s)\n",
          (double)need / 1048576.0, x4 ? "; F5d x4 store" : x3 ? "; F5 x3 store" : "");
     f4_mem_report("after F4i's Frame gen pool", 0, true);
 }
@@ -5429,7 +5429,7 @@ static void f4n_after_fg(VkDevice device, VmaAllocator allocator)
             F4L("F4o: the LSFG layout runs - FSR4's reservation %.1f MiB holds its 1440p pairs only: Output stays 1440P "
                 "this session (pick MOTION or FSR3 and restart for Output 4K with Frame gen)\n",
                 (double)g_f4.pool_bytes / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: LSFG layout runs: Output held at 1440P\n");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: LSFG layout runs: Output held at 1440P\n");
             return;
         }
         if (g_f5_x4)
@@ -5438,13 +5438,13 @@ static void f4n_after_fg(VkDevice device, VmaAllocator allocator)
             F4L("F5: x4 runs - FSR4's reservation %.1f MiB holds its 1440p pairs only: Output stays 1440P this session "
                 "(Frame gen ON, not ON X3 / ON X4, for Output 4K with Frame gen - x2 there)\n",
                 (double)g_f4.pool_bytes / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x4 runs: Output held at 1440P\n");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x4 runs: Output held at 1440P\n");
             return;
         }
         F4L("F5: x3 runs - FSR4's reservation %.1f MiB holds its 1440p pairs only: Output stays 1440P this session (Frame "
             "gen ON, not ON X3, for Output 4K with Frame gen)\n",
             (double)g_f4.pool_bytes / 1048576.0);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x3 runs: Output held at 1440P\n");
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: x3 runs: Output held at 1440P\n");
         return;
     }
     if (g_f4q_diet && !g_f5_x3 && !g_f4o_lsfg)
@@ -5456,19 +5456,19 @@ static void f4n_after_fg(VkDevice device, VmaAllocator allocator)
         __atomic_store_n(&g_ul_out_ok, __atomic_load_n(&g_ul_out_can, __ATOMIC_SEQ_CST), __ATOMIC_SEQ_CST);
         if (g_f4o_lsfg4k && on)
         {
-            /* F4W S3: LSFG's 4K layout (F5_TIER_LSFG_4K, /data/ps5-fg-f4t-4k) - the same open row, LSFG at both outputs
+            /* F4W S3: LSFG's 4K layout (F5_TIER_LSFG_4K, /data/viceFx/ps5-fg-f4t-4k) - the same open row, LSFG at both outputs
              * once built (Output 4K waits for its build: f4t_holds_4k) */
             F4L("F4o: the LSFG 4K layout runs - FSR4's reservation %.1f MiB holds its 4K pairs: the Output row is open; LSFG "
                 "is built before Output 4K opens and runs at 1440P and 4K\n",
                 (double)g_f4.pool_bytes / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: LSFG 4K layout runs: Output open\n");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4o: LSFG 4K layout runs: Output open\n");
             return;
         }
         F4L("F4q: %s - FSR4's reservation %.1f MiB holds its 4K pairs\n",
             on ? "BOTH: the Output row is open and Frame gen runs at 1440P and at 4K (the diet store)"
                : "the diet store was not built: the Output row is open, real frames only",
             (double)g_f4.pool_bytes / 1048576.0);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: %s\n",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: %s\n",
              on ? "BOTH: Output open, Frame gen at 1440P and 4K" : "diet store not built: Output open, real frames");
         return;
     }
@@ -5540,7 +5540,7 @@ static void f4n_after_fg(VkDevice device, VmaAllocator allocator)
     F4L("F4n: Frame gen was asked but not built: FSR4's reservation %.1f -> %.1f MiB (its 4K pairs are back), the Output "
         "row opens\n",
         (double)was / 1048576.0, (double)want / 1048576.0);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
          "fsr4 F4n: Frame gen was asked but not built: FSR4's reservation %.1f -> %.1f MiB, the Output row opens\n",
          (double)was / 1048576.0, (double)want / 1048576.0);
     f4_mem_report("F4n: after FSR4's block took its 4K size", 0, true);
@@ -5584,7 +5584,7 @@ static void f4q_yield_step(int y)
         F4L("F4n: Output 4K picked with Frame gen running, the gate passed (kernel %u MiB): MOTION stops now (no "
             "generated frames from here), its store goes to FSR4 once the frames in flight are done\n",
             __atomic_load_n(&g_f4q_kfree_mib, __ATOMIC_ACQUIRE));
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4n: Output 4K picked: MOTION stops for this session\n");
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4n: Output 4K picked: MOTION stops for this session\n");
         return;
     }
     if (y == F4N_Y_STOPPING)
@@ -5627,7 +5627,7 @@ static void f4q_yield_step(int y)
                 F4L("F4q: the store is given; the kernel has %.1f MiB free, %.0f wanted for the game's reset - 4K waits "
                     "(looked at again every poll)\n",
                     (double)k / 1048576.0, (double)F4Q_RESET_NEED / 1048576.0);
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: 4K waits for the kernel (%.1f MiB free)\n",
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: 4K waits for the kernel (%.1f MiB free)\n",
                      (double)k / 1048576.0);
             }
             return;
@@ -5637,14 +5637,14 @@ static void f4q_yield_step(int y)
         F4L("F4n: Output opens (the kernel has %.1f MiB free) - FSR4's 4K pairs build history + reprojected in the Frame gen "
             "pool, the rest in its own %.1f MiB; Frame gen stays off until the next launch\n",
             (double)k / 1048576.0, (double)g_f4.pool_bytes / 1048576.0);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4n: Output opens (4K pairs in the Frame gen store)\n");
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4n: Output opens (4K pairs in the Frame gen store)\n");
         f4_mem_report("F4n: after Frame gen gave its store", 0, true);
     }
 }
 
 /* F4q 6.4-6.5, the worker's half: the shape changes the render thread noted, in the log; and the Frame gen hold while
  * the shape is odd - generated frames stand on MOTION's snapshots of the same images the block could not trust (no run
- * with Focus and Frame gen on yet: /data/ps5-fg-f4q-focus-fg leaves Frame gen running, to find out) */
+ * with Focus and Frame gen on yet: /data/viceFx/ps5-fg-f4q-focus-fg leaves Frame gen running, to find out) */
 static void f4q_shape_poll(void)
 {
     static uint64_t s_ev_r = 0, s_back_seq = 0;
@@ -5680,7 +5680,7 @@ static void f4q_shape_poll(void)
         F4L("F4q: upscaler shape changed at apply %llu: %u dispatches [%s%s], %u words (was %u dispatches, %u words) - "
             "FSR4 block %s, SKIP %s, Frame gen %s\n",
             (unsigned long long)e.call, e.nd, ds, e.nd > 3u ? ", ..." : "", e.words, e.pnd, e.pwords, blk, sk, fg);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4q: upscaler shape at apply %llu: %u dispatches, %u words - FSR4 block %s\n",
              (unsigned long long)e.call, e.nd, e.words, blk);
     }
@@ -5831,12 +5831,12 @@ static void f4q_poll(void)
             __atomic_store_n(&g_f4q_gate, F4Q_G_IDLE, __ATOMIC_RELEASE);
         return;
     }
-    /* F4s (design 4.4): with /data/ps5-fg-f4s-ms at launch FSR3 is built first (the kernel still has 84 MiB, 8.6 after
+    /* F4s (design 4.4): with /data/viceFx/ps5-fg-f4s-ms at launch FSR3 is built first (the kernel still has 84 MiB, 8.6 after
      * the reset to 4K) - the gate waits for that build, 60 s at the most (fsr4_f4s.inc) */
     if (f4s_holds_4k())
         return;
 #if G6_FSR4_LSFG
-    if (f4t_holds_4k()) /* F4t: LSFG first (/data/ps5-fg-f4t-ms, or its row at launch) */
+    if (f4t_holds_4k()) /* F4t: LSFG first (/data/viceFx/ps5-fg-f4t-ms, or its row at launch) */
         return;
 #endif
     if (s_want >= 2 && __atomic_load_n(&g_f4q_step_fail, __ATOMIC_ACQUIRE))
@@ -5853,7 +5853,7 @@ static void f4q_poll(void)
             F4L("F4q: Output 4K picked; the kernel has %.1f MiB free, %.0f wanted before anything stops - 4K waits (Frame "
                 "gen keeps running), looked at again every poll\n",
                 (double)k / 1048576.0, (double)F4Q_RESET_NEED / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: 4K waits: the kernel has %.1f MiB free (%.0f)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: 4K waits: the kernel has %.1f MiB free (%.0f)\n",
                  (double)k / 1048576.0, (double)F4Q_RESET_NEED / 1048576.0);
         }
         else if (k >= F4Q_DIRECT_NEED)
@@ -5876,7 +5876,7 @@ static void f4q_poll(void)
             F4L("F4q: 4K step 1/3 (Render 1080P): asked; the kernel has %.1f MiB free (%.0f wanted) - Frame gen keeps "
                 "running\n",
                 (double)k / 1048576.0, (double)F4Q_RESET_NEED / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: 4K in 3 steps: Render 1080P first (kernel %.1f MiB)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: 4K in 3 steps: Render 1080P first (kernel %.1f MiB)\n",
                  (double)k / 1048576.0);
         }
     }
@@ -5893,7 +5893,7 @@ static void f4q_poll(void)
                 k >= F4Q_RESET_NEED ? "step 2 next" : "4K waits for the kernel");
             F4L("F4q: first upscale step this session: the kernel %.1f -> %.1f MiB\n", (double)s_step_k0 / 1048576.0,
                 (double)k / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: first upscale step: kernel %.1f -> %.1f MiB\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: first upscale step: kernel %.1f -> %.1f MiB\n",
                  (double)s_step_k0 / 1048576.0, (double)k / 1048576.0);
             ng = k >= F4Q_RESET_NEED ? F4Q_G_OPEN : F4Q_G_WAITK;
         }
@@ -5905,7 +5905,7 @@ static void f4q_poll(void)
             F4L("F4q: 4K step 1/3 (Render 1080P) NOT done: no reset in %.0f s (images made with %s, wanted %s) - Output "
                 "back to 1440P, the Render row's own again\n",
                 (double)F4Q_STEP_NS / 1e9, ul_name(applied), ul_name(__atomic_load_n(&g_ul_mode, __ATOMIC_ACQUIRE)));
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: the render step for 4K did not come: Output 1440P\n");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: the render step for 4K did not come: Output 1440P\n");
             ng = F4Q_G_IDLE;
         }
     }
@@ -5951,7 +5951,7 @@ static void f4q_poll(void)
             F4L("F4q: 4K step 2/3 (Output 4K): done (%s)\n", ul_name(applied));
             F4L("F4q: 4K step 3/3 (render back): asked; the kernel has %.1f MiB free (%.0f wanted)\n", (double)k / 1048576.0,
                 (double)F4Q_RESET_NEED / 1048576.0);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: step 3: the render back at 4K (kernel %.1f MiB)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4q: step 3: the render back at 4K (kernel %.1f MiB)\n",
                  (double)k / 1048576.0);
         }
         else if (s_step3_said != (uint32_t)(k >> 20))
@@ -5971,7 +5971,7 @@ static void f4q_poll(void)
  * (throw-away images and buffers, nothing bound, nothing kept), prints the pools and whether the game would keep
  * F4FG_HEADROOM beside FSR4 with its 1440p pairs: at module start, after each game reset, and once after 120 s in game.
  * It runs when Frame gen is ON at launch, or with the switch F4M_DRY_FLAG; it makes no pipeline and changes nothing. */
-#define F4M_DRY_FLAG "/data/ps5-fg-f4m-fsr3-dry"
+#define F4M_DRY_FLAG "/data/viceFx/ps5-fg-f4m-fsr3-dry"
 /* fsr3.inc's sizes (FSR3_LW / LH / LEVELS / MW / MH; that file is not in every F4 build, and is not changed here) */
 #define F3_LITE_LW 480u
 #define F3_LITE_LH 270u
@@ -6329,7 +6329,7 @@ static void f4m_fsr3_verdict(const char *when)
              f3_mib(slack), blocks, keep[F3P_UE], keep[F3P_UE4], keep[F3P_UE720], keep[F3P_LITE], keep[F3P_PS5],
              f3_mib(F4FG_HEADROOM), v[F3P_UE], v[F3P_UE4], v[F3P_UE720], v[F3P_LITE], v[F3P_PS5]);
     F4L("%s\n", s);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 %s\n", s);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 %s\n", s);
 }
 /* module start, after f4fg_build (f4_defer): the sizes, the pools, the first verdict */
 static void f4m_fsr3_dry(VkDevice device, VmaAllocator allocator)
@@ -6409,12 +6409,12 @@ static void f4m_fsr3_dry(VkDevice device, VmaAllocator allocator)
     {
         F4L("F4m: the driver refuses some FSR3 formats as storage images; sized with a stand-in it takes (the same size "
             "or larger - a real FSR3 port needs the same): %s\n", g_f3d.subs);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4m: FSR3 formats refused, stand-ins used: %s\n", g_f3d.subs);
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4m: FSR3 formats refused, stand-ins used: %s\n", g_f3d.subs);
     }
     if (!ok)
     {
         F4L("F4m: FSR3 FG dry run stopped: the driver refused a throw-away image or buffer (%s)\n", g_f3d.refused);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4m: FSR3 FG dry run stopped: the driver refused a throw-away image or buffer (%s)\n", g_f3d.refused);
         return;
     }
@@ -6596,7 +6596,7 @@ static void f4_defer(VkDevice device, VmaAllocator allocator, uint32_t qf)
             g_f4.pool = VK_NULL_HANDLE;
             F4L("reservation: %.1f MiB FAILED %d - FSR4 allocates when it is picked, as F4 did (and may fail the same way)\n",
                 (double)need / 1048576.0, (int)r);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4: reservation of %.1f MiB FAILED %d - lazy allocation\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F4: reservation of %.1f MiB FAILED %d - lazy allocation\n",
                  (double)need / 1048576.0, (int)r);
             f4_mem_report("after the failed reservation", need, true);
         }
@@ -6628,12 +6628,12 @@ static void f4_defer(VkDevice device, VmaAllocator allocator, uint32_t qf)
         f4m_fsr3_dry(device, allocator); /* F4m part B: FSR 3.1 FG's memory as UE sizes it, nothing kept */
     if (g_f4fg_asked)
         f4n_after_fg(device, allocator); /* F4n: can Output 4K take MOTION's store - or FSR4's 4K pairs back now */
-    f4s_start(); /* F4s: /data/ps5-fg-f4s-ms, -off, the unfinished-build marker (FSR3 is built later, on the worker) */
+    f4s_start(); /* F4s: /data/viceFx/ps5-fg-f4s-ms, -off, the unfinished-build marker (FSR3 is built later, on the worker) */
 #if G6_FSR4_LSFG
-    f4t_start(); /* F4t: /data/ps5-fg-f4t-ms, -on, -off, the crash markers (LSFG is built later, on the worker) */
+    f4t_start(); /* F4t: /data/viceFx/ps5-fg-f4t-ms, -on, -off, the crash markers (LSFG is built later, on the worker) */
 #endif
 #endif
-    rstat_start(); /* the overlay's DRAWS / GPU TIME: /data/ps5-fg-norstat */
+    rstat_start(); /* the overlay's DRAWS / GPU TIME: /data/viceFx/ps5-fg-norstat */
     g_f4.deferred = true;
     pthread_attr_t attr;
     pthread_t th = {};
@@ -6645,7 +6645,7 @@ static void f4_defer(VkDevice device, VmaAllocator allocator, uint32_t qf)
             rc = pthread_create(&th, &attr, f4_status_thread, nullptr);
         pthread_attr_destroy(&attr);
     }
-    flog("/data/ps5-framegen-logs/ps5-worker.txt",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
          "fsr4 F4c: Upscaler > FSR4 (%s, the student) / FSR4 FULL (%s, the teacher) build their chain when first "
          "picked; frame generation %s; reserved %.1f MiB; student weights: %s; teacher: %s; status thread %d\n",
          F4_FLAG, F4_FLAG_FULL,
@@ -6656,7 +6656,7 @@ static void f4_defer(VkDevice device, VmaAllocator allocator, uint32_t qf)
 }
 /* twice a second, with the other switches */
 /* WindyFilm (the worker, from f4_poll): the film row's files; a film asked for and not in yet is read from
- * /data/ps5-fg-film/ straight into the half of g_f4.film not in use, checked there (wf_film.h), flushed, and only then
+ * /data/viceFx/ps5-fg-film/ straight into the half of g_f4.film not in use, checked there (wf_film.h), flushed, and only then
  * flipped in. A film that fails is said once and not tried again until the row changes; the one before stays */
 static bool f4_film_read(int fd, void *p, size_t n)
 {
@@ -6689,7 +6689,7 @@ static void f4_hm_poll(void)
         if (said != ~0u || u != 0u || off)
             F4L("hdrsdr: HDR trim %s (asked gain %+d/100 stop, gamma %d %%, saturation %d %%): gain %+.3f stop, "
                 "gamma %.3f, saturation %.3f, word %#x; applied only while the output is HDR (SDR untouched)\n",
-                off ? "OFF (/data/ps5-fg-hdrmatch-off)" : u ? "ON" : "neutral (none)", g, gm, sp, (double)log2f(gg),
+                off ? "OFF (/data/viceFx/ps5-fg-hdrmatch-off)" : u ? "ON" : "neutral (none)", g, gm, sp, (double)log2f(gg),
                 (double)gam, (double)s, u);
         said = u, said_off = off;
     }
@@ -7031,10 +7031,10 @@ static void f4_film_poll(void)
         __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE) >= 0 ? "in the blocks from now on"
                                                                 : "no FSR4 chain is live: nothing is filmed yet");
 }
-/* lens Step A (the worker, from f4_poll, twice a second): the lens rows' files - /data/ps5-fg-lens-id (the number in
+/* lens Step A (the worker, from f4_poll, twice a second): the lens rows' files - /data/viceFx/ps5-fg-lens-id (the number in
  * list.tsv; <= 0 OFF), -ana (100 none), -amt (100 %) - read at every poll; once the menu publishes the lens
  * (WF_CAP_LENS in WF_CAPS, wf_menu.h), its pick in place of the id file. A lens asked for and not in is read from
- * /data/ps5-fg-lens/windylens.wld (its own record and map only, wl_lens.h wl_mini_read), baked on the worker
+ * /data/viceFx/ps5-fg-lens/windylens.wld (its own record and map only, wl_lens.h wl_mini_read), baked on the worker
  * (wlg_bake: a few thousand powf) straight into the half of g_f4.lens not in use, flushed, and only then flipped in, as
  * f4_film_poll does with the films. Baked again when the lens, the amount, the anamorphic, the picture's shape or (G4,
  * lensstop-1218) the Aperture row changes: the lens stops down with it as on the PC (wl_lens.h wl_fstop). A lens
@@ -7561,7 +7561,7 @@ static void f4_dof_poll(void)
     __atomic_store_n(&g_wd_row, r.row, __ATOMIC_RELEASE);
     __atomic_store_n(&g_wd_focus, r.focus, __ATOMIC_RELEASE);
     /* B7: THE CHARACTER's source - the build test once a session (four marks in the eboot's read-only data), its off
-     * switch, the probe once a DOF block went in (/data/ps5-fg-dof-probe, then renamed .done) */
+     * switch, the probe once a DOF block went in (/data/viceFx/ps5-fg-dof-probe, then renamed .done) */
     __atomic_store_n(&g_wd_subj_off, sw_on(WD_FLAG_SUBJOFF) ? 1 : 0, __ATOMIC_RELEASE);
 #ifdef WLS_VA_FRAMES
     const auto rdw = [](uint64_t a, void *d, size_t n) -> bool {
@@ -7743,10 +7743,10 @@ static void f4_poll(void)
     {
         /* F4q 6.5: the Focus test switches (none by default). 6.8 (owner 12-16, all16 on the console: L3+R3 twice, the
          * user data found and put back both times, no crash, a clean picture): focus-mid is ON by default now -
-         * /data/ps5-fg-f4q-focus-mid-off goes back to the GAME TAA picture in Focus (focus-insert only acts where
+         * /data/viceFx/ps5-fg-f4q-focus-mid-off goes back to the GAME TAA picture in Focus (focus-insert only acts where
          * focus-mid finds no place, as before) */
-        const bool fi = sw_on("/data/ps5-fg-f4q-focus-insert"), ff = sw_on("/data/ps5-fg-f4q-focus-fg");
-        const bool fm = !sw_on("/data/ps5-fg-f4q-focus-mid-off"); /* 6.6, 6.8 */
+        const bool fi = sw_on("/data/viceFx/ps5-fg-f4q-focus-insert"), ff = sw_on("/data/viceFx/ps5-fg-f4q-focus-fg");
+        const bool fm = !sw_on("/data/viceFx/ps5-fg-f4q-focus-mid-off"); /* 6.6, 6.8 */
         static int said = -1;
         const int now = (fi ? 1 : 0) + (ff ? 2 : 0) + (fm ? 4 : 0);
         __atomic_store_n(&g_f4q_focus_insert, fi, __ATOMIC_RELEASE);
@@ -7764,8 +7764,8 @@ static void f4_poll(void)
     }
     {
         /* F4l: the Sharpness row's switches (the same ones the display RCAS of the plain builds reads) */
-        const int sh = sw_on("/data/ps5-fg-rcas-high") ? 3 : sw_on("/data/ps5-fg-rcas-med") ? 2
-                     : sw_on("/data/ps5-fg-rcas-low")  ? 1 : 0;
+        const int sh = sw_on("/data/viceFx/ps5-fg-rcas-high") ? 3 : sw_on("/data/viceFx/ps5-fg-rcas-med") ? 2
+                     : sw_on("/data/viceFx/ps5-fg-rcas-low")  ? 1 : 0;
         static int sh_said = -1, force_said = -2;
         const int force = __atomic_load_n(&g_f4_sharp_force, __ATOMIC_ACQUIRE);
         __atomic_store_n(&g_f4_sharp, sh, __ATOMIC_RELEASE);
@@ -7792,9 +7792,9 @@ static void f4_poll(void)
     {
         /* F4u: the Color & contrast row's switches (the same ones the display grade of the plain builds reads) and
          * the test split (no menu row) */
-        const int co = sw_on("/data/ps5-fg-color-cinema") ? 3 : sw_on("/data/ps5-fg-color-vivid") ? 2
-                     : sw_on("/data/ps5-fg-color-subtle") ? 1 : 0;
-        const int split = sw_on("/data/ps5-fg-color-split") ? 1 : 0;
+        const int co = sw_on("/data/viceFx/ps5-fg-color-cinema") ? 3 : sw_on("/data/viceFx/ps5-fg-color-vivid") ? 2
+                     : sw_on("/data/viceFx/ps5-fg-color-subtle") ? 1 : 0;
+        const int split = sw_on("/data/viceFx/ps5-fg-color-split") ? 1 : 0;
         static int co_said = -1, cforce_said = -2, split_said = -1;
         const int force = __atomic_load_n(&g_f4_color_force, __ATOMIC_ACQUIRE);
         __atomic_store_n(&g_f4_color, co, __ATOMIC_RELEASE);
@@ -7962,7 +7962,7 @@ static void f4_tick(void)
                  f4_has_pair(1, K.lw, K.lh, K.ow, K.oh) ? "yes" : "NO",
                  nv < 0 ? "- (no 1:1 chain)" : f4_key_ok(K, f4_var_tab[nv]) ? "OK" : "REFUSED");
         F4L("%s\n", s);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr4 %s\n", s);
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 %s\n", s);
     }
     if (have && g_f4.hk_call[call & 3u] != call)
     {

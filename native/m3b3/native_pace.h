@@ -50,7 +50,7 @@
 enum np_why
 {
     NPW_NATIVE = 0,
-    NPW_COPY,    /* /data/ps5-fg-off-copy: F7c's copies even with nothing on top */
+    NPW_COPY,    /* /data/viceFx/ps5-fg-off-copy: F7c's copies even with nothing on top */
     NPW_GENS,    /* generated frames (Mode / Frame gen on) */
     NPW_HOLD2,   /* 30 -> 60 held at 120 Hz */
     NPW_MENU,    /* the menu is open */
@@ -59,7 +59,7 @@ enum np_why
     NPW_CAPTURE, /* a frame capture or a UI capture is armed */
     NPW_SHOT,    /* a screenshot is armed (F4v) */
     NPW_ANTILAG, /* Anti-Lag paces at the flip */
-    NPW_SWITCH,  /* /data/ps5-fg-native-off */
+    NPW_SWITCH,  /* /data/viceFx/ps5-fg-native-off */
     NPW_OFF,     /* off for the session: NP_STRIKES refused rates or watchdog exits */
     NPW_RATE,    /* the game's frame has no flip rate (4+ vblanks: 30 fps at 120 Hz) */
     NPW_PREV,    /* the frame before went out by copy (one more frame first, as F7c) */

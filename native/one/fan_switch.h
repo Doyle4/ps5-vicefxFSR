@@ -4,7 +4,7 @@
  * back shortly after a write, so a privileged process writes the threshold again every FAN_REWRITE_S seconds while one
  * is picked, and writes FAN_AUTO_C once when the pick goes back to AUTO.
  *
- * The switches: /data/ps5-fg-fan-<C> for each threshold the row offers (one at a time, as Field of view's); none = AUTO.
+ * The switches: /data/viceFx/ps5-fg-fan-<C> for each threshold the row offers (one at a time, as Field of view's); none = AUTO.
  * Several there by hand: the LOWEST threshold wins (the cooler, louder side). A lower threshold = the fan spins up
  * earlier: cooler and louder.
  *
@@ -39,7 +39,7 @@ static inline int fan_celsius(int idx)
 {
     return idx > 0 && idx < FAN_NVALS ? fan_clamp(k_fan_c[idx]) : -1;
 }
-/* the switch of row value idx (1..FAN_NVALS-1), past "/data/ps5-fg-": "fan-60"; "" for AUTO */
+/* the switch of row value idx (1..FAN_NVALS-1), past "/data/viceFx/ps5-fg-": "fan-60"; "" for AUTO */
 static inline const char *fan_switch(char *b, size_t n, int idx)
 {
     if (idx > 0 && idx < FAN_NVALS)
@@ -48,7 +48,7 @@ static inline const char *fan_switch(char *b, size_t n, int idx)
         b[0] = 0;
     return b;
 }
-/* the row value from the switches: on(name, ctx) says whether /data/ps5-fg-<name> is there. The lowest threshold
+/* the row value from the switches: on(name, ctx) says whether /data/viceFx/ps5-fg-<name> is there. The lowest threshold
  * present wins (the loudest value is the last index) */
 static inline int fan_from_switches(int (*on)(const char *name, void *ctx), void *ctx)
 {

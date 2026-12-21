@@ -10,8 +10,8 @@
  *                    frames a real one (Mode 40->120, FSR3), Output held at 1440P
  *   F5_TIER_X4       F5d (THIET-KE-F5D-X4.md): the same with a third output (and a third pyramid, option B): up to three
  *                    generated frames a real one, Output held at 1440P - Output 4K is x2 only (the owner's rule, 12-11)
- * X3 is tried only when asked (/data/ps5-fg-f4-x3); short of memory it falls to what the launch would have had. X4 is
- * tried only when asked (/data/ps5-fg-f4-x4); short, it falls to X3, then to what the launch would have had. */
+ * X3 is tried only when asked (/data/viceFx/ps5-fg-f4-x3); short of memory it falls to what the launch would have had. X4 is
+ * tried only when asked (/data/viceFx/ps5-fg-f4-x4); short, it falls to X3, then to what the launch would have had. */
 #pragma once
 #include <stdint.h>
 
@@ -28,7 +28,7 @@ enum
                        * launch - Output held at 1440P (LSFG runs at 1440P), the 4K pairs' room left to LSFG's build and the
                        * game. F4W: beside LSFG's store alone (no mvfg block), f5_tier_w */
     F5_TIER_LSFG_4K = 6, /* F4W (THIET-KE-F4W-ONE-GEN.md 2.1): FSR4 with its 4K pairs + LSFG's store alone - LSFG picked at
-                          * launch with /data/ps5-fg-f4t-4k: the Output row open */
+                          * launch with /data/viceFx/ps5-fg-f4t-4k: the Output row open */
     F5_TIER_NONE = 7     /* F4W: the pick fits no layout of its own - no frame gen this session (real frames only), FSR4
                           * with all its pairs. Never falls back to another generator's layout */
 };
@@ -120,7 +120,7 @@ static inline bool f5_holds_1440(int tier)
  * LSFG's store alone. Order, the first that fits:
  *   MOTION  f5_tier with the x3 / x4 asks passed over (BOTH, BOTH_M8, F4N) - today's rule to the byte;
  *   FSR3    f5_tier with the asks (X4, X3, then the x2 rule) - today's rule to the byte;
- *   LSFG    F5_TIER_LSFG_4K (FSR4's 4K pairs + LSFG's pool; only when asked, /data/ps5-fg-f4t-4k), F5_TIER_LSFG (the
+ *   LSFG    F5_TIER_LSFG_4K (FSR4's 4K pairs + LSFG's pool; only when asked, /data/viceFx/ps5-fg-f4t-4k), F5_TIER_LSFG (the
  *           1440p pairs only + LSFG's pool), else F5_TIER_NONE: no frame gen this session (never MOTION's layout).
  * Every tier keeps F5_HEADROOM and the largest block holds each of the two. *passed: the x3 / x4 asks passed over */
 struct f5_pools
@@ -130,8 +130,8 @@ struct f5_pools
 };
 struct f5_asks
 {
-    bool x3, x4;   /* /data/ps5-fg-f4-x3, -x4 (FSR3's) */
-    bool lsfg_4k;  /* /data/ps5-fg-f4t-4k: LSFG tries FSR4's 4K pairs first */
+    bool x3, x4;   /* /data/viceFx/ps5-fg-f4-x3, -x4 (FSR3's) */
+    bool lsfg_4k;  /* /data/viceFx/ps5-fg-f4t-4k: LSFG tries FSR4's 4K pairs first */
 };
 /* FSR4 with its 4K pairs (need_all) beside `pool`: as f5_fits_1440 */
 static inline bool f5_fits_all(uint64_t sum, uint64_t big, uint64_t need_all, uint64_t pool)
@@ -291,7 +291,7 @@ static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout 
  * case one.
  * F5d (THIET-KE-F5D-X4.md S6): x4_ready - the x4 layout is up and FSR3 has its third generation's sets (it comes with
  * x3_ready): UNLOCK 120HZ may then carry three (f5_dyn_step with n_max 4 picks one, two or three); 40->120 stays two
- * (x3, fixed). x3cap: /data/ps5-fg-x3cap (live) - two at the most, x4 without a relaunch's way back. out_4k: FSR4's
+ * (x3, fixed). x3cap: /data/viceFx/ps5-fg-x3cap (live) - two at the most, x4 without a relaunch's way back. out_4k: FSR4's
  * chain outputs 3840x2160 now - x3 and x4 run with Output 1440P only (the owner's rule, 12-11), so one at the most
  * there (none in 40->120). The x3 / x4 layouts leave FSR4's 4K pairs out, so out_4k never meets x3_ready on the
  * console: with x4_ready false this is F5c's rule, whatever x3cap */
@@ -469,16 +469,16 @@ static inline bool f5_dyn_held(uint64_t window_ns, uint64_t held_ns)
 }
 
 /* F5d S6: the dynamic count's top - the most generated frames the session may carry now (f5_gens_cap: 2 on the x3
- * layout, 3 on the x4 layout with FSR3's third generation and no /data/ps5-fg-x3cap) plus the real one: 4 (x4) with
+ * layout, 3 on the x4 layout with FSR3's third generation and no /data/viceFx/ps5-fg-x3cap) plus the real one: 4 (x4) with
  * three, else 3 (x3) as F5c */
 static inline uint32_t f5_dyn_nmax(uint32_t gens_cap)
 {
     return gens_cap >= 3u ? 4u : 3u;
 }
 /* F5g (owner, 2026-12-11: "x3, x4 and dynamic as modes"): the Multiplier row's fixed counts in UNLOCK 120HZ on the
- * x3 / x4 layout - /data/ps5-fg-f5-pin3 holds x3 (40 real fps + 2 generated), /data/ps5-fg-f5-pin4 holds x4 (30 real +
+ * x3 / x4 layout - /data/viceFx/ps5-fg-f5-pin3 holds x3 (40 real fps + 2 generated), /data/viceFx/ps5-fg-f5-pin4 holds x4 (30 real +
  * 3 generated), whatever the game's frame rate; x4 wins when both are there. Returns the count to hold (real +
- * generated), held to the session's top n_max (f5_dyn_nmax: x4 asked on the x3 layout, or with /data/ps5-fg-x3cap, is
+ * generated), held to the session's top n_max (f5_dyn_nmax: x4 asked on the x3 layout, or with /data/viceFx/ps5-fg-x3cap, is
  * x3); 0: no pin - the dynamic count (f5_dyn_step_h) decides, as before F5g */
 static inline uint32_t f5_pin_n(bool pin3, bool pin4, uint32_t n_max)
 {
@@ -658,8 +658,8 @@ static inline bool f5_dyn_cap(f5_dyn *s, uint32_t n_max)
 #define F5P_BUFS 4u   /* our display buffers */
 #define F5P_IMAGES 4u /* a job's images at the most: three generated frames and the real one */
 
-/* copy first runs on the x4 layout by default and elsewhere only with /data/ps5-fg-f5-copyfirst (the A/B on x3);
- * /data/ps5-fg-f5-copyfirst-off turns it off everywhere (the way back, live) */
+/* copy first runs on the x4 layout by default and elsewhere only with /data/viceFx/ps5-fg-f5-copyfirst (the A/B on x3);
+ * /data/viceFx/ps5-fg-f5-copyfirst-off turns it off everywhere (the way back, live) */
 static inline bool f5p_on(bool x4_layout, bool sw_copyfirst, bool sw_off)
 {
     return !sw_off && (x4_layout || sw_copyfirst);

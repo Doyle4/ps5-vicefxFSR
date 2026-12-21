@@ -98,11 +98,11 @@ static inline int ss_bits_eq(const struct ss_bits *a, const struct ss_bits *b) {
 #define SS_TAB_LO 0x9ec8f00u
 #define SS_TAB_HI 0x9ecc000u
 
-/* the test-only preset key swap (L1; /data/ps5-fg-test-preset-key-s): mov esi, 0xcafed00d -> mov esi, 0xdeadbeef */
+/* the test-only preset key swap (L1; /data/viceFx/ps5-fg-test-preset-key-s): mov esi, 0xcafed00d -> mov esi, 0xdeadbeef */
 #define SS_KEYTEST_SITE 0x3f72d02u
 static const uint8_t SS_KEYTEST_ORIG[5] = {0xbe, 0x0d, 0xd0, 0xfe, 0xca};
 static const uint8_t SS_KEYTEST_NEW[5] = {0xbe, 0xef, 0xbe, 0xad, 0xde};
-/* F4z3 (1.4): the Series X key (/data/ps5-fg-test-preset-key-x, with the SSK piece, ssk_build.h). Release switches
+/* F4z3 (1.4): the Series X key (/data/viceFx/ps5-fg-test-preset-key-x, with the SSK piece, ssk_build.h). Release switches
  * for the key routes: 0 in F4z3 (a key swap stays a test switch until launches KX1 / KX2 prove it) */
 static const uint8_t SS_KEY_X[5] = {0xbe, 0xbe, 0xba, 0xef, 0xbe};
 #define SSX_KEY_RELEASE 0

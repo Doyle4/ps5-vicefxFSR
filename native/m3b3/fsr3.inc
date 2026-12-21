@@ -13,7 +13,7 @@
 #include "fsr3_spv.h"
 
 /* F4s (THIET-KE-F4S-FSR31-FG.md 4.1): in an FSR4 build with Frame gen (F4i) FSR3 runs on F4q's diet store - built and
- * measured by fsr4/fsr4_f4s.inc (/data/ps5-fg-f4s-ms), never from the Generator flag */
+ * measured by fsr4/fsr4_f4s.inc (/data/viceFx/ps5-fg-f4s-ms), never from the Generator flag */
 #define FSR3_F4S (G6_FSR4_F4 && G6_FSR4_FG)
 
 #define FSR3_OW 3840u
@@ -64,7 +64,7 @@ enum
     FSR3_P_MV_SWRITE_X4 = 23,
     FSR3_P_MV_PREP_SNAP_X4 = 24,
     /* F7a (NGHIEN-CUU-FSR3-OPT.md #1 stage 1): pass 16 with B through the hardware's 2_10_10_10_UNORM view
-     * (fi_resolve.comp -DB_HW10=1), beside FSR4 only - built the first time a block wants it (/data/ps5-fg-fsr3-hw10) */
+     * (fi_resolve.comp -DB_HW10=1), beside FSR4 only - built the first time a block wants it (/data/viceFx/ps5-fg-fsr3-hw10) */
     FSR3_P_FI_RESOLVE_B10 = 25,
     FSR3_PASSES_BASE = 18, /* every build's: 0..17 */
     FSR3_PASSES = 26
@@ -98,18 +98,18 @@ static bool g_fsr3_ready = false;
 static bool g_fsr3_fi_ready = false;
 static bool g_fsr3_hw_hdr = false; /* true when lsfg_hdr.inc installed HW 2_10_10_10_UNORM descriptors for this block */
 static volatile bool g_fsr3_on = false;
-static volatile bool g_fsr3_noof = false;        /* live diagnostic /data/ps5-fg-fsr3-noof: skip OF passes */
-static volatile bool g_fsr3_allbarriers = false; /* live diagnostic /data/ps5-fg-fsr3-allbarriers: barrier every dispatch */
-static volatile bool g_fsr3_dbg = false;         /* live diagnostic /data/ps5-fg-fsr3-dbg: fi_resolve tints each pixel by branch */
-/* live A/B /data/ps5-fg-fsr3-shadowmove (2026-12-03): fi_resolve bit 17 - where a screen-stationary shadow lies on
+static volatile bool g_fsr3_noof = false;        /* live diagnostic /data/viceFx/ps5-fg-fsr3-noof: skip OF passes */
+static volatile bool g_fsr3_allbarriers = false; /* live diagnostic /data/viceFx/ps5-fg-fsr3-allbarriers: barrier every dispatch */
+static volatile bool g_fsr3_dbg = false;         /* live diagnostic /data/viceFx/ps5-fg-fsr3-dbg: fi_resolve tints each pixel by branch */
+/* live A/B /data/viceFx/ps5-fg-fsr3-shadowmove (2026-12-03): fi_resolve bit 17 - where a screen-stationary shadow lies on
  * moving ground (the player's car's), the ground's texture is warped and the shadow kept at its screen place, in place
  * of holding the pixel at the real frame (the road behind and under the car at 30 fps). Compiled out of the
  * console's resolve (fi_resolve.comp FSR3_SHADOW_MOVE, #182 review): the switch changes nothing there; the PC replay
  * has it */
 static volatile bool g_fsr3_shmove = false;
 /* fi_resolve bit 18 (#182 fill_fix, 2026-12-03; ON by default since F6e - upstream 91036c2, Swordpdf, V0.10 TEST 3: the
- * car bumper fix, as in hadobedo's base-ps5-test31; live opt-out /data/ps5-fg-fsr3-nofillfix, the old opt-in
- * /data/ps5-fg-fsr3-fillfix is no longer read) - (1) holes (content only frame A shows: off the screen or hidden in B)
+ * car bumper fix, as in hadobedo's base-ps5-test31; live opt-out /data/viceFx/ps5-fg-fsr3-nofillfix, the old opt-in
+ * /data/viceFx/ps5-fg-fsr3-fillfix is no longer read) - (1) holes (content only frame A shows: off the screen or hidden in B)
  * warped by A's own vectors, solved for the A pixel that lands here, in place of the filled-in vector (seams at the
  * screen edges, objects doubled across them); (2) a sample whose own motion is not the motion used is another object's -
  * thrown out (a second exhaust, a sign pasted on the background beside it). Starts true: the diet store (F4s) records
@@ -117,23 +117,23 @@ static volatile bool g_fsr3_shmove = false;
 static volatile bool g_fsr3_fillfix = true;
 static bool g_fsr3_fillfix_said = false;
 /* F4y Y5 (TEST 5S still_ui, Aznracer PR #145): fi_resolve bit 15 - screen-still text (subtitles) where a one-warp path drew
- * the road is held; /data/ps5-fg-fsr3-nostilltext turns it off (live) */
+ * the road is held; /data/viceFx/ps5-fg-fsr3-nostilltext turns it off (live) */
 static volatile bool g_fsr3_stilltext = true;
 /* F6e (upstream 02a1aaf, Swordpdf: Aznracer's PR #145 on TEST 5R): fi_resolve bits 27..29, each on by default and turned
- * off live by its switch - /data/ps5-fg-fsr3-noshadowhold (MOTION's r17 / r18 in this resolve), /data/ps5-fg-fsr3-
- * nocarrelight (the blend re-lit around the car, in a car only), /data/ps5-fg-fsr3-nocarroad (the road behind the car
+ * off live by its switch - /data/viceFx/ps5-fg-fsr3-noshadowhold (MOTION's r17 / r18 in this resolve), /data/viceFx/ps5-fg-fsr3-
+ * nocarrelight (the blend re-lit around the car, in a car only), /data/viceFx/ps5-fg-fsr3-nocarroad (the road behind the car
  * at speed, the one-warp bands re-lit). #145's bit 30 (the HUD panel rules) is not ported. Start true, as the bumper
  * fix: the diet store records before its first poll; fsr3_poll_5s logs their state once, then each change */
 static volatile bool g_fsr3_shold = true, g_fsr3_crl = true, g_fsr3_croad = true;
 static bool g_fsr3_5s_said = false;
 /* F7a (NGHIEN-CUU-FSR3-OPT.md), beside FSR4 only - live, read by fsr3_poll_f4s from f4s_poll; each false (today's path)
  * while its switch is absent:
- *   g_fsr3_hw10 (/data/ps5-fg-fsr3-hw10, #1 stage 1): with 10-bit buffers the resolves are pass 25 - B read through the
+ *   g_fsr3_hw10 (/data/viceFx/ps5-fg-fsr3-hw10, #1 stage 1): with 10-bit buffers the resolves are pass 25 - B read through the
  *     hardware's 2_10_10_10_UNORM view, the game's frame's raw view re-installed with format word 50 around them only;
- *   g_fsr3_uimo_fast (#2, ON by default since F7b, measured 0.43 -> 0.09 ms a block; /data/ps5-fg-uimo-full = off): UI
+ *   g_fsr3_uimo_fast (#2, ON by default since F7b, measured 0.43 -> 0.09 ms a block; /data/viceFx/ps5-fg-uimo-full = off): UI
  *     motion's PASS 13 sets a tile whose B mask is A's unmoved STILL at once (mvfg.comp hud_mask bit 29; the same states
  *     and counters);
- *   g_fsr3_noof_live (/data/ps5-fg-fsr3-noof, as fsr3_poll's in the other builds): no optical flow - beside the
+ *   g_fsr3_noof_live (/data/viceFx/ps5-fg-fsr3-noof, as fsr3_poll's in the other builds): no optical flow - beside the
  *     measure's own g_fsr3_noof (its FSR3-without-OF window), which it never overrides */
 static volatile bool g_fsr3_hw10 = false, g_fsr3_uimo_fast = false, g_fsr3_noof_live = false;
 static uint64_t g_fsr3_b10_blocks = 0;
@@ -438,7 +438,7 @@ static bool fsr3_pass(VkDevice device, int pass, const VkDescriptorType *types, 
     vkDestroyShaderModule(device, module, nullptr);
 #endif
     if (rc != VK_SUCCESS)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: pipeline pass %d FAILED (rc %d)\n", pass, (int)rc);
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: pipeline pass %d FAILED (rc %d)\n", pass, (int)rc);
     return rc == VK_SUCCESS;
 }
 
@@ -460,14 +460,14 @@ static void fsr3_pass_drop(VkDevice device, int pass)
 
 static void fsr3_init(VkDevice device, VmaAllocator allocator)
 {
-    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+    const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
     if (!g_backend)
     {
         flog(L, "fsr3: needs g_backend\n");
         return;
     }
 #if FSR3_F4S
-    /* F4s: on F4q's diet store only (the layout of /data/ps5-fg-f4q-ring3, F4n, still has no FSR3): A = P, B = the game's
+    /* F4s: on F4q's diet store only (the layout of /data/viceFx/ps5-fg-f4q-ring3, F4n, still has no FSR3): A = P, B = the game's
      * frame through g_f4q_gview, MOTION's pyramid level 1 as the vector field */
     if (!g_f4q_diet || !g_fg_ready)
     {
@@ -1237,7 +1237,7 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
     if (fi_sets)
         flog(L, "fsr3: UI motion sets -> %s\n",
              g_fsr3_set_uimo[0] && g_fsr3_set_uimo[1] && g_fsr3_set_uimo[2] ? "ok" : "FAILED (UI is held, not moved)");
-    flog(L, "fsr3: descriptor sets -> OF %s, FI %s; %s (/data/ps5-fg-fsr3 or menu Generator -> FSR3)\n",
+    flog(L, "fsr3: descriptor sets -> OF %s, FI %s; %s (/data/viceFx/ps5-fg-fsr3 or menu Generator -> FSR3)\n",
          sets ? "ok" : "FAILED", fi_sets ? "ok" : "fallback-OF",
          fi_sets ? "READY (Phase 2 Fast Tiled FI+OF, barrier-batched)" : (sets ? "READY (Phase 1 OF-only)" : "not available"));
 #endif
@@ -1289,7 +1289,7 @@ static bool fsr3_post_sets(VkDevice device, VkDescriptorPool pool, const VkImage
 /* FSR3 is built the first time it is selected, not at start-up (2026-12-01, the owner's Pro 13.00): its 17 pipelines
  * and ~24 MB were made for every player, MOTION and LSFG included, and its largest resolve took the game down inside
  * the shader compiler there. module_start only leaves the device and allocator here (fsr3_defer); fsr3_poll builds it
- * on the frame worker when /data/ps5-fg-fsr3 first appears (frame generation pauses for those ~2 s), once a session.
+ * on the frame worker when /data/viceFx/ps5-fg-fsr3 first appears (frame generation pauses for those ~2 s), once a session.
  * Until it is ready - or when it could not be built - MOTION stays on (fsr3_active, mvfg_poll). */
 static VkDevice g_fsr3_dev = VK_NULL_HANDLE;
 static VmaAllocator g_fsr3_alloc = VK_NULL_HANDLE;
@@ -1305,14 +1305,14 @@ static bool fsr3_active(void)
     return g_fsr3_on && g_fsr3_ready;
 }
 /* F6e (upstream 91036c2): the car bumper fix's live opt-out, read by both stores - fsr3_poll below (FSR3 from
- * /data/ps5-fg-fsr3) and f4s_poll (the diet store, for which fsr3_poll returns at once) */
+ * /data/viceFx/ps5-fg-fsr3) and f4s_poll (the diet store, for which fsr3_poll returns at once) */
 static void fsr3_poll_fillfix(void)
 {
-    const bool fillfix = !sw_on("/data/ps5-fg-fsr3-nofillfix");
+    const bool fillfix = !sw_on("/data/viceFx/ps5-fg-fsr3-nofillfix");
     if (fillfix != g_fsr3_fillfix || !g_fsr3_fillfix_said)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 hole fill + motion check %s\n",
-             fillfix ? "ON (holes from A's own vectors, other objects' samples thrown out; /data/ps5-fg-fsr3-nofillfix = off)"
-                     : "OFF: the old fill (/data/ps5-fg-fsr3-nofillfix)");
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 hole fill + motion check %s\n",
+             fillfix ? "ON (holes from A's own vectors, other objects' samples thrown out; /data/viceFx/ps5-fg-fsr3-nofillfix = off)"
+                     : "OFF: the old fill (/data/viceFx/ps5-fg-fsr3-nofillfix)");
     g_fsr3_fillfix = fillfix;
     g_fsr3_fillfix_said = true;
 }
@@ -1320,14 +1320,14 @@ static void fsr3_poll_fillfix(void)
 static void fsr3_poll_5s(void)
 {
     static const struct { volatile bool *on; const char *sw, *what; } k5s[3] = {
-        {&g_fsr3_shold, "/data/ps5-fg-fsr3-noshadowhold", "shadow hold (MOTION's r17 / r18)"},
-        {&g_fsr3_crl, "/data/ps5-fg-fsr3-nocarrelight", "re-light around the car (in a car only)"},
-        {&g_fsr3_croad, "/data/ps5-fg-fsr3-nocarroad", "road behind the car + one-warp bands re-lit"}};
+        {&g_fsr3_shold, "/data/viceFx/ps5-fg-fsr3-noshadowhold", "shadow hold (MOTION's r17 / r18)"},
+        {&g_fsr3_crl, "/data/viceFx/ps5-fg-fsr3-nocarrelight", "re-light around the car (in a car only)"},
+        {&g_fsr3_croad, "/data/viceFx/ps5-fg-fsr3-nocarroad", "road behind the car + one-warp bands re-lit"}};
     for (int i = 0; i < 3; ++i)
     {
         const bool on = !sw_on(k5s[i].sw);
         if (on != *k5s[i].on || !g_fsr3_5s_said)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 %s %s (%s)\n", k5s[i].what, on ? "ON" : "OFF", k5s[i].sw);
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 %s %s (%s)\n", k5s[i].what, on ? "ON" : "OFF", k5s[i].sw);
         *k5s[i].on = on;
     }
     g_fsr3_5s_said = true;
@@ -1339,92 +1339,92 @@ static void fsr3_poll_5s(void)
 static void fsr3_poll_f4s(void)
 {
     static bool said = false;
-    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
-    const bool noof = sw_on("/data/ps5-fg-fsr3-noof");
+    const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
+    const bool noof = sw_on("/data/viceFx/ps5-fg-fsr3-noof");
     if (noof != g_fsr3_noof_live || !said)
-        flog(L, "live: FSR3 Optical Flow passes %s (/data/ps5-fg-fsr3-noof)\n", noof ? "OFF (FI resolve only)" : "ON");
+        flog(L, "live: FSR3 Optical Flow passes %s (/data/viceFx/ps5-fg-fsr3-noof)\n", noof ? "OFF (FI resolve only)" : "ON");
     if (noof != g_fsr3_noof_live)
         g_fsr3_last_seq = ~0ull; /* the OF pyramid was not kept up while it was off: restart the history */
     g_fsr3_noof_live = noof;
-    const bool stilltext = !sw_on("/data/ps5-fg-fsr3-nostilltext");
+    const bool stilltext = !sw_on("/data/viceFx/ps5-fg-fsr3-nostilltext");
     if (stilltext != g_fsr3_stilltext || !said)
         flog(L, "live: fsr3 still text held %s\n",
              stilltext ? "on (subtitles and prompts over warped road are held: TEST 5S still_ui)"
-                       : "OFF (/data/ps5-fg-fsr3-nostilltext)");
+                       : "OFF (/data/viceFx/ps5-fg-fsr3-nostilltext)");
     g_fsr3_stilltext = stilltext;
-    const bool hw10 = sw_on("/data/ps5-fg-fsr3-hw10");
+    const bool hw10 = sw_on("/data/viceFx/ps5-fg-fsr3-hw10");
     if (hw10 != g_fsr3_hw10 || !said)
         flog(L, "live: FSR3 10-bit resolve %s\n",
-             hw10 ? "reads B through the hardware's 2_10_10_10 view: pass 25 (/data/ps5-fg-fsr3-hw10)"
-                  : "decodes B in software as before: pass 16 (/data/ps5-fg-fsr3-hw10 = the hardware's view)");
+             hw10 ? "reads B through the hardware's 2_10_10_10 view: pass 25 (/data/viceFx/ps5-fg-fsr3-hw10)"
+                  : "decodes B in software as before: pass 16 (/data/viceFx/ps5-fg-fsr3-hw10 = the hardware's view)");
     g_fsr3_hw10 = hw10;
-    const bool uimo_fast = !sw_on("/data/ps5-fg-uimo-full"); /* F7b: on by default */
+    const bool uimo_fast = !sw_on("/data/viceFx/ps5-fg-uimo-full"); /* F7b: on by default */
     if (uimo_fast != g_fsr3_uimo_fast || !said)
         flog(L, "live: FSR3 UI motion early-out %s\n",
-             uimo_fast ? "ON (a tile whose B mask is A's unmoved is STILL at once; /data/ps5-fg-uimo-full = off)"
-                       : "off (every tile searched as before F7b; /data/ps5-fg-uimo-full)");
+             uimo_fast ? "ON (a tile whose B mask is A's unmoved is STILL at once; /data/viceFx/ps5-fg-uimo-full = off)"
+                       : "off (every tile searched as before F7b; /data/viceFx/ps5-fg-uimo-full)");
     g_fsr3_uimo_fast = uimo_fast;
     said = true;
 }
 #endif
 static void fsr3_poll(void)
 {
-    /* F4s: an FSR4 build builds and runs FSR3 from fsr4/fsr4_f4s.inc only (/data/ps5-fg-f4s-ms, dry: its frames are not
+    /* F4s: an FSR4 build builds and runs FSR3 from fsr4/fsr4_f4s.inc only (/data/viceFx/ps5-fg-f4s-ms, dry: its frames are not
      * shown before step 4) - never from this flag, which a session of another build may have left */
     if (G6_FSR4_F4)
         return;
-    const bool flag = sw_on("/data/ps5-fg-fsr3");
+    const bool flag = sw_on("/data/viceFx/ps5-fg-fsr3");
     if (flag && !g_fsr3_tried && g_fsr3_dev != VK_NULL_HANDLE)
     {
         g_fsr3_tried = true;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: selected - building it now (once a session; frame generation pauses "
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: selected - building it now (once a session; frame generation pauses "
                                      "meanwhile)\n");
         lsfg_heap_scope(1); /* the compiler's small blocks from our own arena, not the game's heap (heap.cpp) */
         fsr3_init(g_fsr3_dev, g_fsr3_alloc);
         lsfg_heap_scope(-1);
         if (!g_fsr3_ready)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: could not be built - MOTION stays on (see the fsr3: lines above)\n");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: could not be built - MOTION stays on (see the fsr3: lines above)\n");
     }
     /* the diagnostic switches only while FSR3 can run: three stat() calls less per poll for everyone else */
     if (g_fsr3_ready && flag)
     {
-        const bool noof = sw_on("/data/ps5-fg-fsr3-noof");
+        const bool noof = sw_on("/data/viceFx/ps5-fg-fsr3-noof");
         if (noof != g_fsr3_noof)
         {
             g_fsr3_noof = noof;
             g_fsr3_last_seq = ~0ull; /* the OF pyramid was not kept up while it was off: restart the history */
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 Optical Flow passes %s (/data/ps5-fg-fsr3-noof)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 Optical Flow passes %s (/data/viceFx/ps5-fg-fsr3-noof)\n",
                  noof ? "OFF (FI resolve only)" : "ON");
         }
-        const bool allb = sw_on("/data/ps5-fg-fsr3-allbarriers");
+        const bool allb = sw_on("/data/viceFx/ps5-fg-fsr3-allbarriers");
         if (allb != g_fsr3_allbarriers)
         {
             g_fsr3_allbarriers = allb;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 barrier batching %s (/data/ps5-fg-fsr3-allbarriers)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 barrier batching %s (/data/viceFx/ps5-fg-fsr3-allbarriers)\n",
                  allb ? "OFF (barrier after every dispatch)" : "ON (grouped dispatches)");
         }
-        const bool dbg = sw_on("/data/ps5-fg-fsr3-dbg");
+        const bool dbg = sw_on("/data/viceFx/ps5-fg-fsr3-dbg");
         if (dbg != g_fsr3_dbg)
         {
             g_fsr3_dbg = dbg;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 debug view %s (/data/ps5-fg-fsr3-dbg)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 debug view %s (/data/viceFx/ps5-fg-fsr3-dbg)\n",
                  dbg ? "ON (generated pixels tinted by resolve branch)" : "off");
         }
         fsr3_poll_fillfix();
         fsr3_poll_5s();
         static bool st_logged = false;
-        const bool stilltext = !sw_on("/data/ps5-fg-fsr3-nostilltext");
+        const bool stilltext = !sw_on("/data/viceFx/ps5-fg-fsr3-nostilltext");
         if (stilltext != g_fsr3_stilltext || !st_logged)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: fsr3 still text held %s\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: fsr3 still text held %s\n",
                  stilltext ? "on (subtitles and prompts over warped road are held: TEST 5S still_ui)"
-                           : "OFF (/data/ps5-fg-fsr3-nostilltext)");
+                           : "OFF (/data/viceFx/ps5-fg-fsr3-nostilltext)");
         g_fsr3_stilltext = stilltext;
         st_logged = true;
-        const bool shmove = sw_on("/data/ps5-fg-fsr3-shadowmove");
+        const bool shmove = sw_on("/data/viceFx/ps5-fg-fsr3-shadowmove");
         if (shmove != g_fsr3_shmove)
         {
             g_fsr3_shmove = shmove;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 shadow on moving ground %s (/data/ps5-fg-fsr3-shadowmove)\n",
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 shadow on moving ground %s (/data/viceFx/ps5-fg-fsr3-shadowmove)\n",
                  shmove ? "on - but compiled out of this build (fi_resolve.comp FSR3_SHADOW_MOVE=0)" : "off");
         }
     }
@@ -1436,7 +1436,7 @@ static void fsr3_poll(void)
     g_fsr3_last_seq = ~0ull;
     if (!want && g_backend)
         g_backend->Reset();
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 %s\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 %s\n",
          want ? (g_fsr3_fi_ready
                      ? "ON (Phase 2: AMD FidelityFX FSR 3.1 Fast Tiled FI + OF, barrier-batched)"
                      : "ON (Phase 1: AMD FidelityFX Optical Flow v5, HDR+SDR)")
@@ -1491,22 +1491,22 @@ static bool fsr3_sw_resolve_ready(void)
         const VkDescriptorType CS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SI = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
                                SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, ST = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         const VkDescriptorType t_fi_resolve[] = {CS, CS, CS, SI, SI, SI, SB, ST, SB}; /* as fsr3_init's */
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: SW HDR resolve (pass 16) needed - building it now\n");
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: SW HDR resolve (pass 16) needed - building it now\n");
         const uint64_t c0 = tsc();
         lsfg_heap_scope(1);
         const bool ok = fsr3_pass(g_fsr3_dev, FSR3_P_FI_RESOLVE_SW, t_fi_resolve, 9);
         lsfg_heap_scope(-1);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: SW HDR resolve -> %s (%llu ms)\n", ok ? "ok" : "FAILED: no FSR3 frames in the SW HDR mode this session",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: SW HDR resolve -> %s (%llu ms)\n", ok ? "ok" : "FAILED: no FSR3 frames in the SW HDR mode this session",
              (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
     }
     return g_fsr3_pipe[FSR3_P_FI_RESOLVE_SW] != VK_NULL_HANDLE;
 }
 #if FSR3_F4S
-/* F7a (/data/ps5-fg-fsr3-hw10): pass 25 built the first time a 10-bit block wants it - once a session, under the
+/* F7a (/data/viceFx/ps5-fg-fsr3-hw10): pass 25 built the first time a 10-bit block wants it - once a session, under the
  * compiler's own arena as pass 16. Its crash guard as F4s's build: FSR3_B10_BUILDING is there only while it is being
  * built; a session that finds it (the build before did not finish) never builds it. False: not there - the block
  * resolves with pass 16, as without the switch */
-#define FSR3_B10_BUILDING "/data/ps5-fg-fsr3-hw10-building"
+#define FSR3_B10_BUILDING "/data/viceFx/ps5-fg-fsr3-hw10-building"
 static bool fsr3_b10_resolve_ready(void)
 {
     if (g_fsr3_pipe[FSR3_P_FI_RESOLVE_B10] != VK_NULL_HANDLE)
@@ -1514,7 +1514,7 @@ static bool fsr3_b10_resolve_ready(void)
     if (!g_fsr3_b10_tried && g_fsr3_dev != VK_NULL_HANDLE)
     {
         g_fsr3_b10_tried = true;
-        const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
+        const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
         struct stat st;
         if (stat(FSR3_B10_BUILDING, &st) == 0)
         {
@@ -1559,7 +1559,7 @@ static void fsr3_b10_window(bool open)
     lh_words(g_f4q_gsrc, 50u, w);
     ps5vk_ps5_set_raw_view(g_f4q_gview, w);
     if (g_fsr3_b10_blocks++ == 0)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr3: F7a first pass 25 block: the game's frame at %#llx read with words %08x %08x %08x %08x around the "
              "resolves (%08x %08x %08x %08x otherwise)\n",
              (unsigned long long)g_f4q_gsrc, w[0], w[1], w[2], w[3], g_f4q_gw[0], g_f4q_gw[1], g_f4q_gw[2], g_f4q_gw[3]);
@@ -1662,7 +1662,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         {
             static bool said = false;
             if (!said)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: render %ux%u above the %ux%u ring and no snapshot "
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: render %ux%u above the %ux%u ring and no snapshot "
                      "pass to take it down (pass 17 %s, MOTION %s): real frames only\n", g_fg_rw, g_fg_rh, FG_RW, FG_RH,
                      g_fsr3_snap_ok ? "ok" : "not built", g_fg_ready ? "ready" : "not built");
             said = true;
@@ -1729,13 +1729,13 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             pc.flags |= 32768u; /* bit 15 (F4y Y5): fi_resolve's still_ui() */
         /* F6e (upstream ed16e10 / 86b8991, e072fcc, c8398e4, 02a1aaf): MOTION's switches (mvfg.inc) cover FSR3's too */
         if (g_fg_shadow_edge)
-            pc.flags |= 2097152u; /* bit 21: fi_resolve's shadow_edge() (TEST 5H / 5J; /data/ps5-fg-noshadowedge) */
+            pc.flags |= 2097152u; /* bit 21: fi_resolve's shadow_edge() (TEST 5H / 5J; /data/viceFx/ps5-fg-noshadowedge) */
         if (g_fg_no_exitfix)
-            pc.flags |= 4194304u; /* bit 22: no exit-band carry (TEST 5O3; /data/ps5-fg-noexitfix) */
+            pc.flags |= 4194304u; /* bit 22: no exit-band carry (TEST 5O3; /data/viceFx/ps5-fg-noexitfix) */
         if (g_fg_exit_debug)
-            pc.flags |= 8388608u; /* bit 23: the exit band tinted (/data/ps5-fg-exitdebug) */
+            pc.flags |= 8388608u; /* bit 23: the exit band tinted (/data/viceFx/ps5-fg-exitdebug) */
         if (g_fg_no_edgetol)
-            pc.flags |= 16777216u; /* bit 24: no edge tolerance for B (TEST 5R; /data/ps5-fg-noedgetol) */
+            pc.flags |= 16777216u; /* bit 24: no edge tolerance for B (TEST 5R; /data/viceFx/ps5-fg-noedgetol) */
         if (g_fg_no_seamfeather)
             pc.flags |= 33554432u; /* bit 25: the exit band's seam not feathered / matched (TEST 5R; noseamfeather) */
         if (g_fg_no_bandgain)
@@ -1756,7 +1756,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
          * PSSR and the frames after it, so pass 17 reads MOTION's early snapshot of frame seq+1 instead - copied in the
          * game's own stream before PSSR (mvfg.inc es_record), the same copy MOTION reads - at the size kept with it.
          * The Pro's TAA mode has an early snapshot too (es_fallback_insert, after the upscaler's apply), so FSR3 reads it
-         * there as well. Without one for that frame (base PS5, a Pro with PSSR off and no TAA mode, /data/ps5-fg-
+         * there as well. Without one for that frame (base PS5, a Pro with PSSR off and no TAA mode, /data/viceFx/ps5-fg-
          * noearlysnap) pass 11 reads the live images as before. */
         const VkDescriptorSet snap_set = x4 ? g_fsr3_set_mv_prep_snap_x4[next_slot] : g_fsr3_set_mv_prep_snap[next_slot];
         bool from_snap = g_fsr3_snap_ok && snap_set != VK_NULL_HANDLE && es_early(seq) &&
@@ -1804,11 +1804,11 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             said_src = src_kind;
             said_n++;
             if (down)
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth from a snapshot this "
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth from a snapshot this "
                      "block took down to %ux%u (render %ux%u is above the ring)\n", (unsigned long long)seq, rw, rh,
                      g_fg_rw, g_fg_rh);
             else
-                flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth %s\n",
+                flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth %s\n",
                      (unsigned long long)seq,
                      from_snap ? "from the early snapshot (the copy MOTION reads, made in the game's stream)"
                                : "from the game's live images (no early snapshot for this frame)");
@@ -1841,7 +1841,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
 
         int res_pass = sw_hdr ? FSR3_P_FI_RESOLVE_SW : FSR3_P_FI_RESOLVE_HW;
 #if FSR3_F4S
-        /* F7a (/data/ps5-fg-fsr3-hw10): pass 25 in place of pass 16 - only with 10-bit buffers (pass 16's blocks: SDR
+        /* F7a (/data/viceFx/ps5-fg-fsr3-hw10): pass 25 in place of pass 16 - only with 10-bit buffers (pass 16's blocks: SDR
          * keeps pass 15), and only once it is built (else pass 16, as without the switch) */
         if (res_pass == FSR3_P_FI_RESOLVE_SW && g_fsr3_hw10 && fsr3_b10_resolve_ready())
             res_pass = FSR3_P_FI_RESOLVE_B10;
@@ -2062,7 +2062,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             if (x4)
                 upc.t = tg[2];
             if (g_fsr3_uimo_fast)
-                upc.hud_mask |= 1u << 29; /* F7a: PASS 13's early-out (mvfg.comp UIMO_FAST; /data/ps5-fg-uimo-fast) */
+                upc.hud_mask |= 1u << 29; /* F7a: PASS 13's early-out (mvfg.comp UIMO_FAST; /data/viceFx/ps5-fg-uimo-fast) */
             mvfg_uimo_tiles(cmd, 13, g_fsr3_set_uimo[curr_slot], upc); /* #163's 12 */
             pc.flags |= 16384u;
         }

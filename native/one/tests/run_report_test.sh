@@ -1,5 +1,5 @@
 #!/bin/bash
-# Host test of the report bundle (native/one/report.inc): /data/ps5-fg/report.zip built from temporary folders, then
+# Host test of the report bundle (native/one/report.inc): /data/viceFx/ps5-fg/report.zip built from temporary folders, then
 # every zip opened with unzip and with Python's zipfile - names, sizes and contents must be the files'. Needs gcc or
 # clang, unzip and python3.
 #   bash native/one/tests/run_report_test.sh

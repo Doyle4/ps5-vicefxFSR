@@ -8,7 +8,7 @@
  *    and cave-empty checks, mvview's apply-original check); those stay hard, so nothing is written to a wrong site.
  *    The code cave must still be empty even under ONE_DIAG (a non-empty cave = a module already resident).
  *  tester_dll_ok (ONE_TESTER builds, which carry no Lossless.dll): the player's own Lossless.dll must be in
- *    /data/ps5-lsfg and be the version this was built and tested with. */
+ *    /data/viceFx/ps5-lsfg and be the version this was built and tested with. */
 #include "fingerprint.h"
 #if ONE_DIAG
 #include "fingerprint_bytes.h" /* raw game bytes, git-ignored (eboot_fingerprint.py); diagnostic build only */
@@ -93,14 +93,22 @@ int one_verify_game(int pid, uintptr_t base) {
 }
 
 #if ONE_TESTER
-#define DLL_PATH "/data/ps5-lsfg/Lossless.dll"
-#define DLL_SIZE 7521280ull
-#define DLL_FNV 0xf472bfac9b8e3813ull /* Lossless Scaling 3.2.2.0's Lossless.dll */
+/* the tested Lossless.dll versions: 3.2.2.0 (its own SPIR-V) and 3.3.0.0 (DXBC only: ps5fg.c translates it into the
+ * LSFG cache, native/dxbc2spv/lsfg_cache.c). Looked for in /data/viceFx/ps5-lsfg, then /data/viceFx/ps5-lsfg. */
+static const struct { uint64_t size, fnv; const char *name; } DLL_KNOWN[] = {
+    {7521280ull, 0xf472bfac9b8e3813ull, "3.2.2.0"},
+    {6267904ull, 0x84594785d3f24ea3ull, "3.3.0.0"},
+};
 static int tester_dll_ok(void) {
-    const int fd = open(DLL_PATH, O_RDONLY);
+    char path[256];
+    if (!lsfg_find_dll(path, sizeof(path))) {
+        out("No Lossless.dll in /data/viceFx/ps5-lsfg. Copy your own (Lossless Scaling 3.3.0.0 or 3.2.2.0, from its Steam "
+            "folder) there over FTP, then send this again. Nothing done.\n");
+        return 0;
+    }
+    const int fd = open(path, O_RDONLY);
     if (fd < 0) {
-        out("No Lossless.dll in /data/ps5-lsfg. Copy your own (Lossless Scaling 3.2.2.0, from its Steam folder) there "
-            "over FTP, then send this again. Nothing done.\n");
+        out("%s could not be read (errno %d). Nothing done.\n", path, errno);
         return 0;
     }
     static uint8_t buf[1 << 16];
@@ -112,13 +120,13 @@ static int tester_dll_ok(void) {
             h = (h ^ buf[i]) * 0x100000001b3ull;
     }
     close(fd);
-    if (size != DLL_SIZE || h != DLL_FNV) {
-        out("This Lossless.dll (%lu bytes, id %016lx) is not the version this build was tested with (Lossless Scaling "
-            "3.2.2.0: %lu bytes, id %016lx). Nothing done.\n",
-            (unsigned long)size, (unsigned long)h, (unsigned long)DLL_SIZE, (unsigned long)DLL_FNV);
-        return 0;
-    }
-    out("Lossless.dll: Lossless Scaling 3.2.2.0, OK\n");
-    return 1;
+    for (size_t k = 0; k < sizeof(DLL_KNOWN) / sizeof(DLL_KNOWN[0]); k++)
+        if (size == DLL_KNOWN[k].size && h == DLL_KNOWN[k].fnv) {
+            out("Lossless.dll: Lossless Scaling %s, OK (%s)\n", DLL_KNOWN[k].name, path);
+            return 1;
+        }
+    out("This Lossless.dll (%s, %lu bytes, id %016lx) is not a version this build was tested with (Lossless Scaling "
+        "3.3.0.0 or 3.2.2.0). Nothing done.\n", path, (unsigned long)size, (unsigned long)h);
+    return 0;
 }
 #endif

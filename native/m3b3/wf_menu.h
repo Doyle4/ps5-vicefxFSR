@@ -1,11 +1,11 @@
 /* wf_menu.h - the WINDYFILM page (WindyFilm step 4; the lighting handoff's windyfilm/WINDYFILM-PS5.md): its rows,
- * values and texts, the films of /data/ps5-fg-film/films.json in the owner's three groups, the presses and the moves.
+ * values and texts, the films of /data/viceFx/ps5-fg-film/films.json in the owner's three groups, the presses and the moves.
  * Square opens it from any page of the open menu (LOOK & WORLD, Tuning, the main page and Game patches are full);
  * Circle goes back where Square was pressed. Default OFF. The Film row: Cross OFF / ON - ON is the film picked before,
  * kept while OFF and across launches (owner 12-16: "off cái, bật on lại vào 59 luôn chứ"); Left / Right the films.
  * No console code: menu_draw.h includes it (md_page_items), tests/menu_test.cpp drives every state. menu.inc reads
  * films.json and the picks on the worker, applies the presses on the pad thread (memory only) and writes the picks to
- * /data/ps5-fg-film-id | -str | -ei (number files; the id negative while OFF: the film kept) on the worker; the FSR4 block takes them live through g_wf_live_*
+ * /data/viceFx/ps5-fg-film-id | -str | -ei (number files; the id negative while OFF: the film kept) on the worker; the FSR4 block takes them live through g_wf_live_*
  * (fsr4/fsr4_f4.inc f4_film_poll: the table is read on the worker, then swapped in between two frames). */
 #pragma once
 #include <stdint.h>
@@ -195,20 +195,20 @@ WF_PILL_TABLE(WF_HAL_NAMES, WFW_HAL); /* OFF WIDE TIGHT WRAP LAB */
 WF_PILL_TABLE(WF_BLOOM_NAMES, WFW_BLOOM); /* OFF LOW NORMAL STRONG LAB */
 /* FILM3 (THIET-KE-FILM3-1217.md 2): the halation's strength, the PC's row (film.rs Knob::HalationStrength): the file holds
  * it x 100 (fsr4/wf_hal.h WF_HSTR_PCT is the effect's table, the same) */
-#define WFX_HSTR_FILE "/data/ps5-fg-film-halstr" /* 25 .. 300, default 100 */
+#define WFX_HSTR_FILE "/data/viceFx/ps5-fg-film-halstr" /* 25 .. 300, default 100 */
 #define WFX_NHSTR 7
 static const int WFX_HSTR_PCT[WFX_NHSTR] = {25, 50, 75, 100, 150, 200, 300};
 WF_PILL_TABLE(WFX_HSTR_NAMES, WFW_HSTR);
 #define WFX_HSTR_DEF 3
 /* FILM3 (THIET-KE-FILM3-1217.md 1): the film's colour input, the PC's row (film.rs Knob::Input): 0 sRGB, 1 Neutral (the
  * film's .n33 table, films 1 .. 49 only; fsr4/fsr4_f4.inc f4_film_poll loads it) */
-#define WFX_INPUT_FILE "/data/ps5-fg-film-input" /* 0 / 1, default 0 */
+#define WFX_INPUT_FILE "/data/viceFx/ps5-fg-film-input" /* 0 / 1, default 0 */
 #define WFX_NINPUT 2
 WF_PILL_TABLE(WFX_INPUT_NAMES, WFW_INPUT); /* SRGB, NEUTRAL (the PC's sRGB, Neutral) */
 /* FILM3 (THIET-KE-FILM3-1217.md 3): the mist filter, the PC's row (film.rs Knob::Mist): 0 OFF, 1..4 White 1/8 .. 1,
  * 5..8 Black 1/8 .. 1 (fsr4/wf_hal.h WF_NMIST, WF_MIST_K; fsr4/fsr4_f4.inc f4_film_poll) */
-#define WFX_MIST_FILE "/data/ps5-fg-film-mist" /* 0 .. 8, default 0 */
-#define WFX_GHL_FILE "/data/ps5-fg-film-grainhl" /* film_grain_highlights: 0 Kept .. 4 100 % (wf_grain.h WF_NGHL), default 0 */
+#define WFX_MIST_FILE "/data/viceFx/ps5-fg-film-mist" /* 0 .. 8, default 0 */
+#define WFX_GHL_FILE "/data/viceFx/ps5-fg-film-grainhl" /* film_grain_highlights: 0 Kept .. 4 100 % (wf_grain.h WF_NGHL), default 0 */
 #define WFX_NGHL 5 /* = wf_grain.h WF_NGHL (fsr4_f4.inc checks) */
 WF_PILL_TABLE(WFX_GHL_NAMES, WFW_GRAINHL);
 #define WFX_NMIST 9
@@ -238,12 +238,12 @@ WF_PILL_TABLE(WFL_AMT_NAMES, WFW_AMT);
 /* Step B, the depth of field's rows (THIET-KE-DOF-B-1217.md 8; the PC's lens_dof, lens_scale, lens_stop, lens_focus,
  * lens_boost, lens_boost_at): the files hold the PC's value x 100, the Focus row centimetres (0 AUTO, -1 THE CHARACTER).
  * The FSR4 block reads the same files (fsr4_f4.inc f4_dof_poll) until the menu publishes */
-#define WFD_DOF_FILE "/data/ps5-fg-lens-dof"         /* 0 OFF, 1 CINEMATICS ONLY, 2 WHOLE GAME: the row's index */
-#define WFD_SCALE_FILE "/data/ps5-fg-lens-scale"     /* 50 .. 600 */
-#define WFD_STOP_FILE "/data/ps5-fg-lens-stop"       /* 0 as the lens, 95 .. 1600 */
-#define WFD_FOCUS_FILE "/data/ps5-fg-lens-focus"     /* 0 AUTO, -1 THE CHARACTER, centimetres 100 .. 5000 */
-#define WFD_BOOST_FILE "/data/ps5-fg-lens-boost"     /* 0, 100 .. 600 */
-#define WFD_BOOSTAT_FILE "/data/ps5-fg-lens-boostat" /* 10 .. 200 */
+#define WFD_DOF_FILE "/data/viceFx/ps5-fg-lens-dof"         /* 0 OFF, 1 CINEMATICS ONLY, 2 WHOLE GAME: the row's index */
+#define WFD_SCALE_FILE "/data/viceFx/ps5-fg-lens-scale"     /* 50 .. 600 */
+#define WFD_STOP_FILE "/data/viceFx/ps5-fg-lens-stop"       /* 0 as the lens, 95 .. 1600 */
+#define WFD_FOCUS_FILE "/data/viceFx/ps5-fg-lens-focus"     /* 0 AUTO, -1 THE CHARACTER, centimetres 100 .. 5000 */
+#define WFD_BOOST_FILE "/data/viceFx/ps5-fg-lens-boost"     /* 0, 100 .. 600 */
+#define WFD_BOOSTAT_FILE "/data/viceFx/ps5-fg-lens-boostat" /* 10 .. 200 */
 #define WFD_NDOF 3     /* #21 D3 (THIET-KE-PCTAB-1217.md 3.4): the PC's three, the index the file's value */
 #define WFD_DOF_CINE 1 /* the file's value for Cinematics only (fsr4/wd_cine.h's test, fsr4_f4.inc) */
 #define WFD_DOF_ON 2   /* the file's value for WHOLE GAME */
@@ -274,7 +274,7 @@ WF_PILL_TABLE(WFD_BOOSTAT_NAMES, WFW_BOOSTAT);
 #define WFD_BOOSTAT_DEF 1
 /* dofhalf: DOF quality, the file's value the index (0 AUTO: HALF on a PS5 Pro, else QUARTER; 1 QUARTER, the default; 2
  * HALF). Absent: QUARTER */
-#define WFD_QUAL_FILE "/data/ps5-fg-lens-dofq"
+#define WFD_QUAL_FILE "/data/viceFx/ps5-fg-lens-dofq"
 #define WFD_NQUAL 3
 #define WFD_QUAL_DEF 1
 WF_PILL_TABLE(WFD_QUAL_NAMES, WFW_DQUAL);
@@ -339,11 +339,11 @@ static constexpr int WFX_EV_X100[WFX_NEV] = {-200, -150, -100, -75, -50, -25, 0,
                                    * SESSION" is 347 px, over the pill's 329; the Look says UNAVAILABLE so too) */
 /* the lens list (THIET-KE-WMENU2.md 6.1; all private, copied by the owner: never in the payload or a repo). The menu
  * reads names only, never the 1.85 MB data file */
-#define WFL_LIST_FILE "/data/ps5-fg-lens/list.tsv"   /* number TAB name TAB long name */
-#define WFL_SHORT_FILE "/data/ps5-fg-lens/short.tsv" /* look TAB how the lens's name starts (the PC's SHORT) */
-#define WFL_ID_FILE "/data/ps5-fg-lens-id"           /* 1..n ON; negative: OFF with that lens kept; 0 none */
-#define WFL_ANA_FILE "/data/ps5-fg-lens-ana"         /* 100 (none), 133, 150, 180, 200 */
-#define WFL_AMT_FILE "/data/ps5-fg-lens-amt"         /* 25 .. 200 */
+#define WFL_LIST_FILE "/data/viceFx/ps5-fg-lens/list.tsv"   /* number TAB name TAB long name */
+#define WFL_SHORT_FILE "/data/viceFx/ps5-fg-lens/short.tsv" /* look TAB how the lens's name starts (the PC's SHORT) */
+#define WFL_ID_FILE "/data/viceFx/ps5-fg-lens-id"           /* 1..n ON; negative: OFF with that lens kept; 0 none */
+#define WFL_ANA_FILE "/data/viceFx/ps5-fg-lens-ana"         /* 100 (none), 133, 150, 180, 200 */
+#define WFL_AMT_FILE "/data/viceFx/ps5-fg-lens-amt"         /* 25 .. 200 */
 #define WFL_MAX 160      /* lenses, numbered 1..WFL_MAX */
 #define WFL_NAME 41      /* a name: 40 characters (wl_glass.h wlg_name's size) */
 #define WFL_SHORT_MAX 24 /* the short list's looks (the PC has 17) */
@@ -502,8 +502,8 @@ static inline int wfl_looks_parse(const char *t, size_t len, wfl_look *out, int 
 /* trioplan (notes-2/trioplan FABLE-TRIOPLAN-DESIGN.md 3.3): the extra lenses (the private tool's modelled ones; their
  * data extra.wld, read by the worker: wl_lens.h WL_XFILE) - two more lists in the same grammar, appended to the owner's
  * and only to them: numbers WFL_X_BASE .. WFL_MAX, never one of his */
-#define WFL_XLIST_FILE "/data/ps5-fg-lens/xlist.tsv"   /* as list.tsv */
-#define WFL_XSHORT_FILE "/data/ps5-fg-lens/xshort.tsv" /* as short.tsv; two columns: the pick sets no look */
+#define WFL_XLIST_FILE "/data/viceFx/ps5-fg-lens/xlist.tsv"   /* as list.tsv */
+#define WFL_XSHORT_FILE "/data/viceFx/ps5-fg-lens/xshort.tsv" /* as short.tsv; two columns: the pick sets no look */
 #define WFL_X_BASE 145
 static_assert(WFL_X_BASE > 112 && WFL_X_BASE <= WFL_MAX, "the owner's file has 112 lenses; 145 .. 160 the extra ones");
 /* xlist.tsv into the list's tail: kept only a number >= base not in the list yet (the tail past the result zeroed, as
@@ -626,9 +626,13 @@ static inline wf_files wf_files_start(const wf_files &f)
         n.ei = 0, n.con = WF_CON_PCT_DEF, n.hdr = WF_HDR_PCT_DEF, n.gauge = WF_GAUGE_DEF, n.sstr = WL_SSTR_DEF, n.scol = 0;
     /* version 4 (hotfix 1.0.1, owner 12-20: "tắt hết mấy hiệu ứng film lúc đầu ... windy natural lighting thôi cho
      * nhẹ"): the film OFF with its pick kept (a negative id), grain / halation / bloom / streak OFF; menu.inc wf_load
-     * turns the lens, mist, DOF and the lens effects OFF too, tclight.inc's tc_load the lighting to Windy Natural */
-    n.id = f.id > 0 ? -f.id : f.id;
-    n.grain = 0, n.hal = 0, n.bloom = 0, n.streak = 0;
+     * turns the lens, mist, DOF and the lens effects OFF too, tclight.inc's tc_load the lighting to Windy Natural.
+     * Version 5 (owner 12-21): only the lighting (tc_load) - a version 4 file keeps its film rows */
+    if (f.ver < 4)
+    {
+        n.id = f.id > 0 ? -f.id : f.id;
+        n.grain = 0, n.hal = 0, n.bloom = 0, n.streak = 0;
+    }
     return n;
 }
 
@@ -731,7 +735,7 @@ static inline int wf_id(const wf_page &g)
 {
     return g.on ? wf_pick_id(g) : 0;
 }
-/* what /data/ps5-fg-film-id keeps: the film, negative while OFF (FSR4's file read takes <= 0 as OFF) */
+/* what /data/viceFx/ps5-fg-film-id keeps: the film, negative while OFF (FSR4's file read takes <= 0 as OFF) */
 static inline int wf_file_id(const wf_page &g)
 {
     return g.on ? wf_pick_id(g) : -wf_pick_id(g);
@@ -739,7 +743,7 @@ static inline int wf_file_id(const wf_page &g)
 /* the film ON goes to before any was picked: 59 (the owner's, PROMPT-27.txt) when in the list, else the first */
 #define WF_ID_FIRST 59
 /* owner 12-17: "để cái cinenatural là film 1 nhé" - the film ON goes to first (WF_ID_FIRST) leads the list and is shown as
- * film 1; every other film keeps films.json's order behind it. The id stays (the files, /data/ps5-fg-film-id, the FSR4
+ * film 1; every other film keeps films.json's order behind it. The id stays (the files, /data/viceFx/ps5-fg-film-id, the FSR4
  * block's table and the PC's numbering all go by it): only the place changes, and the number shown is the place */
 static inline void wf_lead_first(wf_entry *e, int n)
 {
@@ -842,7 +846,7 @@ static inline int wfl_live(const wf_page &g)
 {
     return g.lon && wfl_index(g, g.lnum) >= 0 ? g.lnum : 0;
 }
-/* what /data/ps5-fg-lens-id keeps: the lens, negative while OFF */
+/* what /data/viceFx/ps5-fg-lens-id keeps: the lens, negative while OFF */
 static inline int wfl_file_id(const wf_page &g)
 {
     return g.lon ? g.lnum : -g.lnum;
@@ -1708,7 +1712,7 @@ static inline void wf_publish(const wf_page &g)
 static const char *const WF_H_FILM_LOOK =
     "Off while a Look is on: one at a time. Your film is kept.\nSet Look to OFF (below) and it is back.";
 static const char *const WF_H_NONE =
-    "No film tables on this console: copy films.json and the .f33\nfiles into /data/ps5-fg-film/, then open this page again.";
+    "No film tables on this console: copy films.json and the .f33\nfiles into /data/viceFx/ps5-fg-film/, then open this page again.";
 static const char *const WF_H_STR = "How much of the film\u2019s colour goes in, 30 to 100 %.\nAt once. Square: the lens rows.";
 static const char *const WF_H_CON =
     "The film\u2019s own contrast: 100 % as graded. Less keeps more of\nthe game\u2019s HDR light; 0 %: the colour only. At once.";
@@ -1732,7 +1736,7 @@ static const char *const WF_H_GRAINHL_NA = "Only with Film grain at EVEN, FINE t
 static const char *const WF_H_INPUT =
     "The curve the picture goes into the film with. SRGB: deeper\nshadows. NEUTRAL: lighter shadows. Films 1 to 49 only.";
 static const char *const WF_H_INPUT_NONE =
-    "No Neutral table for this film on this console: SRGB is\nused. Copy the .n33 files into /data/ps5-fg-film/.";
+    "No Neutral table for this film on this console: SRGB is\nused. Copy the .n33 files into /data/viceFx/ps5-fg-film/.";
 static const char *const WF_H_BLOOM =
     "A soft glow of the bright parts, white; film ON or OFF.\nLAB: film-lab\u2019s, in the lights\u2019 own colour. At once.";
 static const char *const WL_H_STREAK =
@@ -1765,7 +1769,7 @@ static inline void wf_pill_cut(char *p)
 /* the lens rows' texts (THIET-KE-WMENU2.md 6.2). A name from list.tsv goes on a pill in the pill face's signs (capitals;
  * any other sign a space), in a help in plain ASCII (any other byte a space), cut to the help's width */
 static const char *const WFL_H_NOFILE =
-    "No lens file on this console: copy list.tsv and windylens.wld\ninto /data/ps5-fg-lens/, then open this page again.";
+    "No lens file on this console: copy list.tsv and windylens.wld\ninto /data/viceFx/ps5-fg-lens/, then open this page again.";
 static const char *const WFL_H_ANA =
     "An anamorphic in front of the lens: tall oval bokeh. The\ngame\u2019s field of view stays. At once.";
 static const char *const WFL_H_AMT =
@@ -1810,7 +1814,7 @@ static const char *const WFC_H_MODE =
 static constexpr char WFC_H_PRESET[] =
     "Which car gloss is in use now. A preset sets the mode and\nputs its numbers in the rows below. Kept across launches.";
 static constexpr char WFC_H_PPARAMS[] =
-    "/data/ps5-fg-cargloss-params is there: its numbers win.\nRemove it to pick a preset. Glossy cars still turns it off.";
+    "/data/viceFx/ps5-fg-cargloss-params is there: its numbers win.\nRemove it to pick a preset. Glossy cars still turns it off.";
 static constexpr char WFC_H_INI[] =
     "ps5-cargloss.ini gives this mode\u2019s numbers (Car preset INI).\nChange a row to use the menu\u2019s numbers instead (Custom).";
 static const char *const WFC_H_AMT =
@@ -1823,9 +1827,9 @@ static const char *const WFC_H_METAL =
     "How much of the paint colour turns into coloured reflection,\nas metallic paint: higher is deeper, darker, shinier paint.";
 static const char *const WFC_H_REACH =
     "How rough a surface can be and still take the gloss. At the\nwidest, tyres and rubber may shine too.";
-static const char *const WFC_H_KILL = "/data/ps5-fg-cargloss-off is there: Off.\nRemove it to use this row.";
+static const char *const WFC_H_KILL = "/data/viceFx/ps5-fg-cargloss-off is there: Off.\nRemove it to use this row.";
 static const char *const WFC_H_NOSTATE = "Car gloss could not start this session.\nSee ps5-cargloss.txt for why.";
-static const char *const WFC_H_PARAMS = "/data/ps5-fg-cargloss-params is there: its numbers win.\nThis value is kept for when it is gone.";
+static const char *const WFC_H_PARAMS = "/data/viceFx/ps5-fg-cargloss-params is there: its numbers win.\nThis value is kept for when it is gone.";
 /* O17 (THIET-KE-EV-1218.md 6) */
 static constexpr char WFX_H_EV[] = /* an array: no pointer stored (O17, the module's last page) */
     "Live brightness of the picture in EV, film ON or OFF.\nThe HUD stays. 0.0 is the game\u2019s own. Applies at once.";

@@ -4,7 +4,7 @@
  * there), no console code: the rows' files and their values, one lens taken out of windylens.wld, its table baked, the
  * last pass's word. Host-tested: tests/run_wl_lens_test.sh.
  *
- * PRIVATE: windylens.wld (and list.tsv) are read from /data/ps5-fg-lens/ at run time. Never compiled in, committed or
+ * PRIVATE: windylens.wld (and list.tsv) are read from /data/viceFx/ps5-fg-lens/ at run time. Never compiled in, committed or
  * released; no lens name or number of the file is in this code.
  *
  * The last pass needs rows 128-130 of a lens's table only (3 072 bytes, wl_glass.glsl WL_CURVES_ONLY). The worker keeps
@@ -15,7 +15,7 @@
 #include "wl_glass.h"
 #include <stddef.h>
 
-#define WL_DIR "/data/ps5-fg-lens"
+#define WL_DIR "/data/viceFx/ps5-fg-lens"
 #define WL_FILE WL_DIR "/windylens.wld"
 /* trioplan (notes-2/trioplan FABLE-TRIOPLAN-DESIGN.md 3.1-3.2): the extra lenses' file, PRIVATE as windylens.wld (made
  * by a private tool, never in a repository): the same WLD1 format, its own curve length. Lens number n >= WL_X_BASE is
@@ -33,9 +33,9 @@ static inline uint32_t wl_x_rec(int lens, bool extra)
 {
     return extra ? (uint32_t)(lens - WL_X_BASE + 1) : (uint32_t)lens;
 }
-#define WL_FLAG_ID "/data/ps5-fg-lens-id"   /* the lens: its number in list.tsv, 1..n ON; <= 0 OFF (the menu keeps it negative) */
-#define WL_FLAG_ANA "/data/ps5-fg-lens-ana" /* the anamorphic over it, x 100: 100 (none), 133, 150, 180, 200 */
-#define WL_FLAG_AMT "/data/ps5-fg-lens-amt" /* how much of the lens, %: 25, 50, 75, 100, 150, 200 */
+#define WL_FLAG_ID "/data/viceFx/ps5-fg-lens-id"   /* the lens: its number in list.tsv, 1..n ON; <= 0 OFF (the menu keeps it negative) */
+#define WL_FLAG_ANA "/data/viceFx/ps5-fg-lens-ana" /* the anamorphic over it, x 100: 100 (none), 133, 150, 180, 200 */
+#define WL_FLAG_AMT "/data/viceFx/ps5-fg-lens-amt" /* how much of the lens, %: 25, 50, 75, 100, 150, 200 */
 #define WL_ANA_DEF 100
 #define WL_AMT_DEF 100
 #define WL_AMT_MIN 25

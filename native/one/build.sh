@@ -5,7 +5,7 @@
 #   VARIANT=60: ps5-fg-60.elf, 30->60 with Lossless Scaling only - the exact module of the proven m3b3c.elf
 #     9ee710a7 (HANDOFF item 38; vk.bin c413daa6 = 8377191b with its internal /data names and one log string rewritten to ps5 in place (same lengths), extracted to one/v60/vk.bin, then (f7d27026 -> c413daa6) its reg_shared magic changed to the new REG_MAGIC, 8 bytes in place), run with the game at 30 (no 40 fps patch)
 #   TESTER=1 (either variant): <name>-tester.elf for other consoles - no Lossless.dll inside (the player copies their own
-#     Lossless Scaling 3.2.2.0 Lossless.dll to /data/ps5-lsfg; checked before anything else). All builds check the
+#     Lossless Scaling 3.2.2.0 Lossless.dll to /data/viceFx/ps5-lsfg; checked before anything else). All builds check the
 #     game's code fingerprint (fingerprint.h) before the launch hook writes anything (HANDOFF item 57).
 #   NODLL=1 (either variant): no Lossless.dll inside, nothing else changed (the FSR4 fork's builds, whose module never
 #     reads it: toolchain/fsr4/build-f1-wsl.sh). The output is refused if a Windows PE image is found in it.
@@ -128,9 +128,24 @@ fi
 # CONTROL=1: a diagnostic - the launch hook and the world wait only: no display buffers of ours (NBUF=0), no late
 # allocation, no module. Tells whether the game survives the hook itself and what it allocates.
 if [ "${CONTROL:-0}" = 1 ]; then OUT="${OUT%.elf}-control.elf"; DEFS="$DEFS -DONE_CONTROL=1 -DNBUF=0 -DNO_LATE_ALLOC=1"; fi
+# TEST_DEFS: extra -D for a test build only, e.g. TEST_DEFS=-DGT_SHOWN=1 (the game's Graphics tab, gfxtab.inc)
+if [ -n "${TEST_DEFS:-}" ]; then DEFS="$DEFS $TEST_DEFS"; echo "test build: $TEST_DEFS"; fi
 rm -f "$HERE/$OUT"
-"$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 $DEFS -I"$M2R" -I"$M3" -I"$M2" -o "$HERE/$OUT" \
-  "$HERE/ps5fg.c" "$HERE/part_m2inj.c" "$HERE/part_m3b3c.c" "$VKO" ${DLLO[@]+"${DLLO[@]}"} \
+# LSFG 3.3 (12-21): Lossless Scaling 3.3.0.0's DLL has DXBC shaders only; the loader translates them to SPIR-V with
+# vkd3d-shader (third_party/vkd3d-shader, LGPL-2.1+, its DXBC -> SPIR-V part) into the cache the module reads
+# (native/dxbc2spv). Built apart: vkd3d's own code is not held to -Werror.
+D2S_DIR="$(cd "$HERE/../dxbc2spv" && pwd)"
+. "$D2S_DIR/sources.sh"
+D2S_O="$HERE/d2s-obj"; rm -rf "$D2S_O"; mkdir -p "$D2S_O"
+D2S_OBJS=()
+for f in "${D2S_SRCS[@]}" "$D2S_DIR/lsfg_cache.c"; do
+  o="$D2S_O/$(basename "$f" .c).o"
+  "$SDK/bin/prospero-clang" -O2 -w -c $D2S_CFLAGS -o "$o" "$f" 2>&1 | grep -v 'no version information' || true
+  test -s "$o" || { echo "BUILD FAILED: $f"; exit 1; }
+  D2S_OBJS+=("$o")
+done
+"$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 $DEFS -I"$M2R" -I"$M3" -I"$M2" -I"$D2S_DIR" -o "$HERE/$OUT" \
+  "$HERE/ps5fg.c" "$HERE/part_m2inj.c" "$HERE/part_m3b3c.c" "$VKO" ${DLLO[@]+"${DLLO[@]}"} "${D2S_OBJS[@]}" \
   2>&1 | grep -v 'no version information' || true
 test -s "$HERE/$OUT" || { echo "BUILD FAILED: $OUT"; exit 1; }
 if [ "$NODLL" = 1 ] && grep -aqF 'This program cannot be run in DOS mode' "$HERE/$OUT"; then

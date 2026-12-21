@@ -61,4 +61,8 @@ std::string FindLosslessDll(const std::string& folder);
 LosslessStatus ParseShaderModules(std::span<const u8> image, ShaderModules& out_modules);
 // The same from a file. `out_size` is the file's size (0 when it could not be read).
 LosslessStatus LoadShaderModules(const std::string& path, ShaderModules& out_modules, u64* out_size = nullptr);
+// ViceFX: the DLL in `first` (case as FindLosslessDll), else in `second`; `second`/Lossless.dll when neither has one.
+std::string FindLosslessDllAny(const std::string& first, const std::string& second);
+// ViceFX: true when the last LoadShaderModules took the SPIR-V from the loader's cache (a DLL without SPIR-V, 3.3).
+bool ShadersFromCache();
 } // namespace lsfg

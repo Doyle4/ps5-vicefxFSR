@@ -3,10 +3,10 @@
  * The picture exactly as it went to the screen: the game's frame with its HUD, FSR4 and its Sharpness / Color, the frame
  * generation's frame when it is one, and our menu, stats overlay and banner as they were blended in. Asked from the PC
  * by making a switch on the console (ftpsrv, over .3):
- *   /data/ps5-fg-shot        the next frame shown, real or generated
- *   /data/ps5-fg-shot-real   the next real frame
- *   /data/ps5-fg-shot-gen    the next generated frame (none in 2 s: refused)
- *   /data/ps5-fg-shot-nostage  (a test) never borrow staging: write straight from the pinned buffer
+ *   /data/viceFx/ps5-fg-shot        the next frame shown, real or generated
+ *   /data/viceFx/ps5-fg-shot-real   the next real frame
+ *   /data/viceFx/ps5-fg-shot-gen    the next generated frame (none in 2 s: refused)
+ *   /data/viceFx/ps5-fg-shot-nostage  (a test) never borrow staging: write straight from the pinned buffer
  * A switch counts when it APPEARS; the payload removes it when the shot is over (taken or refused), so making it again
  * takes another. One with the game's start is removed unread.
  *
@@ -22,16 +22,16 @@
  * writes the file straight from the pinned buffer and lets it go after. The allocator's own blocks are left alone (the
  * LSFG-beside-FSR4 design keeps them). While staged, a new FSR4 chain waits to be built (fsr4_f4.inc F4P_NONE).
  *
- * Out: /data/ps5-fg-compare/<stamp>-shot/00-shot-<real|gen>.raw (64KB_R_X, as shown) + manifest.txt in F4k's format
- * (set=shot), and /data/ps5-framegen-logs/ps5-shot-last.txt (one line after every request, taken or refused) for the PC
+ * Out: /data/viceFx/ps5-fg-compare/<stamp>-shot/00-shot-<real|gen>.raw (64KB_R_X, as shown) + manifest.txt in F4k's format
+ * (set=shot), and /data/viceFx/ps5-framegen-logs/ps5-shot-last.txt (one line after every request, taken or refused) for the PC
  * to wait on: ps5-fsr4-lite p2/ps5/f4k_compare.py shot [any|real|gen]. */
 
-#define F4V_SW_ANY "/data/ps5-fg-shot"
-#define F4V_SW_REAL "/data/ps5-fg-shot-real"
-#define F4V_SW_GEN "/data/ps5-fg-shot-gen"
-#define F4V_SW_NOSTAGE "/data/ps5-fg-shot-nostage"
-#define F4V_LAST "/data/ps5-framegen-logs/ps5-shot-last.txt"
-#define F4V_STATUS "/data/ps5-fg-status.txt"
+#define F4V_SW_ANY "/data/viceFx/ps5-fg-shot"
+#define F4V_SW_REAL "/data/viceFx/ps5-fg-shot-real"
+#define F4V_SW_GEN "/data/viceFx/ps5-fg-shot-gen"
+#define F4V_SW_NOSTAGE "/data/viceFx/ps5-fg-shot-nostage"
+#define F4V_LAST "/data/viceFx/ps5-framegen-logs/ps5-shot-last.txt"
+#define F4V_STATUS "/data/viceFx/ps5-fg-status.txt"
 #define F4V_TAKE_TIMEOUT_NS 2000000000ull   /* armed this long with no frame of the kind asked: refused */
 #define F4V_WRITER_WARN_NS 10000000000ull   /* taken this long and not written: said once (still waited for) */
 
@@ -147,7 +147,7 @@ static void f4v_clear_switches(void)
 static void f4v_refuse(const char *why)
 {
     F4L("F4v: shot %u refused: %s\n", g_f4v.n, why);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "F4v: screenshot %u refused: %s\n", g_f4v.n, why);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "F4v: screenshot %u refused: %s\n", g_f4v.n, why);
     f4v_last("n=%u t=%s ok=0 why=%s", g_f4v.n, g_f4v.stamp[0] ? g_f4v.stamp : "-", why);
     f4v_clear_switches();
 }
@@ -499,7 +499,7 @@ static void f4v_finish(void)
              (unsigned long long)(g_f4v.write_ns / 1000000ull), skips, gw, (double)g_f4v.kfree0 / 1048576.0,
              (double)kfree1 / 1048576.0, ok ? "" : " - SHORT WRITE", g_f4v.dir);
     F4L("%s", line);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "%s", line);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "%s", line);
     if (ok)
         f4v_last("n=%u t=%s ok=1 dir=%s file=%s kind=%s stage=%s pin_ms=%llu write_ms=%llu", g_f4v.n, g_f4v.stamp,
                  g_f4v.dir, base ? base + 1 : g_f4v.file, kind, staged ? "fsr4pool" : "pinned",

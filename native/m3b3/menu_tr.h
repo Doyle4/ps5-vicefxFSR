@@ -110,7 +110,7 @@ static const char *const TR_STATE_NAMES[4] = {"READY", "CLOCK ONLY", "NOT STORY"
 enum
 {
     TR_WHY_READY,
-    TR_WHY_SW_OFF,    /* no /data/ps5-fg-trainer at this launch, none now */
+    TR_WHY_SW_OFF,    /* no /data/viceFx/ps5-fg-trainer at this launch, none now */
     TR_WHY_SW_NEXT,   /* switched on during this launch */
     TR_WHY_SW_GONE,   /* the tick runs, the switch was removed: none at the next launch */
     TR_WHY_NOT_IN,    /* the switch was there, the payload did not put the tick in */
@@ -150,7 +150,7 @@ static const char *const TR_WHY_HELP[TR_WHY_COUNT] = {
 #define TR_H_GOTO1 "Cross: go to the place saved in this slot."
 #define TR_H_GOTO TR_H_GOTO1 "\nThe area loads first, then you stand on the ground."
 #define TR_H_SAVE1 "Cross: save where you stand now in this slot."
-#define TR_H_SAVE TR_H_SAVE1 "\nKept in /data/ps5-fg-tr-slots.txt for all launches."
+#define TR_H_SAVE TR_H_SAVE1 "\nKept in /data/viceFx/ps5-fg-tr-slots.txt for all launches."
 #define TR_H_PLACE1 "Left / Right pick a place, Cross goes there."
 #define TR_H_PLACE TR_H_PLACE1 "\nThe area loads first, then you stand on the ground."
 /* WORLD's Lighting row (tclight.inc): its help by state (tc_switch.h TC_RS_*) */

@@ -65,7 +65,7 @@
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
 #endif
 
-/* ---- the items: each one maps to /data/ps5-fg-* switches (menu.inc). Four pages of them - the main page, Tuning,
+/* ---- the items: each one maps to /data/viceFx/ps5-fg-* switches (menu.inc). Four pages of them - the main page, Tuning,
  * Game patches and Upscaling, each showing only the rows that apply now (md_build_pages) - and one with the players'
  * own XML patches (built at run time, menu.inc). Circle goes back a page, or closes the menu on the main page. ---- */
 enum
@@ -78,7 +78,7 @@ enum
     IT_TUNING,  /* -> the tuning page */
     IT_PATCHES, /* -> the game patches page */
     IT_HUD,     /* tuning */
-    IT_UIMASK,  /* the exact UI masks (mvfg.inc): /data/ps5-fg-nouimask, /data/ps5-fg-uimaskdebug */
+    IT_UIMASK,  /* the exact UI masks (mvfg.inc): /data/viceFx/ps5-fg-nouimask, /data/viceFx/ps5-fg-uimaskdebug */
     IT_SCENE,
     IT_GUARD,
     IT_FLOW,
@@ -95,47 +95,47 @@ enum
     IT_RENDER,  /* upscaling: the render resolution, live */
     IT_UPSCALE, /* the main page: -> the upscaling page */
     IT_UPSCALER, /* upscaling: the upscaler the game uses (MD_UPS_*) */
-    IT_ANTILAG,  /* tuning: Anti-Lag 2-style pre-input pacer (/data/ps5-fg-antilag) */
+    IT_ANTILAG,  /* tuning: Anti-Lag 2-style pre-input pacer (/data/viceFx/ps5-fg-antilag) */
     IT_F4JIT,    /* upscaling, F4 builds only: the sign of FSR4's jitter - both negated (default) / the game's / x / y
-                  * (/data/ps5-fg-fsr4-jit-game, -jit-x, -jit-y) */
+                  * (/data/viceFx/ps5-fg-fsr4-jit-game, -jit-x, -jit-y) */
     IT_F4EXP,    /* upscaling, F4 builds only (F4e; not on a page since v0.9): FSR4's exposure - SMOOTH (i6, default) /
-                  * STEP with a history reset, as up to F4d / SMOOTH F7C / HOLD (/data/ps5-fg-fsr4-exp-step, -exp-f7c,
+                  * STEP with a history reset, as up to F4d / SMOOTH F7C / HOLD (/data/viceFx/ps5-fg-fsr4-exp-step, -exp-f7c,
                   * -exp-hold) */
     IT_F4TAA,    /* upscaling, F4 builds only (F4f, experimental): the game's TAA runs under FSR4 (default) / its
-                  * dispatches are skipped on frames with FSR4's block (/data/ps5-fg-fsr4-skip-taa; fsr4_f4.inc) */
+                  * dispatches are skipped on frames with FSR4's block (/data/viceFx/ps5-fg-fsr4-skip-taa; fsr4_f4.inc) */
     IT_F4LUP,    /* game patches, F4 builds only (F4g): the launch render (BALANCED / FAST / PERF 1116P) goes into the
                   * game's own 1440p post chain, so the game's TAA has an upscale step FSR4 can replace
-                  * (/data/ps5-fg-launch-upscale, next launch; native/one/patches.inc) */
+                  * (/data/viceFx/ps5-fg-launch-upscale, next launch; native/one/patches.inc) */
     IT_F4FG,     /* the main page, F4 builds only (F4i), in the Generator row's place: MOTION frame generation x2 beside
-                  * FSR4 (/data/ps5-fg-f4-fg, next launch; fsr4/fsr4_f4.inc f4fg_build) */
+                  * FSR4 (/data/viceFx/ps5-fg-f4-fg, next launch; fsr4/fsr4_f4.inc f4fg_build) */
     IT_F4K_CMP,  /* upscaling, F4 builds only (F4k): an action row - one shot per upscaler, the camera still
-                  * (fsr4/fsr4_f4k.inc; /data/ps5-fg-compare/) */
+                  * (fsr4/fsr4_f4k.inc; /data/viceFx/ps5-fg-compare/) */
     IT_F4K_FG,   /* upscaling, F4 builds only (F4k): an action row - a real / generated / real set, Frame gen running */
     IT_F4R_KIT,  /* upscaling, F4 builds only (F4r): an action row - the render-switch test set (fsr4/fsr4_f4k.inc s8.85) */
-    IT_TAAMODE,  /* game patches: PS5 Pro, PSSR at 35 % or the game's TAA (/data/ps5-fg-patch-ps5-preset-taa, next launch) */
-    IT_ULKEEP,   /* upscaling: the Upscaling picks kept across launches (/data/ps5-fg-upscale-keep, upscale_live.inc) */
-    IT_LODBIAS,  /* upscaling: the game's texture LOD bias (lod_bias.inc, /data/ps5-fg-lodbias-auto) */
-    IT_FOV,      /* game patches: Field of view (/data/ps5-fg-patch-fov-70 .. -140, next launch; live while the view
+    IT_TAAMODE,  /* game patches: PS5 Pro, PSSR at 35 % or the game's TAA (/data/viceFx/ps5-fg-patch-ps5-preset-taa, next launch) */
+    IT_ULKEEP,   /* upscaling: the Upscaling picks kept across launches (/data/viceFx/ps5-fg-upscale-keep, upscale_live.inc) */
+    IT_LODBIAS,  /* upscaling: the game's texture LOD bias (lod_bias.inc, /data/viceFx/ps5-fg-lodbias-auto) */
+    IT_FOV,      /* game patches: Field of view (/data/viceFx/ps5-fg-patch-fov-70 .. -140, next launch; live while the view
                   * code is in: md_fov_live) */
     IT_WSTORY,   /* game patches: Story Mode Weather Fix (VI-Patch's Weather fix 3.3: the season follows the story
-                  * chapter; /data/ps5-fg-patch-weather-story, next launch; one weather patch at a time with
+                  * chapter; /data/viceFx/ps5-fg-patch-weather-story, next launch; one weather patch at a time with
                   * IT_WEATHER) */
     IT_GFXTAB,   /* upscaling (F4z, from upstream V0.10 TEST 5V): the game's hidden Graphics page as the first tab of its
-                  * Settings menu, Graphics Settings (/data/ps5-fg-patch-gfxtab, gfxtab.inc, next launch) */
+                  * Settings menu, Graphics Settings (/data/viceFx/ps5-fg-patch-gfxtab, gfxtab.inc, next launch) */
     IT_GAMEGFX,  /* upscaling (F4z2 part B): an action row -> the Game graphics page (page 5; md_build_gg_pages) */
-    IT_FAN,      /* tuning (F5f): the custom fan threshold, AUTO / 70..50 C (/data/ps5-fg-fan-<C>, fan_switch.h; the
+    IT_FAN,      /* tuning (F5f): the custom fan threshold, AUTO / 70..50 C (/data/viceFx/ps5-fg-fan-<C>, fan_switch.h; the
                   * payload / auto-launcher writes it to the fan controller, sensors.inc) */
     IT_FGMULT,   /* main, F4 builds (F5g): the generated-frame count in UNLOCK FG 120HZ on the x3 / x4 layout, live -
-                  * DYNAMIC (by the frame rate) / X2 (/data/ps5-fg-f5-nodyn) / X3 (-f5-pin3) / X4 (-f5-pin4) */
+                  * DYNAMIC (by the frame rate) / X2 (/data/viceFx/ps5-fg-f5-nodyn) / X3 (-f5-pin3) / X4 (-f5-pin4) */
     IT_LOOKWORLD, /* tuning (ViceTuner port V2): an action row -> the ORIGINAL GAME SETTINGS page (MD_LK, menu_lk.h) */
-    IT_MENUKEY,   /* tuning (owner 12-13): the buttons that open the menu, menu_key.h's MK_* (/data/ps5-fg-menukey-*,
+    IT_MENUKEY,   /* tuning (owner 12-13): the buttons that open the menu, menu_key.h's MK_* (/data/viceFx/ps5-fg-menukey-*,
                    * live); on Game patches in a build with LSFG while LSFG runs in HDR (md_build_pages) */
     IT_OVLPOS,    /* tuning (owner 12-16): where the stats bar sits - TOP (default) / BOTTOM / AUTO (bottom while OnionHEN
-                   * Mod's bar is set to the top), live (/data/ps5-fg-statbar-bottom, -statbar-auto; menu.inc
-                   * menu_bar_kind); CORNER is shown only (/data/ps5-fg-statbar-old set by hand). On Game patches,
+                   * Mod's bar is set to the top), live (/data/viceFx/ps5-fg-statbar-bottom, -statbar-auto; menu.inc
+                   * menu_bar_kind); CORNER is shown only (/data/viceFx/ps5-fg-statbar-old set by hand). On Game patches,
                    * under Overlay, when Tuning has no room (md_build_pages) */
     IT_ORIGGAME,  /* upscaling (DESIGN-GAMEBLOOM-1219 commit 3): an action row -> ORIGINAL GAME SETTINGS (MD_LK), in the
-                   * place of IT_GAMEGFX; Game graphics is back there instead with /data/ps5-fg-menu-gamegfx */
+                   * place of IT_GAMEGFX; Game graphics is back there instead with /data/viceFx/ps5-fg-menu-gamegfx */
     IT_COUNT
 };
 /* IT_OVLPOS's values (the last one shown only) */
@@ -172,13 +172,13 @@ enum
     F4S_MS_WAIT4K, /* FSR3 picked at Output 4K: no room in the kernel to build it */
     F4S_MS_LIVE,   /* FSR3 runs */
     F4S_MS_FAILED, /* the build failed this session */
-    F4S_MS_OFF,    /* not this session: /data/ps5-fg-f4s-off, the last build did not finish, no diet store */
+    F4S_MS_OFF,    /* not this session: /data/viceFx/ps5-fg-f4s-off, the last build did not finish, no diet store */
     F4S_MS_COUNT
 };
 /* F4t (fsr4/fsr4_f4t.inc, G6_FSR4_LSFG=1): LSFG's state for the Generator row - F4S_MS_*, then two of its own */
 enum
 {
-    MD_F4T_MS_4K = F4S_MS_COUNT, /* LSFG picked at Output 4K with /data/ps5-fg-f4t-no4k: MOTION there */
+    MD_F4T_MS_4K = F4S_MS_COUNT, /* LSFG picked at Output 4K with /data/viceFx/ps5-fg-f4t-no4k: MOTION there */
     MD_F4T_MS_SDR,               /* 10-bit buffers and no usable 10-bit views: MOTION in HDR */
     MD_F4T_MS_COUNT
 };
@@ -229,11 +229,11 @@ enum
 enum
 {
     UPS_OFF,  /* the game's upscaler as shipped: no hook in it (the default) */
-    UPS_TAA,  /* the game's own TAA upscaler, with the live render resolution (/data/ps5-fg-upscaler-taa) */
-    UPS_FSR4, /* FSR4 fork, F4: GAME TAA's machinery + the student chain over its output (/data/ps5-fg-upscaler-fsr4,
+    UPS_TAA,  /* the game's own TAA upscaler, with the live render resolution (/data/viceFx/ps5-fg-upscaler-taa) */
+    UPS_FSR4, /* FSR4 fork, F4: GAME TAA's machinery + the student chain over its output (/data/viceFx/ps5-fg-upscaler-fsr4,
                * fsr4/fsr4_f4.inc); a press reaches it only in a G6_FSR4_F4 build */
-    UPS_FSR4FULL, /* F4c: the same with the teacher chain, FSR4-Lite FP16 (/data/ps5-fg-upscaler-fsr4full) */
-    UPS_PSSR, /* PSSR, kept on a PS5 Pro (/data/ps5-fg-keep-pssr): shown only */
+    UPS_FSR4FULL, /* F4c: the same with the teacher chain, FSR4-Lite FP16 (/data/viceFx/ps5-fg-upscaler-fsr4full) */
+    UPS_PSSR, /* PSSR, kept on a PS5 Pro (/data/viceFx/ps5-fg-keep-pssr): shown only */
     UPS_COUNT
 };
 #ifndef G6_FSR4_F4
@@ -252,7 +252,7 @@ static const char *const MD_UPS_HELP[UPS_COUNT] = {
     "The game’s own TAA upscales from the render resolution\nbelow, until the game closes. OFF: native at once.",
     "FSR4-SOLIZ (the small network) over GAME TAA, for\nthe size pairs it has. Any other: GAME TAA shows.",
     "FSR4 (the full network, FP16): more GPU time. Same\npairs as FSR4-SOLIZ. Any other: GAME TAA shows.",
-    "PSSR, kept on this PS5 Pro (/data/ps5-fg-keep-pssr).\nShown only: it cannot be changed here."};
+    "PSSR, kept on this PS5 Pro (/data/viceFx/ps5-fg-keep-pssr).\nShown only: it cannot be changed here."};
 /* a Pro's Upscaler row (IT_TAAMODE shown as "Upscaler"): PSSR 35% or GAME TAA, changed at the next launch */
 static const char *const MD_UPS_PRO_NEXT_HELP[2] = {
     "PSSR 35% at the next launch: restart the game to apply.\nGAME TAA runs until then.",
@@ -267,7 +267,7 @@ static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
 /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling; F4z2 part B: 5 Game graphics, 6 Shadows,
  * 7 Lighting, 8 Draw distance, 9 Effects and water (MD_GG, md_build_gg_pages); F4z3: 10 Textures, 11 Post and more
- * (the full list: reached only with /data/ps5-fg-patch-gamegfx-full); ORIGINAL GAME SETTINGS: MD_LK (12); the Trainer: MD_TR (13)
+ * (the full list: reached only with /data/viceFx/ps5-fg-patch-gamegfx-full); ORIGINAL GAME SETTINGS: MD_LK (12); the Trainer: MD_TR (13)
  * and, round 2 (THIET-KE-TRAINER2.md 3.1), its four pages PLAYER, WEAPONS, VEHICLE, WORLD (14..17), opened from its
  * first four rows; the VI-Patch page: 18 its hub, 19 a group, the built-in entries or the new ones (MD_VP / MD_VPG,
  * md_vp_build; reached from page 3's first row) */
@@ -285,13 +285,17 @@ static const char *const MD_RENDER_OFF_HELP =
 #ifndef MD_GFXTAB_ROW
 #define MD_GFXTAB_ROW 0
 #endif
+/* seriess-rt: Game graphics beside Original game on the Upscaling page (0: the DESIGN-GAMEBLOOM-1219 one-row choice) */
+#ifndef MD_GAMEGFX_BESIDE
+#define MD_GAMEGFX_BESIDE 1
+#endif
 #define MD_PAGES 25 /* + 20: WINDYLIGHTING (wf_menu.h MD_WF; Square from any page), 22: ADVANCED · FILM (MD_WA), 21:
                      * ADVANCED · LENS (MD_WL), 23: ADVANCED · EXTRA (MD_WX, LENSFX) and 24: ADVANCED · CARS (MD_WC,
                      * car gloss), Square round them */
 #define MD_MAX_ITEMS 10 /* rows on a page, at most (F4r: the upscaling page's ninth, 72 px a row; the merge of v0.9: the game patches page's tenth in F4 builds, 64 px a row) */
 #define MD_MAX_VALS 16
 /* V1 (THIET-KE-VICETUNER-PORT.md 3.1): the Field of view row's values as percents, one switch each
- * (/data/ps5-fg-patch-fov-<pct>, native/one/patches.inc); PCTAB P9 (THIET-KE-PCTAB-1217.md 1.3): the PC's eight, 100 %
+ * (/data/viceFx/ps5-fg-patch-fov-<pct>, native/one/patches.inc); PCTAB P9 (THIET-KE-PCTAB-1217.md 1.3): the PC's eight, 100 %
  * in OFF's place - no switch, the view as shipped (MD_FOV_GAME). The view code (VI-Patch's view cave, our make_xml.py fov())
  * reads its percent from a live word in the game's data (VI-Patch's payload writes it; 0 without it), else from the
  * launch word the entry applied at launch wrote, else 100. So once the code is in, the row changes the view at once by
@@ -308,7 +312,7 @@ static inline bool md_fov_on(int pick)
     return pick >= 0 && pick < MD_FOV_NVALS && MD_FOV_PCT[pick] != 100;
 }
 /* the switches -> the pick (menu.inc menu_read_values): none = 100 %; more than one set by hand shows the widest, as
- * before. on(pct): /data/ps5-fg-patch-fov-<pct> is there */
+ * before. on(pct): /data/viceFx/ps5-fg-patch-fov-<pct> is there */
 template <class F> static inline int md_fov_from_switches(F on)
 {
     for (int k = MD_FOV_NVALS - 1; k >= 0; k--)
@@ -405,11 +409,11 @@ static const md_item MD_IT[IT_COUNT] = {
     /* F4i; F5: ON X3; F5d: ON X4; help: MD_F4FG_HELP / MD_F5_X3_HELP / MD_F5_X4_HELP (md_page_set) */
     {"✦", "Frame gen", 4, {"OFF", "ON", "ON X3", "ON X4"}, ""},
     {"◉", "Capture comparison", 0, {}, /* F4k; help: the last run's result once there is one (md_page_set) */
-     "Stand still. Shoots each upscaler in turn (~30 s),\nthen restores your pick. Files: /data/ps5-fg-compare."},
+     "Stand still. Shoots each upscaler in turn (~30 s),\nthen restores your pick. Files: /data/viceFx/ps5-fg-compare."},
     {"◉", "Capture frame gen set", 0, {},
      "Keep moving: after 3 s saves real, generated, real.\nNeeds Frame gen ON this session."},
     {"◉", "Capture render-switch test", 0, {}, /* F4r; help: the last run's result once there is one (md_page_set) */
-     "Stand still ~3 min: switches Render and resets the game,\nthen restores your pick. Files: /data/ps5-fg-compare."},
+     "Stand still ~3 min: switches Render and resets the game,\nthen restores your pick. Files: /data/viceFx/ps5-fg-compare."},
     {"✦", "Pro mode", 2, {"PSSR 35%", "GAME TAA"}, /* a Pro's Upscaler row (md_build_pages) */
      "PSSR 35%: sharpest; small dots can flicker on foliage\nagainst bright sky. GAME TAA: none, softer. Next launch."},
     {"↻", "Keep after restart", 2, {"OFF", "ON"},
@@ -477,7 +481,7 @@ static const char *const MD_RCAS_F4_OFF_HELP =
 /* F6g (owner 12-12): the row reads OFF / ON - its value keeps the layout (1 ON, 2 ON X3, 3 ON X4: the switches, the
  * help below; the Multiplier row raises it for FSR3, menu.inc) and every ON value shows what runs now: [f4fg_mult];
  * 5: MOTION / FSR3 refuse the render (above what pass 0 takes down - 2560x1440 beside FSR4 - or any render above
- * 1080P with /data/ps5-fg-nodown; mvfg.inc fg_render_size, fg_down.h): no generated frames */
+ * 1080P with /data/viceFx/ps5-fg-nodown; mvfg.inc fg_render_size, fg_down.h): no generated frames */
 static const char *const MD_F4FG_ON_NAMES[6] = {"ON", "ON", "ON X2", "ON X3", "ON X4", "ON: NEEDS 1080P"};
 /* a press: OFF from any ON; from OFF, ON at the layout it had (last_on 1..3), else 1 */
 static inline int md_f4fg_press(int cur, int last_on)
@@ -522,7 +526,7 @@ static const char *const MD_MODE_FG_HELP[6] = {
     "No generated frames at a 60 Hz output. With Frame gen:\nMode UNLOCK FG 120HZ. No 30 fps cap, at once.",
     "No generated frames. The game’s own 30 fps.\nThe frame rate: at the next launch.",
     "Your /data switches make a mix no mode stands for.\nLeft / right picks a mode."};
-/* F5 (THIET-KE-F5-X3-FSR3.md S6): the Frame gen row at ON X3 (/data/ps5-fg-f4-x3, next launch) - [the x3 layout runs
+/* F5 (THIET-KE-F5-X3-FSR3.md S6): the Frame gen row at ON X3 (/data/viceFx/ps5-fg-f4-x3, next launch) - [the x3 layout runs
  * this session] - and, while it runs, the Mode row's first slot: upstream's 40→120 (40 real + 2 generated), by FSR3.
  * Without x3 that slot keeps its name 40 LOCK 120HZ: the lock at 40 on a 120 Hz screen, no generated frames */
 static const char *const MD_F5_X3_HELP[2] = {
@@ -531,7 +535,7 @@ static const char *const MD_F5_X3_HELP[2] = {
 static const char *const MD_F5_MODE_NAME = "40→120";
 static const char *const MD_F5_MODE_HELP =
     "40 real fps, 2 generated after each (Generator FSR3):\n120 Hz output. With MOTION: 40 real fps, none generated.";
-/* F5d (THIET-KE-F5D-X4.md S7): the Frame gen row at ON X4 (/data/ps5-fg-f4-x4, next launch; it clears ON X3's switch
+/* F5d (THIET-KE-F5D-X4.md S7): the Frame gen row at ON X4 (/data/viceFx/ps5-fg-f4-x4, next launch; it clears ON X3's switch
  * and ON X3 clears it) - [0] at the next launch; [1] the x4 layout runs this session; [2] ON X4 was there at this
  * launch and did not fit in memory (x3, else x2 runs: the FSR4 log's "F5: x4 asked" line says how much was missing);
  * [3] Output 4K runs now - x2 only there (the owner's rule, 12-11): ON X4 holds Output at 1440P from the next launch.
@@ -557,21 +561,21 @@ static const char *const MD_GEN_F4_FSR3_HELP[F4S_MS_COUNT] = {
     "FSR3: pick it at Output 1440P once, or restart (no\nroom to build it at 4K). MOTION until then.",
     "AMD FidelityFX FSR 3.1: optical flow + interpolation,\nthe lighter generator beside FSR4. Live.",
     "FSR3 could not start this session (the FSR4 log says\nwhy). MOTION runs; it tries at the next launch.",
-    "FSR3 is off this session (/data/ps5-fg-f4s-off, or\nits last build did not finish). MOTION runs."};
+    "FSR3 is off this session (/data/viceFx/ps5-fg-f4s-off, or\nits last build did not finish). MOTION runs."};
 static const char *const MD_GEN_F4_MOTION_HELP =
     "MOTION: the game’s motion vectors. FSR3: AMD FSR 3.1\noptical flow + interpolation, lighter. Live.";
 static const char *const MD_GEN_F4_LSFG_HELP =
     "LSFG is not in the FSR4 build: MOTION runs.\nLeft / right picks MOTION or FSR3.";
 #if G6_FSR4_LSFG
-/* F4t: LSFG offered in the Generator row (F8: always, unless /data/ps5-fg-f4t-off) - [F4S_MS_*, MD_F4T_MS_*] while it is picked */
+/* F4t: LSFG offered in the Generator row (F8: always, unless /data/viceFx/ps5-fg-f4t-off) - [F4S_MS_*, MD_F4T_MS_*] while it is picked */
 static const char *const MD_GEN_F4T_HELP[MD_F4T_MS_COUNT] = {
     "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
     "LSFG is being built: a few seconds without\ngenerated frames. MOTION runs until then.",
     "LSFG: no room to build it now. Leave it picked\nand restart the game. MOTION runs meanwhile.",
     "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
-    "LSFG could not start: is Lossless.dll in\n/data/ps5-lsfg? MOTION runs (the log says why).",
+    "LSFG could not start: is Lossless.dll in\n/data/viceFx/ps5-lsfg? MOTION runs (the log says why).",
     "LSFG cannot run this session (the FSR4 log says\nwhy). MOTION runs.",
-    "LSFG held at 1440P (/data/ps5-fg-f4t-no4k):\nMOTION runs at 4K, LSFG at 1440P.",
+    "LSFG held at 1440P (/data/viceFx/ps5-fg-f4t-no4k):\nMOTION runs at 4K, LSFG at 1440P.",
     "LSFG needs SDR on this console: its 10-bit path\nfailed. MOTION runs in HDR."};
 /* F4W S3: the same states in an LSFG session without MOTION (md_state.gen_lean): real frames where MOTION ran */
 static const char *const MD_GEN_F4T_LEAN_HELP[MD_F4T_MS_COUNT] = {
@@ -579,9 +583,9 @@ static const char *const MD_GEN_F4T_LEAN_HELP[MD_F4T_MS_COUNT] = {
     "LSFG is being built: a few seconds without\ngenerated frames. Real frames only until then.",
     "LSFG: no room to build it this session. Restart\nthe game. Real frames only meanwhile.",
     "Lossless Scaling’s LSFG 3.1: from the picture alone,\nno motion vectors. The HUD may smear. Live.",
-    "LSFG could not start: is Lossless.dll in\n/data/ps5-lsfg? Real frames only this session.",
+    "LSFG could not start: is Lossless.dll in\n/data/viceFx/ps5-lsfg? Real frames only this session.",
     "LSFG cannot run this session (the FSR4 log says\nwhy). Real frames only: no MOTION this session.",
-    "LSFG held at 1440P (/data/ps5-fg-f4t-no4k):\nreal frames only at 4K, LSFG at 1440P.",
+    "LSFG held at 1440P (/data/viceFx/ps5-fg-f4t-no4k):\nreal frames only at 4K, LSFG at 1440P.",
     "LSFG needs SDR on this console: real frames only\nin HDR. Pick FSR3 or MOTION and restart."};
 #endif
 static const char *const MD_GEN_F4_OFF_HELP =
@@ -695,7 +699,7 @@ struct md_state
      * change switched a VI-Patch pick off, and that row's help saying so; -1 none */
     int vp_note_item = -1;
     const char *vp_note_help = nullptr;
-    /* DESIGN-GAMEBLOOM-1219 commit 3: /data/ps5-fg-menu-gamegfx at this launch - Upscaling shows Game graphics (MD_GG)
+    /* DESIGN-GAMEBLOOM-1219 commit 3: /data/viceFx/ps5-fg-menu-gamegfx at this launch - Upscaling shows Game graphics (MD_GG)
      * again instead of Original game (the page has no room for both) */
     bool gamegfx_row = false;
 };
@@ -705,7 +709,7 @@ static inline int md_gen_mult(const md_state &s)
     return s.gen_run >= 0 ? s.gen_run : s.v[IT_GEN];
 }
 /* the Generator row's press in an FSR4 build (menu.inc): MOTION <-> FSR3, LSFG stepped over (it is not beside FSR4);
- * F4t, LSFG offered (/data/ps5-fg-f4t-on): MOTION -> FSR3 -> LSFG and back - FSR3 before LSFG, for passing over LSFG
+ * F4t, LSFG offered (/data/viceFx/ps5-fg-f4t-on): MOTION -> FSR3 -> LSFG and back - FSR3 before LSFG, for passing over LSFG
  * would start its build. n: the row's values (3 with FSR3, 2 without); cur outside them: an end */
 static inline int md_f4_gen_next(int cur, int d, int n, bool lsfg_offered)
 {
@@ -832,7 +836,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
                       : run != pk     ? MD_GEN_NEXT_HELP[pk][run]
                       : v == GEN_FSR3 ? MD_GEN_F4_FSR3_HELP[s.f4s_gen >= 0 && s.f4s_gen < F4S_MS_COUNT ? s.f4s_gen : 0]
 #if G6_FSR4_LSFG
-                      : v == GEN_LSFG && s.f4t_gen >= 0 /* F4t: offered (/data/ps5-fg-f4t-on) */
+                      : v == GEN_LSFG && s.f4t_gen >= 0 /* F4t: offered (/data/viceFx/ps5-fg-f4t-on) */
                           ? (s.gen_lean ? MD_GEN_F4T_LEAN_HELP : MD_GEN_F4T_HELP)[s.f4t_gen < MD_F4T_MS_COUNT ? s.f4t_gen : 0]
 #endif
                       : v == GEN_LSFG ? MD_GEN_F4_LSFG_HELP
@@ -934,7 +938,7 @@ static void md_build_pages(const md_state &s)
     static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES}; /* WMENU3 L1 */
     /* no Launch resolution row (2026-12-04): the game launches at its own size and RENDER RESOLUTION (Upscaling)
      * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
-     * away. /data/ps5-fg-profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
+     * away. /data/viceFx/ps5-fg-profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
      * when it writes the settings. */
     static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
 #endif
@@ -997,12 +1001,18 @@ static void md_build_pages(const md_state &s)
     if (MD_GFXTAB_ROW)
         up[m++] = IT_GFXTAB; /* F4z: the game's Graphics page in its Settings menu (next launch); all39d: hidden */
     /* DESIGN-GAMEBLOOM-1219 commit 3 (owner 12-19): Original game -> ORIGINAL GAME SETTINGS in the place of F4z2 part
-     * B's Game graphics (pages 5-11, their switches and files untouched); /data/ps5-fg-menu-gamegfx brings it back */
-    up[m++] = s.gamegfx_row ? IT_GAMEGFX : IT_ORIGGAME; /* 7 + 3 = 10 rows at most here */
+     * B's Game graphics (pages 5-11, their switches and files untouched); /data/viceFx/ps5-fg-menu-gamegfx brings it back */
+    /* seriess-rt: with the Graphics menu row hidden, Game graphics (Series S / Series S low presets, the RT rows) is
+     * back in its place, before Original game - the same row count as before all39d. /data/viceFx/ps5-fg-menu-gamegfx (or
+     * the Graphics menu row shown) keeps the one-row choice of DESIGN-GAMEBLOOM-1219 */
+    if (MD_GAMEGFX_BESIDE && !MD_GFXTAB_ROW && !s.gamegfx_row)
+        up[m++] = IT_GAMEGFX, up[m++] = IT_ORIGGAME;
+    else
+        up[m++] = s.gamegfx_row ? IT_GAMEGFX : IT_ORIGGAME; /* 7 + 3 = 10 rows at most here */
     /* F4k: the comparison capture's action rows. The F4c / F4e test rows (FSR4 jitter, FSR4 exposure) left the page at
      * the merge of v0.9 to make room for Texture detail and Keep after restart: their defaults stay, and their switches
-     * (/data/ps5-fg-fsr4-jit-*, -exp-step) work. F5e (owner, 2026-12-11): Game TAA under FSR4 (F4f, RUN / SKIP,
-     * /data/ps5-fg-fsr4-skip-taa) is back on the page so its state shows; it takes the place of F4r's render-switch
+     * (/data/viceFx/ps5-fg-fsr4-jit-*, -exp-step) work. F5e (owner, 2026-12-11): Game TAA under FSR4 (F4f, RUN / SKIP,
+     * /data/viceFx/ps5-fg-fsr4-skip-taa) is back on the page so its state shows; it takes the place of F4r's render-switch
      * test row (IT_F4R_KIT, a three-minute developer capture: the page holds MD_MAX_ITEMS rows) */
     /* as many as fit: a Pro in TAA mode has one row more */
     static const int f4rows[3] = {IT_F4TAA, IT_F4K_CMP, IT_F4K_FG};
@@ -1020,7 +1030,7 @@ static inline int md_row_of(int page, int id)
 }
 
 /* ---- F4z2 part B: the Game graphics pages (ps5-fsr4-lite THIET-KE-F4Z2-SERIES-S.md v2 B5; critique 2 M1, M5, M6,
- * n8-n12). Page 5: Game graphics OFF / ON (/data/ps5-fg-patch-gamegfx), Graphics preset GAME / SERIES S / SERIES S LOW
+ * n8-n12). Page 5: Game graphics OFF / ON (/data/viceFx/ps5-fg-patch-gamegfx), Graphics preset GAME / SERIES S / SERIES S LOW
  * (patch-seriess / patch-seriess-low), the four pages, Reset own choices. Pages 6-9: a row for each member of
  * seriess_rows.h on that page; its choices are PRESET (no own line: the preset's value, or the game's with no preset),
  * GAME (an own line at the game's own value: kept whatever the preset) and the row's values below the game's - lower
@@ -1056,7 +1066,7 @@ enum
 /* what the page knows, by priority (md_gg_state) */
 enum
 {
-    MD_GG_S_OFF,     /* /data/ps5-fg-patch-seriess-off */
+    MD_GG_S_OFF,     /* /data/viceFx/ps5-fg-patch-seriess-off */
     MD_GG_S_GGOFF,   /* Game graphics OFF */
     MD_GG_S_PRO,     /* a PS5 Pro (or a console not known) without patch-seriess-pro: nothing is written */
     MD_GG_S_BIG,     /* the file is over GG_MAX_BYTES: not used, not written */
@@ -1068,8 +1078,8 @@ enum
 /* read twice a second by the worker (menu.inc mgg_poll), compared whole: zero it before filling */
 struct md_gg_live
 {
-    bool off;   /* /data/ps5-fg-patch-seriess-off */
-    bool allow; /* a base PS5, or /data/ps5-fg-patch-seriess-pro (seriess.inc ss_wanted) */
+    bool off;   /* /data/viceFx/ps5-fg-patch-seriess-off */
+    bool allow; /* a base PS5, or /data/viceFx/ps5-fg-patch-seriess-pro (seriess.inc ss_wanted) */
     bool installed; /* [SS_SLOT_ROWS] == SS_ROWS_MAGIC or SS3_ROWS_MAGIC */
     int ver;        /* F4z3: 2 the 45-row piece, 3 the 99-row one (the full list) */
     bool tab_ok;    /* [SS_SLOT_TAB] in the data padding and readable (M11): tab_kind / tab_val are this launch's */
@@ -1095,9 +1105,9 @@ struct md_gg
     bool any_start; /* gamegfx, seriess or seriess-low, without -off: the piece should be in */
     bool lightgfx;  /* Lighter shadows at this launch (patches.inc's rule): two rows held */
     bool gfxtab;    /* the game's Graphics Settings tab at this launch (patch-gfxtab) */
-    bool keytest;   /* /data/ps5-fg-test-preset-key-s: every row only notes (seriess.inc n4) */
-    ss_bits skip;   /* /data/ps5-fg-seriess-skip.txt's bits */
-    bool file_big;  /* /data/ps5-fg-game-graphics.txt over GG_MAX_BYTES */
+    bool keytest;   /* /data/viceFx/ps5-fg-test-preset-key-s: every row only notes (seriess.inc n4) */
+    ss_bits skip;   /* /data/viceFx/ps5-fg-seriess-skip.txt's bits */
+    bool file_big;  /* /data/viceFx/ps5-fg-game-graphics.txt over GG_MAX_BYTES */
     md_gg_live live;
     /* the VI-Patch page's rule R7: a picked VI-Patch entry whose code uses the Series S words (its row's label) - the
      * Game graphics row says these settings are skipped while it is on (seriess.inc ss_words_taken); nullptr none */
@@ -1116,23 +1126,23 @@ static char g_md_gg_vtxt[SS3_NROWS][SS_MAX_CHOICES][16]; /* the choices in capit
 static char g_md_gg_help[2][MD_GG_NPAGES * MD_MAX_ITEMS][224]; /* two sets: the menu thread may still draw the last one */
 static int g_md_gg_hset = 0;
 
-static const char *const MD_GG_OFF_HELP = "OFF (/data/ps5-fg-patch-seriess-off).\nRemove that file to use this page (next launch).";
+static const char *const MD_GG_OFF_HELP = "OFF (/data/viceFx/ps5-fg-patch-seriess-off).\nRemove that file to use this page (next launch).";
 static const char *const MD_GG_GGOFF_HELP = "Turn Game graphics ON and start the game again:\nthe game’s values are read as it starts.";
 static const char *const MD_GG_RUNS0_HELP =
     "The game’s start-up did not pass the hook this launch:\nnothing read, nothing changed (ps5-gfxset.txt).";
 static const char *const MD_GG_PRO_LINE = "A Pro keeps the game’s values (patch-seriess-pro).";
-static const char *const MD_GG_BIG_LINE = "Over 32 KiB: /data/ps5-fg-game-graphics.txt not used.";
+static const char *const MD_GG_BIG_LINE = "Over 32 KiB: /data/viceFx/ps5-fg-game-graphics.txt not used.";
 static const char *const MD_GG_SKIPPED_LINE = "Not installed at this launch: see ps5-fg-loader.txt";
 static const char *const MD_GG_NEXT_LINE = "ON from the next launch.";
 static const char *const MD_GG_ON_HELP[8] = {
     "", /* MD_GG_S_OFF: MD_GG_OFF_HELP */
     "OFF: the game keeps its own values. ON: they are read\nas it starts; the four pages below lower them. Next launch.",
-    "ON, but a PS5 Pro keeps the game’s values:\n/data/ps5-fg-patch-seriess-pro allows changes.",
-    "ON, but /data/ps5-fg-game-graphics.txt is over\n32 KiB: not used, not written. Make it shorter.",
-    "Not installed at this launch: see ps5-fg-loader.txt\n(/data/ps5-framegen-logs). Tried again next launch.",
+    "ON, but a PS5 Pro keeps the game’s values:\n/data/viceFx/ps5-fg-patch-seriess-pro allows changes.",
+    "ON, but /data/viceFx/ps5-fg-game-graphics.txt is over\n32 KiB: not used, not written. Make it shorter.",
+    "Not installed at this launch: see ps5-fg-loader.txt\n(/data/viceFx/ps5-framegen-logs). Tried again next launch.",
     "ON from the next launch: the game’s values are read\nas it starts; the four pages below lower them.",
     "", /* MD_GG_S_RUNS0: MD_GG_RUNS0_HELP */
-    "ON: the game’s values were read as it started (Game:\non each row). Your choices: /data/ps5-fg-game-graphics.txt."};
+    "ON: the game’s values were read as it started (Game: on\neach row). Choices: /data/viceFx/ps5-fg-game-graphics.txt."};
 /* F4z3 (6): with the full list the two "four pages" sentences say "the pages" */
 static const char *const MD_GG_ON_HELP_FULL1 =
     "OFF: the game keeps its own values. ON: they are read\nas it starts; the pages below lower them. Next launch.";
@@ -1145,7 +1155,7 @@ static const char *const MD_GG_PRESET_HELP[MD_GG_NPRESETS] = {
     "One step under Series S: shorter draw distance, simpler\nshadows and effects. Applies at the next launch."};
 static const char *const MD_GG_PRESET_X_OFF_HELP =
     "SERIES X: its 2 raised rows are off (the fuse tripped\nor no baseline yet): only its 10 lower rows apply.";
-static const char *const MD_GG_PRESET_PRO_HELP = "A PS5 Pro keeps the game’s values:\n/data/ps5-fg-patch-seriess-pro allows changes.";
+static const char *const MD_GG_PRESET_PRO_HELP = "A PS5 Pro keeps the game’s values:\n/data/viceFx/ps5-fg-patch-seriess-pro allows changes.";
 /* a row's second line */
 static const char *const MD_GG_L2_NEXT = "Applies at the next launch.";
 static const char *const MD_GG_L2_CHILD = "Applies at the next launch. Not proven on this console.";
@@ -1155,7 +1165,7 @@ static const char *const MD_GG_L2_KEPT = "Kept: the game’s own value is alread
 static const char *const MD_GG_L2_BACK = "The game changed it back; again at the next launch.";
 static const char *const MD_GG_L2_LOWEST = "The game’s own value is already the lowest.";
 static const char *const MD_GG_L2_NOTYET = "Not offered yet: not measured on a PS5.";
-static const char *const MD_GG_L2_HELD = "/data/ps5-fg-patch-lightgfx-off lets this row work.";
+static const char *const MD_GG_L2_HELD = "/data/viceFx/ps5-fg-patch-lightgfx-off lets this row work.";
 /* F4z3 (7.2 / 7.3) */
 static const char *const MD_GG_L2_LOWER = "Lower only. From the next launch.";
 static const char *const MD_GG_L2_LENS = "A higher number is a smaller lens flare buffer.";
@@ -1502,7 +1512,7 @@ static void md_build_gg_pages(const md_gg &g)
                                       : MD_GG_PRESET_HELP[p]);
     }
     static const char *const SHORT[8] = {
-        "OFF (/data/ps5-fg-patch-seriess-off).", "Game graphics is OFF: every row greyed.", MD_GG_PRO_LINE,
+        "OFF (/data/viceFx/ps5-fg-patch-seriess-off).", "Game graphics is OFF: every row greyed.", MD_GG_PRO_LINE,
         MD_GG_BIG_LINE, MD_GG_SKIPPED_LINE, MD_GG_NEXT_LINE, "The game’s start-up did not pass the hook this launch.",
         ""};
     for (int k = 0; k < (g.full ? MD_GG_NSUB : MD_GG_NSUB_V2); k++)
@@ -1529,10 +1539,10 @@ static void md_build_gg_pages(const md_gg &g)
         if (g.live.off)
             snprintf(hb[n - 1], HN, "%s", MD_GG_OFF_HELP);
         else if (g.file_big)
-            snprintf(hb[n - 1], HN, "/data/ps5-fg-game-graphics.txt is over 32 KiB:\nnot used, not written. Make it shorter.");
+            snprintf(hb[n - 1], HN, "/data/viceFx/ps5-fg-game-graphics.txt is over 32 KiB:\nnot used, not written. Make it shorter.");
         else if (!nown)
-            snprintf(hb[n - 1], HN, "%s", g.full ? "No own choices in /data/ps5-fg-game-graphics.txt.\nPick values on the pages above."
-                                                 : "No own choices in /data/ps5-fg-game-graphics.txt.\nPick values on the four pages above.");
+            snprintf(hb[n - 1], HN, "%s", g.full ? "No own choices in /data/viceFx/ps5-fg-game-graphics.txt.\nPick values on the pages above."
+                                                 : "No own choices in /data/viceFx/ps5-fg-game-graphics.txt.\nPick values on the four pages above.");
         else
             snprintf(hb[n - 1], HN, "Takes the %d own choice%s out of the file; its other\nlines stay. Applies at the next launch.",
                      nown, nown == 1 ? "" : "s");
@@ -2280,9 +2290,9 @@ static void md_render(uint16_t *cv, const md_view &v)
 
 /* ---- the VI-Patch page (ps5-fsr4-lite THIET-KE-VIPATCH-MENU.md, step 1). VI-Patch (github.com/ZiZc3/VI-Patch, by ZiZc3
  * and its contributors) is the player's own file: the payload runs it at launch (native/one/user_patches.inc) and
- * nothing of it is in this repository. The payload lists its entries in /data/ps5-framegen-logs/ps5-fg-vp-list.txt
- * (up_write_vp_list); menu.inc reads that list (md_vp_parse) and the picks (md_vp_read_picks: /data/ps5-fg-vp-<slot>,
- * an old /data/ps5-fg-xml-<id>, a new entry's xml-<id>) and writes them back (md_vp_switches). The rest is here, with
+ * nothing of it is in this repository. The payload lists its entries in /data/viceFx/ps5-framegen-logs/ps5-fg-vp-list.txt
+ * (up_write_vp_list); menu.inc reads that list (md_vp_parse) and the picks (md_vp_read_picks: /data/viceFx/ps5-fg-vp-<slot>,
+ * an old /data/viceFx/ps5-fg-xml-<id>, a new entry's xml-<id>) and writes them back (md_vp_switches). The rest is here, with
  * no console code, so menu_test.cpp drives every rule:
  *   page 12, the hub: a row per group with a usable entry (Camera & controls, Characters, Gore, Picture), Built in (the
  *            entries that are byte for byte one of this mod's patches), New in this file (entries vipatch_rows.h does
@@ -2399,7 +2409,7 @@ static const char *const MD_VP_HIDESHOW[2] = {"HIDE", "SHOW"};
 static const char *const MD_VP_GROUP_ICON[VP_G_N] = {"◈", "◉", "✂", "▣", "☀", "★", "⚙"}; /* all39e: the PC's sections */
 /* the help texts (each line within MD_W - 2 * MD_L = 848 px of MF_HELP: menu_test.cpp checks them) */
 static const char *const MD_VP_NOTFOUND_HELP =
-    "Put VI-Patch's PPSA38500.xml in /data/ps5-fg-patches/\nand launch the game again. github.com/ZiZc3/VI-Patch";
+    "Put VI-Patch's PPSA38500.xml in /data/viceFx/ps5-fg-patches/\nand launch the game again. github.com/ZiZc3/VI-Patch";
 static const char *const MD_VP_ABOUT_HELP = /* the README has the whole credit line (THIET-KE-VIPATCH-MENU.md 5) */
     "With Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-,\nidarius, Kemerd, SoftCastleCode, Raul. This mod runs it.";
 static const char *const MD_VP_UNTESTED_HELP =
@@ -2423,7 +2433,7 @@ static inline bool md_vp_slot_ok(const char *s)
     for (; s[n]; n++)
         if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '-'))
             return false;
-    /* never a switch the payload keeps for itself (/data/ps5-fg-vp-trying) or the hub's own (vp-untested) */
+    /* never a switch the payload keeps for itself (/data/viceFx/ps5-fg-vp-trying) or the hub's own (vp-untested) */
     return n > 0 && n < VP_SLOT_MAX && strcmp(s, "trying") != 0 && strcmp(s, "untested") != 0;
 }
 /* an entry the menu picks and writes: not hidden, not built in, not blocked */
@@ -3377,7 +3387,7 @@ struct md_stats_view
     const char *note1 = nullptr, *note2 = nullptr;
     bool rows = true;
     bool right = false; /* the banner's lines against the picture's right edge (the banner alone, top right) */
-    /* F4z: the OnionHEN-look bar (md_render_bar) - the numbers F4's status thread writes to /data/ps5-fg-status.txt
+    /* F4z: the OnionHEN-look bar (md_render_bar) - the numbers F4's status thread writes to /data/viceFx/ps5-fg-status.txt
      * (menu.inc menu_bar_f4), so this bar and OnionHEN Mod's say the same */
     bool f4 = false;                        /* the fields below are fresh (written in the last 3 s) */
     unsigned frame_x100 = 0, real_x100 = 0; /* fps x 100 as total= / real= (base= / out= without them); 0: unknown */

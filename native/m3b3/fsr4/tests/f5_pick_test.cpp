@@ -528,7 +528,7 @@ int main(void)
         CHECK(f5_gens_max(true, true, true, true, false, true, false, false) == 3u,
               "x4 + FSR3 in UNLOCK 120HZ: up to three (dynamic x2 / x3 / x4)");
         CHECK(f5_gens_max(true, true, true, true, false, true, false, true) == 2u,
-              "x4 + FSR3 in UNLOCK 120HZ with /data/ps5-fg-x3cap: two");
+              "x4 + FSR3 in UNLOCK 120HZ with /data/viceFx/ps5-fg-x3cap: two");
         CHECK(f5_gens_max(true, true, true, true, true, false, false, false) == 2u, "x4 + FSR3 in 40->120: two (x3, fixed)");
         CHECK(f5_gens_max(true, true, true, false, false, true, false, false) == 1u, "x4 + MOTION in UNLOCK 120HZ: one");
         CHECK(f5_gens_max(true, true, true, false, true, false, false, false) == 0u, "x4 + MOTION in 40->120: none");
@@ -581,7 +581,7 @@ int main(void)
         CHECK(spec, "f5_gens_max: every combination as the note's rule");
         CHECK(f5c_same, "f5_gens_max: x4 not ready (Output 1440P) = F5c's to the value, x3 cap or not");
         CHECK(cap4k, "f5_gens_max: Output 4K - one at the most, every combination");
-        CHECK(capx3, "f5_gens_max: /data/ps5-fg-x3cap - two at the most, every combination");
+        CHECK(capx3, "f5_gens_max: /data/viceFx/ps5-fg-x3cap - two at the most, every combination");
         CHECK(three, "f5_gens_max: three only on x4 + FSR3 in UNLOCK 120HZ at 1440P without the cap");
         CHECK(range && m40, "f5_gens_max: never over three; 40->120 never three");
         CHECK(nmax, "f5_dyn_nmax: n_max 4 exactly when three may be carried, else 3");
@@ -1203,7 +1203,7 @@ int main(void)
             const bool x4 = m & 1, sw = m & 2, off = m & 4;
             tab = tab && f5p_on(x4, sw, off) == (!off && (x4 || sw));
         }
-        CHECK(tab, "f5p_on: (x4 layout or /data/ps5-fg-f5-copyfirst) and not /data/ps5-fg-f5-copyfirst-off");
+        CHECK(tab, "f5p_on: (x4 layout or /data/viceFx/ps5-fg-f5-copyfirst) and not /data/viceFx/ps5-fg-f5-copyfirst-off");
         CHECK(!f5p_on(false, false, false), "f5p_on: neither the x4 layout nor the switch - off (F5c)");
         CHECK(!f5p_on(true, false, true) && !f5p_on(false, true, true), "f5p_on: the off switch wins over both");
         /* a job: 1..3 generated frames, the copier and the present thread up, no capture */

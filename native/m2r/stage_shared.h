@@ -41,7 +41,7 @@
 #define STAGE_LOAD_MAP 2u  /* allocate and map only; the payload writes the image into the block from outside (fix a) */
 
 /* The image: written by the payload, read by the stage into the block. */
-#define STAGE_IMAGE_PATH "/data/ps5-fg/stage.img"
+#define STAGE_IMAGE_PATH "/data/viceFx/ps5-fg/stage.img"
 #define STAGE_PATH_BYTES 48u
 #define STG_HOOK_OFF 0x0u      /* the launch hook blob (reg_entry at 0, hook2 at REG_HOOK2_OFF) */
 #define STG_LOADER_OFF 0x1000u /* the module loader blob (the flip hook at 0, the thread entry at 0x400) */

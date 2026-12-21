@@ -15,7 +15,7 @@
  *
  * v1: a read says "cinematic" when the planes were read (planes_ok) and near >= WD_CINE_NEAR (0.10 m, between the two
  * measured values). The state flips after WD_CINE_RUN equal reads in a row that differ from it (three inserts: one odd
- * frame does not flicker the blur). Planes not readable - or /data/ps5-fg-dof-z set, the fixed planes of
+ * frame does not flicker the blur). Planes not readable - or /data/viceFx/ps5-fg-dof-z set, the fixed planes of
  * fsr4_f4.inc - read as "not cinematic": Cinematics only then stays sharp, the safe side. The field of view is an input
  * so that the rule can be widened without a new signature; v1 ignores it.
  * Pure: no console code. tests/wd_cine_test.cpp (run_wd_cine_test.sh). */
@@ -30,7 +30,7 @@ struct wd_cine
     int on;  /* 1: cinematic now */
     int run; /* reads in a row that differ from on */
 };
-/* the planes can be used for the test: read this insert, and not the fixed ones of /data/ps5-fg-dof-z */
+/* the planes can be used for the test: read this insert, and not the fixed ones of /data/viceFx/ps5-fg-dof-z */
 static inline bool wd_cine_planes_usable(bool read_ok, bool fixed_planes)
 {
     return read_ok && !fixed_planes;
@@ -54,7 +54,7 @@ static inline bool wd_cine_step(wd_cine &s, bool planes_ok, float near_m, float 
 /* D2's glue, one insert on the render thread (fsr4_f4.inc f4_apply_after). test: a row asks for the test - the Depth
  * of field row at CINEMATICS ONLY (as the blocks take it: not when the depth of field was not made this session) or
  * The lens's own view at CINEMATICS ONLY (lensview #17, THIET-KE-LENSVIEW-1218.md 5.2); read_ok: the camera's planes
- * were read for this insert, near_m their near; fixed: /data/ps5-fg-dof-z is set. Asked, it steps the test; not asked,
+ * were read for this insert, near_m their near; fixed: /data/viceFx/ps5-fg-dof-z is set. Asked, it steps the test; not asked,
  * it starts it over, off (asked again, it waits for its reads again). The field of view is not read (v1: 0, unknown).
  * Returns the state */
 static inline bool wd_cine_insert(wd_cine &s, bool test, bool read_ok, bool fixed, float near_m)

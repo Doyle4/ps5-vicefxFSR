@@ -3,7 +3,7 @@
  *
  * A table (bake_film.py): "WF33", u32 n (33), f32 EPS (2^-9), f32 CAP (1.8996491), then n^3 rgba16f nodes, x
  * (fastest) = R, y = G, z = B; a node holds sh(film(L) - over(L)) at L = ish(i / 32) on each axis, sh(L) =
- * (log2(min(L, 8) + EPS) + 9) / WF_R. The tables are the owner's: read at run time from /data/ps5-fg-film/, never
+ * (log2(min(L, 8) + EPS) + 9) / WF_R. The tables are the owner's: read at run time from /data/viceFx/ps5-fg-film/, never
  * in the payload, the repo or a release. This file holds no table and no film's data. */
 #pragma once
 #include <math.h>
@@ -23,15 +23,17 @@ static const float WF_CAP_N_F = 1.6872175f;
 /* k: wf_k.h (Fable's review 12-16). Step 3b fixed k at 0.30 on a false premise (the game's picture near 2^-0.8 at
  * every hour; on all23's day frames its mean is 2^1.2 .. 2^2.9), about 3 stops up the film's curve by day: the colour
  * regression. Auto k is back, as f446716 had it, with a night cap; 0.30 stays reachable as a FIXED k
- * (/data/ps5-fg-film-kmax -30). */
+ * (/data/viceFx/ps5-fg-film-kmax -30). */
 #define WF_K_GAME 0.30f /* step 3b's fixed k, for reference only */
 /* the rows' files (menu.inc wf_load / wf_poll, FSR4's f4_film_poll before the menu is live): under WF_FILES_VER in
- * /data/ps5-fg-film-ver they hold step 4c's defaults (contrast 50 %, HDR contrast 85 %) and the all23 owner's tries -
+ * /data/viceFx/ps5-fg-film-ver they hold step 4c's defaults (contrast 50 %, HDR contrast 85 %) and the all23 owner's tries -
  * the menu starts them over once at the neutral rows (EI 0, 100 %, 100 %, effects OFF), keeping the film and its
  * strength, and writes the version (Fable 12-16, 3g). 3 (THIET-KE-LENSFX-1217.md 7.3): the Halation file in the PC's
  * numbers, LAB 3 -> 4 (wf_menu.h wf_files_start) */
-#define WF_FILE_VER "/data/ps5-fg-film-ver"
-#define WF_FILES_VER 4 /* 4 (hotfix 1.0.1, owner 12-20): every film and lens effect starts OFF once, Windy Natural ON */
+#define WF_FILE_VER "/data/viceFx/ps5-fg-film-ver"
+#define WF_FILES_VER 5 /* 4 (hotfix 1.0.1, owner 12-20): every film and lens effect starts OFF once, Windy Natural ON;
+                        * 5 (hotfix Lossless 3.3, owner 12-21: "phải active windy natural 1.0 default"): Windy Natural
+                        * ON once more, the film rows kept as they are */
 
 /* binary16 -> float (all of it: subnormals, infinities, NaN) */
 static inline float wf_half(uint16_t h)
@@ -316,7 +318,7 @@ static inline void wf_hdrmatch_cpu(const float c[3], float k, uint32_t w, float 
     }
     o[0] = r[0], o[1] = r[1], o[2] = r[2];
 }
-/* ---- the film list: /data/ps5-fg-film/films.json (bake_film.py's manifest, copied beside the tables) ----
+/* ---- the film list: /data/viceFx/ps5-fg-film/films.json (bake_film.py's manifest, copied beside the tables) ----
  * Only what the menu and the loader need: id, name, file. A small reader for that file's shape (objects of
  * "key": value, no escapes): an entry it cannot read whole is left out; a file name must be a plain NN-NAME.f33 in the
  * same folder (letters, digits, '_', '-', one '.f33'), never a path. Returns the entries read (ids 1..WF_ID_MAX, each

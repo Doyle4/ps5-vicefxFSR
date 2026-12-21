@@ -1,10 +1,10 @@
 /* gfxprobe.inc (included by ps5fg.c after gfxtab.inc) - F4z: the graphics settings probe, written at launch when
- * /data/ps5-fg-patch-gfxprobe is there (THIET-KE-F4Z-GFXTAB-STATBAR.md 11.1). One 6-byte jump in the renderer's
+ * /data/viceFx/ps5-fg-patch-gfxprobe is there (THIET-KE-F4Z-GFXTAB-STATBAR.md 11.1). One 6-byte jump in the renderer's
  * settings reader to 36 bytes of ours (gfxprobe_build.h); the module reads what they note. Reads only: nothing of the
  * game's settings is changed. */
 #include "gfxprobe_build.h"
 
-static int gpb_wanted(void) { return gp_on("gfxprobe"); } /* /data/ps5-fg-patch-gfxprobe */
+static int gpb_wanted(void) { return gp_on("gfxprobe"); } /* /data/viceFx/ps5-fg-patch-gfxprobe */
 
 /* with the game stopped (one_patch_game: after lightgfx, which shares the site, and after the Graphics tab) */
 static void gpb_apply(pid_t pid, uintptr_t base) {

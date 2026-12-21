@@ -14,12 +14,12 @@
  *      resources, one run kernel by kernel (a fence each: a hang names its kernel), the 1440p output written to
  *      /data/fsr4/f1/out.bin (compared offline with the lavapipe run of the same frame), then 9 timed runs.
  * The three 1080p inputs are read from /data/fsr4/f1/ (zeros when a file is missing: the timing still holds).
- * Log: /data/ps5-framegen-logs/ps5-fsr4-f1.txt, a line before every step that can hang or crash. */
+ * Log: /data/viceFx/ps5-framegen-logs/ps5-fsr4-f1.txt, a line before every step that can hang or crash. */
 
 #if G6_FSR4_F2
-#define F1_LOG "/data/ps5-framegen-logs/ps5-fsr4-f2b.txt" /* F2b/F3 (fsr4_f2.inc; F2's run 12-04 kept its own log) */
+#define F1_LOG "/data/viceFx/ps5-framegen-logs/ps5-fsr4-f2b.txt" /* F2b/F3 (fsr4_f2.inc; F2's run 12-04 kept its own log) */
 #else
-#define F1_LOG "/data/ps5-framegen-logs/ps5-fsr4-f1c.txt" /* F1c (fsr4_f1b.inc + the wave-ID fix) */
+#define F1_LOG "/data/viceFx/ps5-framegen-logs/ps5-fsr4-f1c.txt" /* F1c (fsr4_f1b.inc + the wave-ID fix) */
 #endif
 #define F1_DIR "/data/fsr4/f1"
 
@@ -1031,7 +1031,7 @@ static void *f1_thread(void *)
     F1L("END: %s done in %llu s, resources freed. The game keeps running without frame generation.\n",
         G6_FSR4_F2 ? "F2b" : "F1c", (unsigned long long)(TSC_NS(t_start, tsc()) / 1000000000ull));
 #if G6_FSR4_F2
-    f2_status_forever(); /* /data/ps5-fg-status.txt for the OnionHEN Mod overlay, once a second, for the session */
+    f2_status_forever(); /* /data/viceFx/ps5-fg-status.txt for the OnionHEN Mod overlay, once a second, for the session */
 #endif
     return nullptr;
 }

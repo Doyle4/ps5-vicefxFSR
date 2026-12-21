@@ -7,8 +7,8 @@
  * values (the look tick's table, vt_look.h), live once the tick is in; then the player's own six (DESIGN-GAMEBLOOM D2:
  * Saturation, Exposure, Warmth, Timecycle bloom, Film grain, Lens effects), on top of the Look's values or of the
  * game's with the Look OFF, live once the tick is in; Quality lock and LOD lock - two game patches
- * (patches/make_xml.py), each a switch /data/ps5-fg-patch-qualitylock / -lodlock, applied at the next launch. The Look
- * and the six are kept in /data/ps5-fg-look.txt (lk_format); /data/ps5-fg-look (the payload puts the tick in at the
+ * (patches/make_xml.py), each a switch /data/viceFx/ps5-fg-patch-qualitylock / -lodlock, applied at the next launch. The Look
+ * and the six are kept in /data/viceFx/ps5-fg-look.txt (lk_format); /data/viceFx/ps5-fg-look (the payload puts the tick in at the
  * next launch) is there while a look is ON or a row is off the game's own.
  * Credits: HSgod (ViceTuner v2.3.0, GPL-3.0) for the tables, the looks and the tick (vt_look.h, ../one/look_rows.h);
  * the research behind the two locks by OverkillLabs3. */
@@ -31,7 +31,7 @@ enum
     LK_NROWS
 };
 
-/* the page's values: what the pad changes (menu_lk.inc), what /data/ps5-fg-look.txt and the switches hold */
+/* the page's values: what the pad changes (menu_lk.inc), what /data/viceFx/ps5-fg-look.txt and the switches hold */
 struct lk_vals
 {
     int profile;        /* 0 OFF (the game's own), 1..15: vt_look.h VT_PRESET_* ON */
@@ -274,14 +274,14 @@ static inline uint32_t lk_build_table(const lk_vals &v, lk_table &t)
     return t.count;
 }
 
-/* ---- /data/ps5-fg-look.txt: one line (WMENU3 4.1). "profile=N": N > 0 that look ON; N < 0 OFF with look -N kept; 0
+/* ---- /data/viceFx/ps5-fg-look.txt: one line (WMENU3 4.1). "profile=N": N > 0 that look ON; N < 0 OFF with look -N kept; 0
  * OFF (look 1 kept). An older build reads a negative as 0 (STOCK). Then ORIGINAL GAME SETTINGS' rows (DESIGN-GAMEBLOOM
  * D3), each only when not at the game's own, in this order: " gsat= gexp= gwarm= gbloom= ggrain=0 glens=0" - a line
  * with every row neutral is today's "profile=N". The keys of an older line (sat= ... lens=) meant the look's own
  * sliders and are not read: a look always runs with its own values. VPVT 5: LK_MORE's keys after them, the same rule
  * (LK_MORE's order); the longest line, every key and profile=-15, fits LK_LINE_MAX ---- */
-#define LK_TXT_FILE "/data/ps5-fg-look.txt"
-#define LK_SW "look" /* /data/ps5-fg-look */
+#define LK_TXT_FILE "/data/viceFx/ps5-fg-look.txt"
+#define LK_SW "look" /* /data/viceFx/ps5-fg-look */
 #define LK_LINE_MAX 192 /* menu_lk.inc's line[] and g_lk_saved[] (VPVT F4: was 96); the file read: 256 */
 /* LK_MORE's keys after the six's, each only when not neutral; n: the line so far (returned grown, or as it was) */
 static inline int lk_more_format(char *buf, size_t cap, int n, const lk_vals &v)

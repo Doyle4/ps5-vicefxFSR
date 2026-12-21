@@ -81,7 +81,7 @@ static const struct ss_row k_ss_rows[SS3_NROWS] = {
     {"RtDirectionalShadows", "rt_directional_shadows", "RT SUN SHADOWS", 37, 4, SS_T_QUALITY, 1, 0x544, 0xd4c, 1, 0, 1, 4, 0x0u, 0x0u, 0x3u, 0xff, 0xff, {"low", "medium", "high", "ultra"}, {0x0u, 0x1u, 0x2u, 0x3u}, 0, 0, 0, 0, 0, 0x0u},
     {"RtLocalShadows", "rt_local_shadows", "RT LOCAL SHADOWS", 38, 4, SS_T_QUALITY, 1, 0x548, 0xd50, 1, 0, 1, 4, 0x0u, 0x0u, 0x3u, 0xff, 0xff, {"low", "medium", "high", "ultra"}, {0x0u, 0x1u, 0x2u, 0x3u}, 0, 0, 0, 0, 0, 0x0u},
     {"RtLODLightShadows", "rt_lod_light_shadows", "RT LOD LIGHT SHADOWS", 39, 5, SS_T_BOOL, 0, 0x54c, 0xd54, 1, 0, 1, 2, 0x0u, 0x0u, 0x1u, 0xff, 0xff, {"off", "on"}, {0x0u, 0x1u}, 0, 0, 0, 1, 0, 0x0u},
-    {"BvhQuality", "bvh_quality", "BVH QUALITY", 40, 4, SS_T_QUALITY, 0, 0x4b4, 0xcbc, 1, 0, 1, 4, 0x0u, 0x0u, 0x3u, 0xff, 0xff, {"low", "medium", "high", "ultra"}, {0x0u, 0x1u, 0x2u, 0x3u}, 0, 0, 0, 0, 0, 0x0u},
+    {"BvhQuality", "bvh_quality", "RT BVH", 40, 4, SS_T_QUALITY, 2, 0x4b4, 0xcbc, 1, 0, 1, 4, 0x0u, 0x0u, 0x3u, 0xff, 0xff, {"low", "medium", "high", "ultra"}, {0x0u, 0x1u, 0x2u, 0x3u}, 0, 0, 0, 0, 0, 0x0u},
     {"ShadowParticleShadows", "shadow_particle_shadows", "PARTICLE SHADOWS", 41, 5, SS_T_BOOL, 1, 0x565, 0xd6d, 0, 1, 1, 2, 0x0u, 0x0u, 0x1u, 0xff, 0xff, {"off", "on"}, {0x0u, 0x1u}, 0, 0, 0, 0, 0, 0x0u},
     {"RtDynamicShadows", "rt_dynamic_shadows", "RT DYNAMIC SHADOWS", 42, 5, SS_T_BOOL, 1, 0x54d, 0xd55, 0, 1, 1, 2, 0x0u, 0x0u, 0x1u, 0xff, 0xff, {"off", "on"}, {0x0u, 0x1u}, 0, 0, 0, 0, 0, 0x0u},
     {"VolumetricsQuality", "volumetrics_quality", "VOLUMETRICS QUALITY", 43, 2, SS_T_QUALITY, 0, 0x494, 0xc9c, 0, 0, 0, 0, 0x0u, 0x0u, 0x3u, 0xff, 0xff, {0}, {0}, 0, 0, 0, 0, 0, 0x0u},

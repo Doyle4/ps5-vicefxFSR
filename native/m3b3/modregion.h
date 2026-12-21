@@ -75,7 +75,7 @@ static inline struct m3_place m3_place(uint64_t region, uint64_t region_bytes, u
 
 /* 1 = the flip hook takes its own pool (a PS5 Pro, or no plausible reading); 0 = none (a base PS5).
  * payload_dms: this process's sceKernelGetDirectMemorySize(); game_dms: the launch hook's (reg_shared.dms, 0 = none);
- * force_off / force_on: /data/ps5-fg-nopool, /data/ps5-fg-pool. *used gets the reading that decided (0 = none). */
+ * force_off / force_on: /data/viceFx/ps5-fg-nopool, /data/viceFx/ps5-fg-pool. *used gets the reading that decided (0 = none). */
 static inline int m3_pool_auto(int64_t payload_dms, int64_t game_dms, int force_off, int force_on, int64_t *used) {
     const int64_t dms = payload_dms >= M3_DMS_PLAUSIBLE ? payload_dms : game_dms >= M3_DMS_PLAUSIBLE ? game_dms : 0;
     if (used)

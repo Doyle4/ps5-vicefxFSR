@@ -5,7 +5,7 @@
  * VI-Patch (github.com/ZiZc3/VI-Patch, by ZiZc3 and its contributors) is not part of this repository: the player brings
  * its own PPSA38500.xml and the payload runs it. This table holds our names for its entries only - never its bytes.
  *
- *   slot     our stable key for an entry: its pick is /data/ps5-fg-vp-<slot>, whatever the entry's id (a hash of its
+ *   slot     our stable key for an entry: its pick is /data/viceFx/ps5-fg-vp-<slot>, whatever the entry's id (a hash of its
  *            name and lines), so a newer VI-Patch file keeps the picks. [a-z0-9-], at most VP_SLOT_MAX - 1.
  *   name     VI-Patch's entry name; compared normalised (vp_norm: ASCII lower case, only letters and digits), so
  *            "No Camera Shake" = "No camera-shake" and both spellings of "PS5 Preset on PS5 Pro with TAA" match.
@@ -22,7 +22,7 @@
  *            (every line inside a line of that built-in with the same bytes); not proven = the entry is listed as a
  *            new one, and the loader's usual rule (the built-in, when on, wins) still protects the game.
  *   flags    VP_F_U: untested with frame generation (every entry with code in the game's padding until its console
- *            round passes; the menu shows it greyed UNTESTED unless /data/ps5-fg-vp-untested, and the payload applies
+ *            round passes; the menu shows it greyed UNTESTED unless /data/viceFx/ps5-fg-vp-untested, and the payload applies
  *            it only then); VP_F_X: blocked - it sets the frame rate or the resolution (the mod sets these).
  *
  * A file is VI-Patch's when at least VP_DETECT_MIN of its entries hit a row that is VI-Patch's own (vp_detect_hit:

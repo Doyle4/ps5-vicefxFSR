@@ -1,7 +1,7 @@
 /* stabhook.inc - the settings tab, the payload's half (ps5-fsr4-lite THIET-KE-SETTINGS-TAB-PS5.md 3). Included by ps5fg.c
  * after lookhook.inc (trainer.inc's tr_detour_steps through stab_rows.h).
  *
- * Only with /data/ps5-fg-stab, after the module started: wait for the module's entries (STAB_THUNK_FILE, written at the
+ * Only with /data/viceFx/ps5-fg-stab, after the module started: wait for the module's entries (STAB_THUNK_FILE, written at the
  * worker's first poll), then stab_install_run (stab_rows.h, host-tested with the eboot's bytes): the module's marks,
  * every site's bytes, then the jumps in the order text, visit, collect, tab (mode 3: visit and collect only), each in
  * three steps, all put back when one fails. Without the switch nothing of the game's code is read or written here. */

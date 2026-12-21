@@ -1,6 +1,6 @@
-/* settings.inc (included by ps5fg.c) - every switch in one readable file, /data/ps5-fg/settings.txt.
+/* settings.inc (included by ps5fg.c) - every switch in one readable file, /data/viceFx/ps5-fg/settings.txt.
  *
- * A switch is still an entry /data/ps5-fg-<name> (on while it exists): about 20 source files read them, here and in
+ * A switch is still an entry /data/viceFx/ps5-fg-<name> (on while it exists): about 20 source files read them, here and in
  * the module inside the game, and the in-game menu writes them. None of that changes. This file only keeps one text
  * file in step with those entries, so a person can see what is on and change it by editing one file.
  *
@@ -17,7 +17,7 @@
  *      (a line whose switch has the same state in both files is left alone). That matters: the file is as old as the
  *      last start, and the in-game menu may have changed other switches since; applying the whole file would undo the
  *      menu's changes. No settings.applied at all: every line of the file is applied.
- *        on:  the folder /data/ps5-fg-<name> is made if it is missing (a folder, as the menu, the profiles and the PC
+ *        on:  the folder /data/viceFx/ps5-fg-<name> is made if it is missing (a folder, as the menu, the profiles and the PC
  *             tools make them - the PC tools list and clear folders only);
  *        off: the entry is removed if it is an empty folder or an empty file. A folder with files in it, a file with
  *             content, a link: left alone and said so.
@@ -25,7 +25,7 @@
  *      switch found - and the same bytes go to settings.applied. So the menu's changes show up at the next start.
  *
  * Safety (this runs with high rights): a name is [a-z0-9.-], at most 48 characters, never with ".." - so a path is
- * always exactly /data/ps5-fg-<name>, nothing above or below it. Logs, lock files, the launcher's own markers and the
+ * always exactly /data/viceFx/ps5-fg-<name>, nothing above or below it. Logs, lock files, the launcher's own markers and the
  * data folders (st_not_switch) are never made, removed or listed.
  *
  * ST_ROOT, ST_DIR and ST_XML_LIST exist for the host test (tests/settings_test.c). */
@@ -35,16 +35,16 @@
 #include "game_patches.h"
 
 #ifndef ST_ROOT
-#define ST_ROOT "/data"
+#define ST_ROOT "/data/viceFx"
 #endif
 #ifndef ST_DIR
-#define ST_DIR "/data/ps5-fg"
+#define ST_DIR "/data/viceFx/ps5-fg"
 #endif
 #ifndef ST_XML_LIST
-#define ST_XML_LIST "/data/ps5-framegen-logs/ps5-fg-xml-list.txt" /* the players' XML entries, as user_patches.inc lists them */
+#define ST_XML_LIST "/data/viceFx/ps5-framegen-logs/ps5-fg-xml-list.txt" /* the players' XML entries, as user_patches.inc lists them */
 #endif
 #ifndef ST_VP_LIST
-#define ST_VP_LIST "/data/ps5-framegen-logs/ps5-fg-vp-list.txt" /* VI-Patch's entries, as user_patches.inc lists them */
+#define ST_VP_LIST "/data/viceFx/ps5-framegen-logs/ps5-fg-vp-list.txt" /* VI-Patch's entries, as user_patches.inc lists them */
 #endif
 #define ST_NAME_MAX 48
 #define ST_MAX 320               /* switches listed */
@@ -58,7 +58,7 @@ static const char *const ST_GROUPS[ST_G_N] = {"Mode and generator", "Picture", "
                                               "Game patches",       "Your XML patches", "Overlay and launcher",
                                               "Diagnostics",        "Other"};
 
-/* The switches the code reads or writes (grep "/data/ps5-fg-" in native/), each with what its own comment or the
+/* The switches the code reads or writes (grep "/data/viceFx/ps5-fg-" in native/), each with what its own comment or the
  * README says it does. The game patches' own switches (patch-<id>) are not here: they come from game_patches.h. */
 static const struct {
     uint8_t group;
@@ -151,12 +151,12 @@ static const struct {
     {ST_G_PATCH, "patch-seriess-low", "F4z2: Series S settings one step lower: shorter draw distance, simpler shadows / effects (next launch)"},
     {ST_G_PATCH, "patch-seriess-off", "leaves out the Series S settings, whatever else is switched on (next launch)"},
     {ST_G_PATCH, "patch-seriess-pro", "F4z2: lets the Series S settings / Game graphics write on a PS5 Pro or a console not known (next launch)"},
-    {ST_G_PATCH, "patch-gamegfx", "F4z2: Upscaling > Game graphics ON - own choices from /data/ps5-fg-game-graphics.txt (next launch)"},
+    {ST_G_PATCH, "patch-gamegfx", "F4z2: Upscaling > Game graphics ON - own choices from /data/viceFx/ps5-fg-game-graphics.txt (next launch)"},
     {ST_G_PATCH, "patch-seriesx", "F4z3: the game's own Xbox Series X values: 10 rows lower, 2 raised with the gfx-up fuse (next launch)"},
     {ST_G_PATCH, "patch-gamegfx-full", "F4z3: with Game graphics ON, the full list (99 members noted, Textures / Post and more pages; next launch)"},
     {ST_G_DIAG, "test-gamegfx-untested", "F4z3 TEST: the full list's untested rows too (texture quality, people textures, hair memory, ...)"},
     {ST_G_DIAG, "test-preset-key-x", "F4z3 TEST: the start-up asks for the Series X key, the base preset again on a miss (base PS5; fuse)"},
-    {ST_G_DIAG, "test-preset-keys", "F4z3 TEST: the module lists the keys of the game's preset file (/data/ps5-fg-preset-keys.txt)"},
+    {ST_G_DIAG, "test-preset-keys", "F4z3 TEST: the module lists the keys of the game's preset file (/data/viceFx/ps5-fg-preset-keys.txt)"},
     {ST_G_DIAG, "test-preset-key-s", "F4z2 TEST: the start-up asks the preset file for the Series S key (base PS5 only; next launch)"},
     {ST_G_PATCH, "patch-pssr-35-off", "leaves out PSSR at 35 % with its jitter and texture bias (on by default on a Pro with PSSR)"},
     {ST_G_PATCH, "patch-pssr-jitter-off", "leaves out the PSSR jitter patch (on by default on a Pro with PSSR)"},
@@ -167,7 +167,7 @@ static const struct {
     {ST_G_PATCH, "codemem-off", "code memory off: the launch hook and the module loader go in the code padding as before"},
     {ST_G_PATCH, "patch-gfxtab", "Upscaling > Graphics menu: the game's hidden Graphics page as a Settings tab, Graphics Settings (next launch)"},
     {ST_G_DIAG, "patch-gfxprobe", "F4z: graphics settings probe, values to ps5-gfxset.txt (next launch, reads only)"},
-    {ST_G_DIAG, "gfxset-shots", "F4z: a screenshot to /data/ps5-fg-compare after each graphics setting change the probe sees"},
+    {ST_G_DIAG, "gfxset-shots", "F4z: a screenshot to /data/viceFx/ps5-fg-compare after each graphics setting change the probe sees"},
     {ST_G_PATCH, "allow-res-patches", "lets XML entries that set the frame rate, output size or render share run (the mod sets these; for testing)"},
     /* user_patches.inc: VI-Patch's page (its picks are vp-<slot>, from ps5-fg-vp-list.txt below) */
     {ST_G_XML, "vp-untested", "VI-Patch page: entries not tested with frame generation yet apply too (Untested entries SHOW)"},
@@ -198,7 +198,7 @@ static const struct {
     {ST_G_DIAG, "onecmd", "back to one command buffer in place of the ring (A/B)"},
     {ST_G_DIAG, "nobarrier", "driver: no barrier after each compute dispatch"},
     {ST_G_DIAG, "gate", "the chain gate (off by default: with the GPU saturated it never opened in time)"},
-    {ST_G_DIAG, "capture", "frame capture: the next frames shown go to /data/ps5-cap-*.raw (once per appearance)"},
+    {ST_G_DIAG, "capture", "frame capture: the next frames shown go to /data/viceFx/ps5-cap-*.raw (once per appearance)"},
     {ST_G_DIAG, "replay", "the replay capture (native/tools/replay)"},
     {ST_G_DIAG, "dcbdump", "one dump of what the game submits to the GPU for a frame (the module removes it)"},
     {ST_G_DIAG, "testpad", "remote camera control for unattended tests (read when the module starts)"},
@@ -577,7 +577,7 @@ static void st_add_xml_list(void) {
     }
 }
 /* VI-Patch's entries with a slot, as the payload listed them at the last game launch (ps5-fg-vp-list.txt:
- * "slot<TAB>state<TAB>id<TAB>flags<TAB>cave<TAB>name..."), picked by /data/ps5-fg-vp-<slot>. Rows with no slot ("-")
+ * "slot<TAB>state<TAB>id<TAB>flags<TAB>cave<TAB>name..."), picked by /data/viceFx/ps5-fg-vp-<slot>. Rows with no slot ("-")
  * are on the XML list above; "na" rows (built in, or not usable here) are not listed. */
 static void st_add_vp_list(void) {
     static char buf[ST_FILE_MAX + 1];
@@ -693,13 +693,13 @@ static int st_save(const char *path, const char *text, size_t len) {
 /* F4z2 (L14): the Game graphics page in one line - its switches and its own-choices file (gamegfx_file.h) */
 static void st_gamegfx_line(void) {
     struct stat sb;
-    const int on = stat("/data/ps5-fg-patch-gamegfx", &sb) == 0, low = stat("/data/ps5-fg-patch-seriess-low", &sb) == 0,
-              ss = stat("/data/ps5-fg-patch-seriess", &sb) == 0, off = stat("/data/ps5-fg-patch-seriess-off", &sb) == 0,
-              x = stat("/data/ps5-fg-patch-seriesx", &sb) == 0, /* F4z3 */
-        full = on && stat("/data/ps5-fg-patch-gamegfx-full", &sb) == 0,
-              untested = full && stat("/data/ps5-fg-test-gamegfx-untested", &sb) == 0;
+    const int on = stat("/data/viceFx/ps5-fg-patch-gamegfx", &sb) == 0, low = stat("/data/viceFx/ps5-fg-patch-seriess-low", &sb) == 0,
+              ss = stat("/data/viceFx/ps5-fg-patch-seriess", &sb) == 0, off = stat("/data/viceFx/ps5-fg-patch-seriess-off", &sb) == 0,
+              x = stat("/data/viceFx/ps5-fg-patch-seriesx", &sb) == 0, /* F4z3 */
+        full = on && stat("/data/viceFx/ps5-fg-patch-gamegfx-full", &sb) == 0,
+              untested = full && stat("/data/viceFx/ps5-fg-test-gamegfx-untested", &sb) == 0;
     char f[48] = "none";
-    FILE *fp = fopen("/data/ps5-fg-game-graphics.txt", "rb");
+    FILE *fp = fopen("/data/viceFx/ps5-fg-game-graphics.txt", "rb");
     if (fp) {
         static char buf[GG_MAX_BYTES + 1];
         const size_t n = fread(buf, 1, sizeof(buf), fp);
@@ -710,7 +710,7 @@ static void st_gamegfx_line(void) {
         else
             snprintf(f, sizeof(f), "%d own choice%s", c, c == 1 ? "" : "s");
     }
-    out("settings: Game graphics %s, preset %s%s%s; /data/ps5-fg-game-graphics.txt: %s\n", on ? "ON" : "OFF",
+    out("settings: Game graphics %s, preset %s%s%s; /data/viceFx/ps5-fg-game-graphics.txt: %s\n", on ? "ON" : "OFF",
         low ? "SERIES S LOW" : ss ? "SERIES S" : x ? "SERIES X" : "GAME", full ? ", full list ON" : "",
         off ? " (patch-seriess-off: nothing written)" : "", f);
 }

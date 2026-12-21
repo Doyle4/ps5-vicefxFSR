@@ -1,24 +1,24 @@
 /* fsr4_f4t.inc - FSR4 fork, F4t (ps5-fsr4-lite/THIET-KE-F4T-LSFG.md, steps T0 + T1): Lossless Scaling's LSFG 3.1 as a
  * third generator beside FSR4 (MOTION / FSR3 / LSFG), built with G6_FSR4_LSFG=1 only - the owner's console, never a
  * release (its shaders are read from the owner's Lossless.dll at run time).
- *   - the chain: the performance set at flow 0.5 (/data/ps5-fg-f4t-flow38: 0.375), x2, on F4q's diet store with BORROWED
+ *   - the chain: the performance set at flow 0.5 (/data/viceFx/ps5-fg-f4t-flow38: 0.375), x2, on F4q's diet store with BORROWED
  *     frames (patch_lsfg_diet.py): the current frame is the game's display buffer through g_f4q_gview, the previous one P,
  *     the generated frame goes to the store's output [0][0]. Its 150 images and buffers are placed inside the blocks the
  *     allocator holds already (NEVER_ALLOCATE on one host-visible type, as FSR3's - F4s); nothing from the kernel.
- *   - /data/ps5-fg-f4t-ms at launch (T0, the dry measure lsfg-ms): LSFG is built on the worker right after Frame gen
+ *   - /data/viceFx/ps5-fg-f4t-ms at launch (T0, the dry measure lsfg-ms): LSFG is built on the worker right after Frame gen
  *     READY - before FSR3 and before Output 4K's reset (the 4K gate waits for it) - and F4s' measure runs its windows
  *     MOTION, LSFG, FSR3, MOTION again: LSFG's frames are written, never shown. Its numbers: the "F4s ms" line, the first
- *     blocks one by one, lsfg-ms.txt (300 lines) beside the frozen frame in /data/ps5-fg-compare/<stamp>-f4t/.
- *   - /data/ps5-fg-f4t-on at launch (T1): the Generator row has LSFG (MOTION -> FSR3 -> LSFG). Picked, it is built once
+ *     blocks one by one, lsfg-ms.txt (300 lines) beside the frozen frame in /data/viceFx/ps5-fg-compare/<stamp>-f4t/.
+ *   - /data/viceFx/ps5-fg-f4t-on at launch (T1): the Generator row has LSFG (MOTION -> FSR3 -> LSFG). Picked, it is built once
  *     a session and SHOWN, one generated frame a real one; MOTION at once whenever it cannot run a block. Output 4K only
- *     with /data/ps5-fg-f4t-4k (after the T2 gate's GO both).
- *   - /data/ps5-fg-f4t-off: never built, the menu as without F4t. Crash guards: /data/ps5-fg-f4t-building around the
+ *     with /data/viceFx/ps5-fg-f4t-4k (after the T2 gate's GO both).
+ *   - /data/viceFx/ps5-fg-f4t-off: never built, the menu as without F4t. Crash guards: /data/viceFx/ps5-fg-f4t-building around the
  *     build, -dryrun around an LSFG window, -live over the first 300 shown blocks (f4t_guard).
  *   - 10-bit (HDR): the game's frame, P and the output read / written with format word 50 (2_10_10_10) through raw views
  *     around the LSFG dispatches of a block; the two slots come from g_mv_views[0..1] (taken out of the driver's table,
  *     every user of theirs sets their words again before its own dispatches) and are given back before the copy into P.
- *     /data/ps5-fg-f4t-rawcheck: the same path in SDR with word 56 (must look exactly as without it).
- * Every line goes through f4s_log: the F4 log and the worker log (/data/ps5-framegen-logs/ps5-worker.txt).
+ *     /data/viceFx/ps5-fg-f4t-rawcheck: the same path in SDR with word 56 (must look exactly as without it).
+ * Every line goes through f4s_log: the F4 log and the worker log (/data/viceFx/ps5-framegen-logs/ps5-worker.txt).
  * Included by loop_label_inline.inc after fsr4_f4s.inc. Everything here runs on the frame worker unless said otherwise. */
 
 #if G6_FSR4_FG && G6_FSR4_LSFG
@@ -41,17 +41,17 @@ static_assert(F4T_SAME(F4T_MS_NONE, F4S_MS_NONE) && F4T_SAME(F4T_MS_WAIT, F4S_MS
               "f4t_pick.h's menu states are menu_draw.h's");
 
 #define F4T_TAG "F4t (LSFG beside FSR4)" /* build-f1-wsl.sh looks for it in vk.bin */
-#define F4T_FLAG_MS "/data/ps5-fg-f4t-ms"
-#define F4T_FLAG_ON "/data/ps5-fg-f4t-on"
-#define F4T_FLAG_OFF "/data/ps5-fg-f4t-off"
-#define F4T_FLAG_4K "/data/ps5-fg-f4t-4k" /* F8: not needed any more - the 4K layout is the default */
-#define F4T_FLAG_NO4K "/data/ps5-fg-f4t-no4k" /* F8: an LSFG session holds Output at 1440P (the old default) */
-#define F4T_FLAG_FLOW38 "/data/ps5-fg-f4t-flow38"
-#define F4T_FLAG_RAWCHECK "/data/ps5-fg-f4t-rawcheck"
-#define F4T_BUILDING "/data/ps5-fg-f4t-building"
-#define F4T_DRYRUN "/data/ps5-fg-f4t-dryrun"
-#define F4T_LIVE "/data/ps5-fg-f4t-live"
-#define F4T_LSFG_FLAG "/data/ps5-fg-lsfg" /* the Generator row's LSFG (menu.inc flag "lsfg") */
+#define F4T_FLAG_MS "/data/viceFx/ps5-fg-f4t-ms"
+#define F4T_FLAG_ON "/data/viceFx/ps5-fg-f4t-on"
+#define F4T_FLAG_OFF "/data/viceFx/ps5-fg-f4t-off"
+#define F4T_FLAG_4K "/data/viceFx/ps5-fg-f4t-4k" /* F8: not needed any more - the 4K layout is the default */
+#define F4T_FLAG_NO4K "/data/viceFx/ps5-fg-f4t-no4k" /* F8: an LSFG session holds Output at 1440P (the old default) */
+#define F4T_FLAG_FLOW38 "/data/viceFx/ps5-fg-f4t-flow38"
+#define F4T_FLAG_RAWCHECK "/data/viceFx/ps5-fg-f4t-rawcheck"
+#define F4T_BUILDING "/data/viceFx/ps5-fg-f4t-building"
+#define F4T_DRYRUN "/data/viceFx/ps5-fg-f4t-dryrun"
+#define F4T_LIVE "/data/viceFx/ps5-fg-f4t-live"
+#define F4T_LSFG_FLAG "/data/viceFx/ps5-fg-lsfg" /* the Generator row's LSFG (menu.inc flag "lsfg") */
 #define F4T_LIVE_BLOCKS 300u              /* -live goes once this many shown LSFG blocks have run */
 #define F4T_FIRST_MS 16u                  /* the first active blocks of a window / of LSFG ON, one line each */
 
@@ -199,7 +199,7 @@ static bool f4t_offered_now(void)
 {
     return __atomic_load_n(&g_f4t.started, __ATOMIC_ACQUIRE) && __atomic_load_n(&g_f4t.offered, __ATOMIC_ACQUIRE);
 }
-/* F8: LSFG is offered by default - what /data/ps5-fg-f4t-on (F4T_FLAG_ON) used to switch on; F4T_FLAG_OFF takes it away */
+/* F8: LSFG is offered by default - what /data/viceFx/ps5-fg-f4t-on (F4T_FLAG_ON) used to switch on; F4T_FLAG_OFF takes it away */
 static bool f4t_on_switch(void)
 {
     return true;
@@ -307,7 +307,7 @@ static bool f4t_build_open(void)
     return (g_f4t.ms || g_f4t.want0) && __atomic_load_n(&g_f4t.build, __ATOMIC_ACQUIRE) == 0;
 }
 /* F4W S3 (fsr4_f4.inc f4q_diet_decide): with LSFG picked, its 4K layout is asked - F8: by default, unless
- * /data/ps5-fg-f4t-no4k is there at launch */
+ * /data/viceFx/ps5-fg-f4t-no4k is there at launch */
 static bool f4t_4k_asked(void)
 {
     return !sw_on(F4T_FLAG_NO4K);
@@ -368,8 +368,8 @@ static void f4t_start(void)
             __atomic_add_fetch(&g_menu_change, 1u, __ATOMIC_RELEASE);
         }
     }
-    /* F8: LSFG is offered with no /data/ps5-fg-f4t-on (the player brings Lossless.dll; F4T_FLAG_OFF takes it away), and
-     * runs at Output 4K with no /data/ps5-fg-f4t-4k (F4T_FLAG_NO4K holds it at 1440P) */
+    /* F8: LSFG is offered with no /data/viceFx/ps5-fg-f4t-on (the player brings Lossless.dll; F4T_FLAG_OFF takes it away), and
+     * runs at Output 4K with no /data/viceFx/ps5-fg-f4t-4k (F4T_FLAG_NO4K holds it at 1440P) */
     const bool off = sw_on(F4T_FLAG_OFF), ms = sw_on(F4T_FLAG_MS), on = f4t_on_switch();
     g_f4t.allow4k = !sw_on(F4T_FLAG_NO4K);
     g_f4t.rawcheck = sw_on(F4T_FLAG_RAWCHECK);
@@ -388,7 +388,7 @@ static void f4t_start(void)
     g_f4t.want0 = g_f4t.offered && f4o_pick_row() == GEN_LSFG; /* F4W S2: this session's generator */
     __atomic_store_n(&g_f4t_menu, !g_f4t.offered ? -1 : g_f4t.want0 ? F4T_MS_WAIT : F4T_MS_NONE, __ATOMIC_RELEASE);
     __atomic_store_n(&g_f4t.started, true, __ATOMIC_RELEASE);
-    f4s_log(F4T_TAG ": built with G6_FSR4_LSFG=1 (the player's own Lossless.dll in /data/ps5-lsfg); offered, Output 4K "
+    f4s_log(F4T_TAG ": built with G6_FSR4_LSFG=1 (the player's own Lossless.dll in /data/viceFx/ps5-lsfg); offered, Output 4K "
             "%s; switches %s%s%s\n",
             g_f4t.allow4k ? "open" : "held at 1440P (" F4T_FLAG_NO4K ")", ms ? F4T_FLAG_MS " " : "",
             off ? F4T_FLAG_OFF " " : "", g_f4t.rawcheck ? F4T_FLAG_RAWCHECK : "");
@@ -496,7 +496,7 @@ static void f4t_build(void)
         }
     }
     const char *ignored = nullptr;
-    g_f4t.flow = f4t_flow_pick(sw_on(F4T_FLAG_FLOW38), sw_on("/data/ps5-fg-flow75"), sw_on("/data/ps5-fg-flow100"),
+    g_f4t.flow = f4t_flow_pick(sw_on(F4T_FLAG_FLOW38), sw_on("/data/viceFx/ps5-fg-flow75"), sw_on("/data/viceFx/ps5-fg-flow100"),
                                &ignored);
     if (ignored)
         f4s_log("F4t: %s passed over: flow 0.75 / 1.0 do not fit beside FSR4 (flow %.3f)\n", ignored, (double)g_f4t.flow);
@@ -511,13 +511,15 @@ static void f4t_build(void)
     f4t_heap_line("the build starts");
     lsfg_heap_scope(1); /* the compiler's small blocks from our own arena, not the game's heap (heap.cpp) */
     {
-        const std::string path = lsfg::FindLosslessDll(LSFG_FOLDER);
+        const std::string path = lsfg::FindLosslessDllAny(LSFG_VFX_FOLDER, LSFG_FOLDER);
         lsfg::ShaderModules modules;
         const lsfg::LosslessStatus ls = path.empty() ? lsfg::LosslessStatus::Ok : lsfg::LoadShaderModules(path, modules,
                                                                                                          &dll_bytes);
         k1 = f4q_kfree();
         if (path.empty() || ls != lsfg::LosslessStatus::Ok || modules.empty())
-            err = path.empty() ? "no Lossless.dll in " LSFG_FOLDER : "Lossless.dll could not be read";
+            err = path.empty() ? "no Lossless.dll in " LSFG_VFX_FOLDER " or " LSFG_FOLDER
+                               : "Lossless.dll could not be read (Lossless Scaling 3.3: its SPIR-V is made by the loader, "
+                                 "see ps5-fg-loader.txt)";
         else if (!f4t_place_before())
             err = "no host-visible memory type has unused room in the module's blocks";
         else

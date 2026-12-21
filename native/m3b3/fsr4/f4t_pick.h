@@ -1,6 +1,6 @@
 /* f4t_pick.h - F4t (ps5-fsr4-lite/THIET-KE-F4T-LSFG.md): the pure rules of LSFG 3.1 beside FSR4, kept apart from the
  * console code (fsr4/fsr4_f4t.inc, fsr4_f4s.inc) so that fsr4/tests/f4t_pick_test.cpp runs them on x86-64:
- *   - f4t_flow_pick: the flow scale at the build (0.5; /data/ps5-fg-f4t-flow38 0.375; the menu's flow75 / flow100 files
+ *   - f4t_flow_pick: the flow scale at the build (0.5; /data/viceFx/ps5-fg-f4t-flow38 0.375; the menu's flow75 / flow100 files
  *     do not fit beside FSR4 and are passed over);
  *   - f4t_chain_bytes: the chain's images for a frame and a flow scale - the performance set's 150 images (lsfg_mipmaps,
  *     lsfg_alpha, lsfg_beta, lsfg_gamma, lsfg_delta) and the 1x1 black one; the frames are borrowed (patch_lsfg_diet.py);
@@ -60,7 +60,7 @@ static inline int f4t_eng(int g)
 #define F4T_KDROP_MAX F4T_KDROP_BUILD /* placed YES: the kernel's free memory down by at most this */
 #define F4T_LEAK_MIB ((2ull << 20) + F4T_CODE_ROOM + F4T_HOLD_BUDGET) /* LEAK: not back within this after the build */
 
-/* the flow scale (read once, at the build): 0.5, or 0.375 with /data/ps5-fg-f4t-flow38. The menu's flow75 / flow100
+/* the flow scale (read once, at the build): 0.5, or 0.375 with /data/viceFx/ps5-fg-f4t-flow38. The menu's flow75 / flow100
  * (LSFG's own rows in the builds without FSR4) do not fit beside FSR4 (76.9 and 136.7 MiB): passed over, *ignored names
  * the file for the log line (nullptr: none there) */
 #define F4T_FLOW_DEFAULT 0.5f
@@ -68,7 +68,7 @@ static inline int f4t_eng(int g)
 static inline float f4t_flow_pick(bool flow38, bool flow75, bool flow100, const char **ignored)
 {
     if (ignored)
-        *ignored = flow100 ? "/data/ps5-fg-flow100" : flow75 ? "/data/ps5-fg-flow75" : nullptr;
+        *ignored = flow100 ? "/data/viceFx/ps5-fg-flow100" : flow75 ? "/data/viceFx/ps5-fg-flow75" : nullptr;
     return flow38 ? F4T_FLOW_SMALL : F4T_FLOW_DEFAULT;
 }
 
@@ -191,15 +191,15 @@ static inline bool f4t_leak(uint64_t kfree_before, uint64_t kfree_after)
 }
 
 /* ---- the crash markers at launch (design 4.4) ----
- * building: /data/ps5-fg-f4t-building (the last build did not finish); dryrun: -dryrun (the last session stopped inside
+ * building: /data/viceFx/ps5-fg-f4t-building (the last build did not finish); dryrun: -dryrun (the last session stopped inside
  * an LSFG dry window); live: -live (the last session stopped in its first 300 shown LSFG blocks); mkdir_ok: the build's
  * marker can be made (else nothing runs without its crash guard) */
 struct f4t_guard_out
 {
-    bool clear_flag; /* /data/ps5-fg-lsfg goes, the Generator row back to MOTION */
-    bool measure;    /* the dry measure may run this session (with /data/ps5-fg-f4t-ms) */
+    bool clear_flag; /* /data/viceFx/ps5-fg-lsfg goes, the Generator row back to MOTION */
+    bool measure;    /* the dry measure may run this session (with /data/viceFx/ps5-fg-f4t-ms) */
     bool build;      /* LSFG may be built this session */
-    bool show;       /* LSFG may be shown this session (with /data/ps5-fg-f4t-on) */
+    bool show;       /* LSFG may be shown this session (with /data/viceFx/ps5-fg-f4t-on) */
     const char *why; /* nullptr: no marker */
 };
 static inline f4t_guard_out f4t_guard(bool building, bool dryrun, bool live, bool mkdir_ok)
@@ -232,7 +232,7 @@ struct f4t_can_in
     bool hdr;      /* 10-bit display buffers */
     bool views_ok; /* the 10-bit views' words (P, the output) are usable */
     bool out4k;    /* FSR4's chain outputs 4K now */
-    bool allow4k;  /* /data/ps5-fg-f4t-4k (after the T2 gate's GO both) */
+    bool allow4k;  /* /data/viceFx/ps5-fg-f4t-4k (after the T2 gate's GO both) */
 };
 static inline bool f4t_can(const f4t_can_in &i, bool dry)
 {
@@ -243,7 +243,7 @@ static inline bool f4t_can(const f4t_can_in &i, bool dry)
     return !i.leak && (!i.hdr || i.views_ok) && (!i.out4k || i.allow4k);
 }
 /* the view set a block records through: 1 - the game's frame, P and the output with format word 50 (2_10_10_10, through
- * raw views) in HDR with usable views, or word 56 with /data/ps5-fg-f4t-rawcheck on 8-bit buffers (LSFG must look
+ * raw views) in HDR with usable views, or word 56 with /data/viceFx/ps5-fg-f4t-rawcheck on 8-bit buffers (LSFG must look
  * exactly as through target 0); 0 - P's and the output's own views, the game's frame with word 56 */
 static inline uint32_t f4t_target(bool hdr, bool views_ok, bool rawcheck)
 {
@@ -253,7 +253,7 @@ static inline uint32_t f4t_target(bool hdr, bool views_ok, bool rawcheck)
 /* ---- the generator of a block (design 4.3; fsr4_f4s.inc f4s_block_gen) ----
  * gens: the generated frames the worker asks of this block (0: none). win_gen: the measure's window while it runs
  * (F4T_GEN_*), -1 otherwise. freezing: the measure's freeze capture holds Frame gen. row: the Generator row (0 MOTION,
- * 1 LSFG, 2 FSR3 - menu_draw.h GEN_*). fsr3_can: FSR3 could record it; lsfg_offered: /data/ps5-fg-f4t-on in an LSFG
+ * 1 LSFG, 2 FSR3 - menu_draw.h GEN_*). fsr3_can: FSR3 could record it; lsfg_offered: /data/viceFx/ps5-fg-f4t-on in an LSFG
  * build; lsfg_can: LSFG could show it; lsfg_dry_can: LSFG could record it dry */
 static inline int f4t_pick(uint32_t gens, int win_gen, bool freezing, int row, bool fsr3_can, bool lsfg_offered,
                            bool lsfg_can, bool lsfg_dry_can)
@@ -296,7 +296,7 @@ enum
     F4T_MS_LIVE = 3,
     F4T_MS_FAILED = 4,
     F4T_MS_OFF = 5,
-    F4T_MS_4K = 6,  /* built, but held at Output 4K (no /data/ps5-fg-f4t-4k) */
+    F4T_MS_4K = 6,  /* built, but held at Output 4K (no /data/viceFx/ps5-fg-f4t-4k) */
     F4T_MS_SDR = 7, /* built, but its 10-bit views are not usable: SDR only */
     F4T_MS_ALL = 8
 };
@@ -377,7 +377,7 @@ enum
 {
     F4T_V_GO = 0,      /* <= 4 ms: GO at both outputs */
     F4T_V_1440 = 1,    /* 4..7 ms, or at 4K LSFG's real fps more than 1 under MOTION's: Output 1440P only */
-    F4T_V_RETRY38 = 2, /* > 7 ms at flow 0.5: measure again with /data/ps5-fg-f4t-flow38 */
+    F4T_V_RETRY38 = 2, /* > 7 ms at flow 0.5: measure again with /data/viceFx/ps5-fg-f4t-flow38 */
     F4T_V_STOP = 3,    /* > 7 ms at flow 0.375: LSFG does not go into the FSR4 build */
     F4T_V_NA = 4       /* not measured */
 };
@@ -395,7 +395,7 @@ static inline int f4t_verdict(double avg, double fps_lsfg, double fps_motion, bo
 }
 /* all20 (owner 12-16: with Frame gen OFF at launch the Generator row stepped MOTION <-> FSR3 only - LSFG came back
  * only after a launch with FSR3's Frame gen): one generator a session, the row picks the next launch's generator. So it
- * offers LSFG whenever LSFG is offered this session, or its switch is there (/data/ps5-fg-f4t-on, no -off) and the crash
+ * offers LSFG whenever LSFG is offered this session, or its switch is there (/data/viceFx/ps5-fg-f4t-on, no -off) and the crash
  * guard lets it be shown - also when f4t_start never ran (Frame gen OFF, or not built this session) */
 static inline bool f4t_row_offer(bool offered_now, bool on, bool off, bool guard_show)
 {
@@ -405,7 +405,7 @@ static inline const char *f4t_verdict_name(int v)
 {
     return v == F4T_V_GO        ? "GO both"
            : v == F4T_V_1440    ? "1440P only"
-           : v == F4T_V_RETRY38 ? "retry flow 0.375 (/data/ps5-fg-f4t-flow38)"
+           : v == F4T_V_RETRY38 ? "retry flow 0.375 (/data/viceFx/ps5-fg-f4t-flow38)"
            : v == F4T_V_STOP    ? "STOP"
                                 : "n/a";
 }

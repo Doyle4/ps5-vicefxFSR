@@ -15,20 +15,20 @@
  *   off the render thread), after sceKernelQueryMemoryProtection says the whole range is mapped readable + writable;
  * - the row at GAME with nothing of ours written this launch writes nothing (the stock game is left alone);
  * - every 5 s a look again: a cycle the title loaded since (or loaded again) gets the row's lighting too.
- * The row's pick is kept in /data/ps5-fg-tclight (there = NH9iG), applied once the store is loaded at the next launch.
- * Crash guard (F4t's pattern, tc_guard_start / tc_guard_after): /data/ps5-fg-tclight-writing is made before every
+ * The row's pick is kept in /data/viceFx/ps5-fg-tclight (there = NH9iG), applied once the store is loaded at the next launch.
+ * Crash guard (F4t's pattern, tc_guard_start / tc_guard_after): /data/viceFx/ps5-fg-tclight-writing is made before every
  * write and taken away TC_GUARD_HOLD_NS after the last one; no write without it. A launch that finds it applies no
- * NH9iG and takes /data/ps5-fg-tclight away (else a write that crashed the game would come back at every launch).
- * Log: /data/ps5-framegen-logs/ps5-tclight.txt, a line each time something changes. */
+ * NH9iG and takes /data/viceFx/ps5-fg-tclight away (else a write that crashed the game would come back at every launch).
+ * Log: /data/viceFx/ps5-framegen-logs/ps5-tclight.txt, a line each time something changes. */
 #include "tc_switch.h"
 #include "tc_table_data.h"
 
-#define TC_LOG "/data/ps5-framegen-logs/ps5-tclight.txt"
-#define TC_SW "tclight"          /* /data/ps5-fg-tclight: the row at NH9iG */
+#define TC_LOG "/data/viceFx/ps5-framegen-logs/ps5-tclight.txt"
+#define TC_SW "tclight"          /* /data/viceFx/ps5-fg-tclight: the row at NH9iG */
 #define TC_LOOK_NS 5000000000ull /* a look every 5 s (at once after a press) */
 #define TC_LOG_MAX 160           /* lines a launch (the looks go on after it, unlogged) */
 #define TC_NEITHER_SHOWN 8       /* "neither" entries shown in full, per change */
-#define TC_GUARD "/data/ps5-fg-tclight-writing" /* there from right before a write to TC_GUARD_HOLD_NS after it */
+#define TC_GUARD "/data/viceFx/ps5-fg-tclight-writing" /* there from right before a write to TC_GUARD_HOLD_NS after it */
 #define TC_GUARD_HOLD_NS 5000000000ull          /* the frames that blend the new values */
 
 static volatile int g_tc_want = 0;     /* the row: 1 NH9iG, 0 the game's (the pad writes, the worker reads) */
@@ -161,8 +161,8 @@ static void tc_load(void)
     if (so.clear_sw)
     {
         flag_set(TC_SW, false); /* the cache */
-        if (rmdir("/data/ps5-fg-" TC_SW) != 0)
-            (void)unlink("/data/ps5-fg-" TC_SW); /* and on /data now, should this launch stop again soon */
+        if (rmdir("/data/viceFx/ps5-fg-" TC_SW) != 0)
+            (void)unlink("/data/viceFx/ps5-fg-" TC_SW); /* and on /data now, should this launch stop again soon */
     }
     g_tc_want = so.want ? 1 : 0;
     /* hotfix 1.0.1 (owner 12-20): while the film rows' files are older than WF_FILES_VER 4 (wf_film.h; menu_install runs
@@ -173,10 +173,11 @@ static void tc_load(void)
     {
         g_tc_want = 1;
         flag_set(TC_SW, true);
-        tc_log("tclight: hotfix 1.0.1 - the film files are older than version %d: the row starts at NH9iG\n", WF_FILES_VER);
+        tc_log("tclight: hotfix - the film files are older than version %d: the row starts at NH9iG (Windy Natural 1.0)\n",
+               WF_FILES_VER);
     }
     tc_log("tclight: step 2 (writes, crash guard). Table %s (sha %s): %u values in %u cycles, %u vars; the row at %s "
-           "(/data/ps5-fg-" TC_SW " %s)\n",
+           "(/data/viceFx/ps5-fg-" TC_SW " %s)\n",
            t.label, TC_TAB_SHA, t.n, t.ncyc, t.nvars, g_tc_want ? "NH9iG" : "GAME",
            so.clear_sw ? "taken away" : sw ? "there" : "not there");
     if (so.why)

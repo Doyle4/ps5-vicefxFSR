@@ -1,6 +1,6 @@
 /* gfxtab.inc (included by ps5fg.c after cave.inc) - writes the Graphics settings tab into the game at a launch: what
  * it is, why each byte is what it is and the bytes themselves are gfxtab_build.h (V0.10 TEST 5V;
- * /data/ps5-fg-patch-gfxtab).
+ * /data/viceFx/ps5-fg-patch-gfxtab).
  *
  * Nothing is written unless the game holds exactly the bytes this was made from: the Account tab's block with its
  * operands, and the site of the call. The code's place is found like our other code's (cave.inc: its usual place when
@@ -17,17 +17,17 @@
 #ifndef GT_SHOWN
 #define GT_SHOWN 0
 #endif
-static int gt_wanted(void) { return GT_SHOWN && gp_on("gfxtab"); } /* /data/ps5-fg-patch-gfxtab (patches.inc) */
+static int gt_wanted(void) { return GT_SHOWN && gp_on("gfxtab"); } /* /data/viceFx/ps5-fg-patch-gfxtab (patches.inc) */
 
 /* where the tab's text went at this launch (0: none): the Series S table (seriess.inc) goes clear of it. gx_find takes
  * zero bytes for free, and the text can end in zeros (F4z2 critique N2) */
 static uint32_t g_gx_dva, g_gx_dlen;
 
-/* a test's descriptor: /data/ps5-fg-gfxtab-desc.txt, up to four hex numbers - page, id, title, pane; 0 or missing keeps
+/* a test's descriptor: /data/viceFx/ps5-fg-gfxtab-desc.txt, up to four hex numbers - page, id, title, pane; 0 or missing keeps
  * ours. For finding what a page needs: an existing tab's four words through this copy show the copy itself works. */
 static void gt_test_read(void) {
     memset(g_gt_test, 0, sizeof(g_gt_test));
-    FILE *f = fopen("/data/ps5-fg-gfxtab-desc.txt", "r");
+    FILE *f = fopen("/data/viceFx/ps5-fg-gfxtab-desc.txt", "r");
     if (!f)
         return;
     for (int i = 0; i < 4; i++) {
@@ -152,7 +152,7 @@ static void gt_apply(pid_t pid, uintptr_t base) {
         dva = 0;
     gt_test_read();
     if (g_gt_test[0] | g_gt_test[1] | g_gt_test[2] | g_gt_test[3])
-        out("game patches: Graphics settings tab: TEST descriptor from /data/ps5-fg-gfxtab-desc.txt: %#x %#x %#x %#x (0 = "
+        out("game patches: Graphics settings tab: TEST descriptor from /data/viceFx/ps5-fg-gfxtab-desc.txt: %#x %#x %#x %#x (0 = "
             "ours)\n", g_gt_test[0], g_gt_test[1], g_gt_test[2], g_gt_test[3]);
     /* one piece of code: the tab's copy, the text lookup's instructions, the title fallback's */
     const uint32_t xva = g_gt_va + GT_TAB_LEN, qva = xva + GX_CODE_LEN;

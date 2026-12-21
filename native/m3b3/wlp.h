@@ -2,7 +2,7 @@
  * and the card's compose into the menu's canvas. No console code: the glue (wlp_menu.h, menu.inc) reads the file and
  * draws the card; here only bytes in and pixels out. Host-tested: tests/run_wlp_test.sh (made-up pictures only).
  *
- * PRIVATE: pictures.wlp (photos and drawings of the owner's lenses) is read from /data/ps5-fg-lens/ at run time. Never
+ * PRIVATE: pictures.wlp (photos and drawings of the owner's lenses) is read from /data/viceFx/ps5-fg-lens/ at run time. Never
  * compiled in, committed or released; no lens name, number or picture of the pack is in this code or its test.
  *
  * The pack (little endian; made by a private tool from the PC's own picture code, baked at each lens's defaults):
@@ -20,7 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define WLP_DIR "/data/ps5-fg-lens"
+#define WLP_DIR "/data/viceFx/ps5-fg-lens"
 #define WLP_FILE WLP_DIR "/pictures.wlp"
 #define WLP_W 512u /* the card: 4 x 3 of the display's tiles (Q7 (a)) */
 #define WLP_H 384u

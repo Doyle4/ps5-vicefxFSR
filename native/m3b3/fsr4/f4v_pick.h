@@ -13,9 +13,9 @@
 
 enum
 {
-    F4V_WANT_ANY = 0,  /* /data/ps5-fg-shot */
-    F4V_WANT_REAL = 1, /* /data/ps5-fg-shot-real */
-    F4V_WANT_GEN = 2   /* /data/ps5-fg-shot-gen */
+    F4V_WANT_ANY = 0,  /* /data/viceFx/ps5-fg-shot */
+    F4V_WANT_REAL = 1, /* /data/viceFx/ps5-fg-shot-real */
+    F4V_WANT_GEN = 2   /* /data/viceFx/ps5-fg-shot-gen */
 };
 
 static inline uint32_t f4v_next_buf(uint32_t *rr, int pin, uint64_t *skips)

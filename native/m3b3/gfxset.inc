@@ -1,17 +1,17 @@
 /* gfxset.inc (included by loop_label_inline.inc after fsr4_f4v.inc, F4 builds) - F4z: the game's graphics settings as
  * they run, and what a change does to the frame rate (ps5-fsr4-lite THIET-KE-F4Z-GFXTAB-STATBAR.md 11.1-11.3).
  *
- * The payload's probe (native/one/gfxprobe.inc, switch /data/ps5-fg-patch-gfxprobe) notes, in two free words of the
+ * The payload's probe (native/one/gfxprobe.inc, switch /data/viceFx/ps5-fg-patch-gfxprobe) notes, in two free words of the
  * image's bss, the settings object the renderer reads its graphics settings from and how many times it did. Once a
  * second, on F4's status thread, this reads the two words and the object's 108 members (gfxset_rows.h, from the game's
- * own definitions) and writes /data/ps5-framegen-logs/ps5-gfxset.txt:
+ * own definitions) and writes /data/viceFx/ps5-framegen-logs/ps5-gfxset.txt:
  *   - the object, its first word (a vtable in the image: the settings manager) and that table's first 12 slots, then
  *     every member with its definition's default - once;
  *   - every change of a member (the owner changes rows in the Graphics Settings tab);
  *   - the reader's calls in 10 s (about the frame count: it runs every frame; 0 but at a change: on events);
  *   - P3: one A/B record per change, or per group of changes less than 10 s apart: the 5 s before the first against
  *     seconds 3..6 after the last - real fps and frame ms, GPU ms and busy %, draws, the bound guessed from them, and
- *     whether the camera stood still (draws within 3 %). /data/ps5-fg-gfxset-shots: an F4v screenshot after each.
+ *     whether the camera stood still (draws within 3 %). /data/viceFx/ps5-fg-gfxset-shots: an F4v screenshot after each.
  * F4z2 (ss_tick, with or without the probe): what the payload's Series S piece did at the game's start-up (native/one/
  * seriess.inc; its six words at the end of the image's bss) and, every second, whether its values are still in effect.
  * Reads only: nothing of the game's memory is written. */
@@ -24,7 +24,7 @@
 #include "ssk_build.h"
 #endif
 
-#define GS_LOG "/data/ps5-framegen-logs/ps5-gfxset.txt"
+#define GS_LOG "/data/viceFx/ps5-framegen-logs/ps5-gfxset.txt"
 #define GS_RING 32u
 #define GS_IMAGE_END 0xe7c8000ull /* the image with its bss (ps5fg.c VA_EBOOT_END) */
 /* issue #16 (upscale_live.inc point 5, volres.h): below a 1440p render VolumetricsRaymarchResolutionUnclamped is held at 1
@@ -199,7 +199,7 @@ static void gs_close_group(void)
         else
         {
             sw_set(F4V_SW_ANY, true); /* F4v takes the next frame shown; its folder: ps5-shot-last.txt */
-            gs_log("gfxset: screenshot asked (F4v: /data/ps5-fg-compare/<stamp>-shot, the stamp in ps5-shot-last.txt)\n");
+            gs_log("gfxset: screenshot asked (F4v: /data/viceFx/ps5-fg-compare/<stamp>-shot, the stamp in ps5-shot-last.txt)\n");
         }
     }
 }
@@ -594,7 +594,7 @@ static const char *ss_key_name(uint32_t k)
            : k == 0xbeefbabeu ? "Series X" : nullptr;
 }
 #ifndef GS_KEYS_FILE
-#define GS_KEYS_FILE "/data/ps5-fg-preset-keys.txt"
+#define GS_KEYS_FILE "/data/viceFx/ps5-fg-preset-keys.txt"
 #endif
 /* read only: the keys of the game's preset table ([mgr+0x22d8] groups of 0x110 bytes at [mgr+0x22e0]: 16 control
  * bytes, then 16 slots of 16 bytes with the key in the first 4; a control byte below 0x80 is a slot in use) */
@@ -676,7 +676,7 @@ static void ss_tick_keys(uint64_t mgr)
 
 /* ---- F4z3 (4.3): the fuse for SERIES X's set rows and the key swap - the module's half ---- */
 #ifndef GS_UP_DIR
-#define GS_UP_DIR "/data/"
+#define GS_UP_DIR "/data/viceFx/"
 #endif
 #define GS_UP_ARMED GS_UP_DIR "ps5-fg-gfx-up-armed.txt"
 #define GS_UP_TRIPPED GS_UP_DIR "ps5-fg-gfx-up-tripped.txt"
@@ -890,7 +890,7 @@ static void gfxset_tick(const char *rkeys, unsigned real_x100)
     const bool shots = flag_on("gfxset-shots");
     if ((int)shots != g_gs.shots_said) /* said when it changes (OFF at the start: not said) */
     {
-        gs_log("gfxset: a screenshot after each change %s (/data/ps5-fg-gfxset-shots)\n", shots ? "ON" : "OFF");
+        gs_log("gfxset: a screenshot after each change %s (/data/viceFx/ps5-fg-gfxset-shots)\n", shots ? "ON" : "OFF");
         g_gs.shots_said = shots ? 1 : 0;
     }
     g_gs.shots = shots;
@@ -908,7 +908,7 @@ static void gfxset_tick(const char *rkeys, unsigned real_x100)
     if (!flag_on("patch-gfxprobe"))
     {
         if (!g_gs.said_off)
-            gs_log("gfxset: no probe (patch-gfxprobe off: /data/ps5-fg-patch-gfxprobe, next launch)\n"), g_gs.said_off = true;
+            gs_log("gfxset: no probe (patch-gfxprobe off: /data/viceFx/ps5-fg-patch-gfxprobe, next launch)\n"), g_gs.said_off = true;
         return;
     }
     const uint64_t obj = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GS_SLOT_PTR);

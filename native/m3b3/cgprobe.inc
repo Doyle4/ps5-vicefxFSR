@@ -6,17 +6,17 @@
  * (persistent register tables or words written each frame), can the CPU write there, do the vehicle programs run in the
  * frames dcbprobe captures - and which compute programs run (the game's own DOF: a "cinematic camera" signal)?
  *
- * Use: create /data/ps5-fg-cgprobe (removed when frame A is armed: one switch = one run). The probe arms dcbprobe's
+ * Use: create /data/viceFx/ps5-fg-cgprobe (removed when frame A is armed: one switch = one run). The probe arms dcbprobe's
  * capture twice (frame A, then frame B about a second later), each owned by this file (g_dcbp_cgp: no ps5-dcb files,
- * no UI-layer result for mvfg). It writes /data/ps5-framegen-logs/ps5-cgp.bin (two sections, each a kind 30 record and
+ * no UI-layer result for mvfg). It writes /data/viceFx/ps5-framegen-logs/ps5-cgp.bin (two sections, each a kind 30 record and
  * then dcbprobe's records of that capture) and ps5-cgp.txt (also in ps5-worker.txt, prefix "cgprobe:"). The PC side,
  * notes-2\cargloss\tools\cg_probe_decode.py, matches the programs against the game's shader pack. Two short hitches. */
 #include "cgp_scan.h"
 
-#define CGP_FLAG "/data/ps5-fg-cgprobe"
-#define CGP_LOG "/data/ps5-framegen-logs/ps5-worker.txt"
-#define CGP_OUT_BIN "/data/ps5-framegen-logs/ps5-cgp.bin"
-#define CGP_OUT_TXT "/data/ps5-framegen-logs/ps5-cgp.txt"
+#define CGP_FLAG "/data/viceFx/ps5-fg-cgprobe"
+#define CGP_LOG "/data/viceFx/ps5-framegen-logs/ps5-worker.txt"
+#define CGP_OUT_BIN "/data/viceFx/ps5-framegen-logs/ps5-cgp.bin"
+#define CGP_OUT_TXT "/data/viceFx/ps5-framegen-logs/ps5-cgp.txt"
 #define CGP_BLOCK (8u << 20)       /* the worker's block (5 MiB if 8 is refused: program caps halved) */
 #define CGP_BLOCK_SMALL (5u << 20)
 #define CGP_TXT_MAX (32u << 10)    /* ps5-cgp.txt, at the block's start */

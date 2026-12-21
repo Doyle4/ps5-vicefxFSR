@@ -47,8 +47,8 @@
 <ul>
   <li>PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff), hoặc một payload manager.</li>
   <li>GTA VI phiên bản <b>01.002.001</b> (PPSA38500). Các phiên bản game khác không được hỗ trợ. Firmware nào cũng chạy.</li>
-  <li>Chỉ khi dùng generator LSFG: <code>Lossless.dll</code> của riêng bạn (Lossless Scaling 3.2.2.0) trong <code>/data/ps5-lsfg/</code>.</li>
-  <li>Nếu sau khi mở game không thấy log nào trong <code>/data/ps5-framegen-logs/</code>, game không truy cập được <code>/data</code> trên
+  <li>Chỉ khi dùng generator LSFG: <code>Lossless.dll</code> của riêng bạn (Lossless Scaling 3.2.2.0) trong <code>/data/viceFx/ps5-lsfg/</code>.</li>
+  <li>Nếu sau khi mở game không thấy log nào trong <code>/data/viceFx/ps5-framegen-logs/</code>, game không truy cập được <code>/data</code> trên
     máy của bạn: hãy chạy ShadowMount+ trước.</li>
 </ul>
 
@@ -59,7 +59,7 @@
     <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
     Source) rồi cài <b>ViceFX for GTA VI</b> từ đó.</li>
   <li>Để có ống kính: tải <code>ps5-vicefx-1.0.0-lenses.zip</code> trong cùng release, giải nén rồi chép thư mục <code>ps5-fg-lens</code>
-    qua FTP vào <code>/data/</code>, để các file nằm trong <code>/data/ps5-fg-lens/</code>. Không có gói này thì dòng Lens không có ống kính.</li>
+    qua FTP vào <code>/data/</code>, để các file nằm trong <code>/data/viceFx/ps5-fg-lens/</code>. Không có gói này thì dòng Lens không có ống kính.</li>
   <li>Đóng game. Gửi file <code>.elf</code> tới cổng 9021, hoặc thêm nó thành một mục trong payload manager. Payload chạy
     nền và bắt mọi lần mở game cho tới khi máy khởi động lại.</li>
   <li>Mở game và tải save. Frame generation bắt đầu khi bạn đã vào thế giới game; banner hiện
@@ -155,7 +155,7 @@
   <tr><td>1440p → 4K</td><td>của F7, giữ nguyên</td><td>mạng mới lệch xa hơn 6-20 %</td><td>không</td></tr>
 </table>
 <div class="note"><b>FSR3 nhẹ hơn trong F7b.</b> Bước UI motion bỏ qua các ô màn hình có UI không di chuyển:
-  <b>0.43 → 0.09 ms</b> mỗi khung thật ở x3, kết quả như cũ. Bật mặc định; <code>/data/ps5-fg-uimo-full</code> (Settings,
+  <b>0.43 → 0.09 ms</b> mỗi khung thật ở x3, kết quả như cũ. Bật mặc định; <code>/data/viceFx/ps5-fg-uimo-full</code> (Settings,
   hàng chẩn đoán <i>uimo-full</i>, đổi ngay) bật lại kiểu tìm đầy đủ. Một khối FSR3 ở x3 hiện nay: hai bước resolve ~4.4 ms,
   bước khởi đầu 0.47 ms, copy 0.19 ms, pyramid 0.10 ms, UI motion 0.09 ms.</div>
 <div class="note"><b>F7c: FSR4 FULL ở 720p → 4K chạy model Ultra Performance của chính FSR4.</b> Tới F7b, chỗ này chạy
@@ -185,11 +185,11 @@
   <tr><td><code>MOTION</code></td><td>Có sẵn, dùng motion vector của game; sinh một khung.</td></tr>
   <tr><td><code>FSR3</code></td><td>Optical flow và nội suy của AMD FSR 3.1 (MIT); sinh các khung thêm cho X3 / X4.</td></tr>
   <tr><td><code>LSFG</code></td><td>LSFG 3.1 của Lossless Scaling, x2, ở Output 1440p và 4K (khoảng 1,75 ms mỗi khung sinh ra ở 4K).
-    Cần <code>Lossless.dll</code> của riêng bạn trong <code>/data/ps5-lsfg/</code> (FTP); thiếu nó thì phiên chỉ hiện khung thật.
+    Cần <code>Lossless.dll</code> của riêng bạn trong <code>/data/viceFx/ps5-lsfg/</code> (FTP); thiếu nó thì phiên chỉ hiện khung thật.
     Lựa chọn áp dụng ở lần mở game sau; mỗi phiên chạy một generator. Sinh từ hình ảnh thôi: HUD sạch nhất trong ba generator.
     Tuning có <b>LSFG flow scale</b> (<code>AUTO</code> / <code>50%</code> / <code>75%</code> / <code>100%</code>, thấp hơn thì nhanh hơn, lần mở sau),
     <b>LSFG in HDR</b> (thử nghiệm, mới kiểm trên PS5 thường) và <b>Character guard</b>, giữ nhân vật lấy từ khung thật cả khi
-    dùng LSFG. <code>/data/ps5-fg-f4t-no4k</code> giữ phiên LSFG ở Output 1440p.</td></tr>
+    dùng LSFG. <code>/data/viceFx/ps5-fg-f4t-no4k</code> giữ phiên LSFG ở Output 1440p.</td></tr>
 </table>
 
 <h2 class="pb">6. Film, ống kính và xoá phông (WINDYLIGHTING)</h2>
@@ -249,9 +249,9 @@
 <h2>7. Preset và file cài đặt</h2>
 <ul>
   <li><code>AUTO</code>, <code>QUALITY</code> và <code>PERFORMANCE</code> có sẵn. Lưu preset riêng từ Tuning › Save as preset, hoặc dưới dạng
-    file text trong <code>/data/ps5-fg-presets/</code>.</li>
-  <li><code>/data/ps5-fg/settings.txt</code> liệt kê mọi tùy chọn kèm vài chữ giải thích; có thể sửa qua FTP nếu muốn.</li>
-  <li>Các file XML PS Patch System của riêng bạn trong <code>/data/ps5-fg-patches/</code> hiện ở Game patches › VI-Patch &amp; XML patches, bên dưới dòng VI-Patch.</li>
+    file text trong <code>/data/viceFx/ps5-fg-presets/</code>.</li>
+  <li><code>/data/viceFx/ps5-fg/settings.txt</code> liệt kê mọi tùy chọn kèm vài chữ giải thích; có thể sửa qua FTP nếu muốn.</li>
+  <li>Các file XML PS Patch System của riêng bạn trong <code>/data/viceFx/ps5-fg-patches/</code> hiện ở Game patches › VI-Patch &amp; XML patches, bên dưới dòng VI-Patch.</li>
 </ul>
 
 <h2>8. VI-Patch</h2>
@@ -259,7 +259,7 @@
   chính file của VI-Patch trên một trang riêng; mod này không kèm theo bất cứ phần nào của VI-Patch.</p>
 <ul>
   <li><b>Lấy file:</b> <code>PPSA38500.xml</code> của VI-Patch từ github.com/ZiZc3/VI-Patch (bản release hoặc <code>src/</code>). Đặt nó ở
-    <code>/data/ps5-fg-patches/VI-Patch.xml</code> (FTP), mở game, rồi vào Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
+    <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), mở game, rồi vào Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
   <li>Lựa chọn áp dụng ở <b>lần mở game sau</b> và vẫn giữ khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn vừa đổi được
     chạy thử một lần: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (<code>Held</code>).</li>
   <li>Trang còn có <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) và <b>Code room</b>
@@ -315,7 +315,7 @@
   <tr><td>Một hàng báo áp dụng ở lần mở sau</td><td>Đóng hẳn game rồi mở lại.</td></tr>
   <tr><td>Game mở mà không có frame generation</td><td>Một bản vá khác đã chiếm chỗ của launch hook; log của loader ghi tên các mục cần tắt
     trong PS Patch System.</td></tr>
-  <tr><td>Lỗi khác</td><td>Đóng game và gửi <code>/data/ps5-fg/report.zip</code> kèm loại máy, firmware và chế độ đang dùng. File chỉ chứa
+  <tr><td>Lỗi khác</td><td>Đóng game và gửi <code>/data/viceFx/ps5-fg/report.zip</code> kèm loại máy, firmware và chế độ đang dùng. File chỉ chứa
     log và cài đặt của phiên chơi, không có gì khác.</td></tr>
 </table>
 <div class="warn">Mỗi lúc chỉ dùng một trình điều khiển quạt (hàng Fan của menu này <i>hoặc</i> của OnionHEN Mod), và chỉ giữ một mục

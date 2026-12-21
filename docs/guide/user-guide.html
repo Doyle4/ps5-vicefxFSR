@@ -47,8 +47,8 @@
 <ul>
   <li>A jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running), or a payload manager.</li>
   <li>GTA VI at version <b>01.002.001</b> (PPSA38500). Other game versions are not supported. Any firmware runs.</li>
-  <li>For the LSFG generator only: your own <code>Lossless.dll</code> (Lossless Scaling 3.2.2.0) in <code>/data/ps5-lsfg/</code>.</li>
-  <li>If no logs appear in <code>/data/ps5-framegen-logs/</code> after a launch, the game cannot reach <code>/data</code> on
+  <li>For the LSFG generator only: your own <code>Lossless.dll</code> (Lossless Scaling 3.2.2.0) in <code>/data/viceFx/ps5-lsfg/</code>.</li>
+  <li>If no logs appear in <code>/data/viceFx/ps5-framegen-logs/</code> after a launch, the game cannot reach <code>/data</code> on
     your setup: start ShadowMount+ first.</li>
 </ul>
 
@@ -59,7 +59,7 @@
     <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
     Source) and install <b>ViceFX for GTA VI</b> from there.</li>
   <li>For the lenses: take <code>ps5-vicefx-1.0.0-lenses.zip</code> from the same release, unzip it and copy its <code>ps5-fg-lens</code>
-    folder over FTP to <code>/data/</code>, so the files sit in <code>/data/ps5-fg-lens/</code>. Without it the Lens row has no lenses.</li>
+    folder over FTP to <code>/data/</code>, so the files sit in <code>/data/viceFx/ps5-fg-lens/</code>. Without it the Lens row has no lenses.</li>
   <li>Close the game. Send the <code>.elf</code> to port 9021, or add it as one entry in your payload manager. It stays in the
     background and catches every launch until the console restarts.</li>
   <li>Start the game and load your save. Frame generation starts once you are in the world; the banner says
@@ -155,7 +155,7 @@
   <tr><td>1440p → 4K</td><td>F7's, unchanged</td><td>the new one was 6-20 % further</td><td>none</td></tr>
 </table>
 <div class="note"><b>FSR3 is lighter in F7b.</b> Its UI motion step skips the screen tiles whose UI did not move:
-  <b>0.43 → 0.09 ms</b> each real frame at x3, the same result. On by default; <code>/data/ps5-fg-uimo-full</code> (Settings,
+  <b>0.43 → 0.09 ms</b> each real frame at x3, the same result. On by default; <code>/data/viceFx/ps5-fg-uimo-full</code> (Settings,
   diagnostics row <i>uimo-full</i>, live) brings the full search back. An FSR3 block at x3 now: the two resolves ~4.4 ms,
   the start 0.47 ms, the copy 0.19 ms, pyramid 0.10 ms, UI motion 0.09 ms.</div>
 <div class="note"><b>F7c: FSR4 FULL at 720p → 4K runs FSR4's own Ultra Performance model.</b> Up to F7b it ran the
@@ -185,11 +185,11 @@
   <tr><td><code>MOTION</code></td><td>Built in, uses the game's motion vectors; one generated frame.</td></tr>
   <tr><td><code>FSR3</code></td><td>AMD FSR 3.1 optical flow and interpolation (MIT); makes the extra frames for X3 / X4.</td></tr>
   <tr><td><code>LSFG</code></td><td>Lossless Scaling's LSFG 3.1, x2, at Output 1440p and 4K (about 1.75 ms a generated frame at 4K).
-    Needs your own <code>Lossless.dll</code> in <code>/data/ps5-lsfg/</code> (FTP); without it a session shows real frames only.
+    Needs your own <code>Lossless.dll</code> in <code>/data/viceFx/ps5-lsfg/</code> (FTP); without it a session shows real frames only.
     The pick applies at the next launch; one generator runs a session. Made from the picture alone: the cleanest HUD of the three.
     Tuning has <b>LSFG flow scale</b> (<code>AUTO</code> / <code>50%</code> / <code>75%</code> / <code>100%</code>, lower is faster, next launch),
     <b>LSFG in HDR</b> (experimental, checked on a base PS5 only) and <b>Character guard</b>, which keeps the player from the real
-    frame with LSFG too. <code>/data/ps5-fg-f4t-no4k</code> holds an LSFG session at Output 1440p.</td></tr>
+    frame with LSFG too. <code>/data/viceFx/ps5-fg-f4t-no4k</code> holds an LSFG session at Output 1440p.</td></tr>
 </table>
 
 <h2 class="pb">6. Film, lens and depth of field (WINDYLIGHTING)</h2>
@@ -250,9 +250,9 @@
 <h2>7. Presets and the settings file</h2>
 <ul>
   <li><code>AUTO</code>, <code>QUALITY</code> and <code>PERFORMANCE</code> are built in. Save your own from Tuning › Save as preset, or as
-    text files in <code>/data/ps5-fg-presets/</code>.</li>
-  <li><code>/data/ps5-fg/settings.txt</code> lists every switch with a few words on each; edit it over FTP if you prefer.</li>
-  <li>Your own PS Patch System XML files in <code>/data/ps5-fg-patches/</code> appear on Game patches › VI-Patch &amp; XML patches, under its VI-Patch row.</li>
+    text files in <code>/data/viceFx/ps5-fg-presets/</code>.</li>
+  <li><code>/data/viceFx/ps5-fg/settings.txt</code> lists every switch with a few words on each; edit it over FTP if you prefer.</li>
+  <li>Your own PS Patch System XML files in <code>/data/viceFx/ps5-fg-patches/</code> appear on Game patches › VI-Patch &amp; XML patches, under its VI-Patch row.</li>
 </ul>
 
 <h2>8. VI-Patch</h2>
@@ -260,7 +260,7 @@
   VI-Patch's own file on its own page; nothing of VI-Patch ships with this mod.</p>
 <ul>
   <li><b>Get it:</b> VI-Patch's <code>PPSA38500.xml</code> from github.com/ZiZc3/VI-Patch (a release or <code>src/</code>). Put it at
-    <code>/data/ps5-fg-patches/VI-Patch.xml</code> (FTP), launch, then open Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
+    <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), launch, then open Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
   <li>Picks apply at the <b>next launch</b> and stay when you replace the file with a newer VI-Patch. A changed pick is tried for
     one launch: if the game does not get to the world with it, the next launch leaves it off (<code>Held</code>).</li>
   <li>The page also has <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) and <b>Code room</b>
@@ -316,7 +316,7 @@
   <tr><td>A row says it applies next launch</td><td>Close the game completely and start it again.</td></tr>
   <tr><td>Game starts without frame generation</td><td>Another patch took the launch hook's room; the loader log names the entries to switch off
     in PS Patch System.</td></tr>
-  <tr><td>Anything else</td><td>Close the game and send <code>/data/ps5-fg/report.zip</code> with your console, firmware and mode. It holds the
+  <tr><td>Anything else</td><td>Close the game and send <code>/data/viceFx/ps5-fg/report.zip</code> with your console, firmware and mode. It holds the
     session's logs and settings, nothing else.</td></tr>
 </table>
 <div class="warn">Use one fan control at a time (this menu's Fan row <i>or</i> OnionHEN Mod's), and keep only one frame-gen

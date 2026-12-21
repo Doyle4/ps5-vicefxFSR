@@ -2,7 +2,7 @@
  * rows in the game's own Settings menu, drawn by the game, as .3's larp does on the PC. Included by
  * loop_label_inline.inc right after menu.inc (it uses g_wf, mpad_lock, md_build_wf_page, wf_publish, tclight's row).
  *
- * Only with /data/ps5-fg-stab (1 on, 2 on + dump logs, 3 probe): at its first poll the worker writes the entries'
+ * Only with /data/viceFx/ps5-fg-stab (1 on, 2 on + dump logs, 3 probe): at its first poll the worker writes the entries'
  * addresses to STAB_THUNK_FILE and the payload (native/one/stabhook.inc) writes the jumps: the text lookup at
  * 0x1f6b348 (stab_text_entry, pure asm: our labels' text objects), visit 0x52c0010 and collect 0x52bee60 (replaced
  * at their entry by C functions with the game's arguments that call the original through a trampoline), the tab list's
@@ -16,7 +16,7 @@
 #include "stab_card.h" /* #37 L3: the lens picture card over the tab (setup.sh stages it with wlp_menu.h) */
 #endif
 
-#define STAB_LOG "/data/ps5-framegen-logs/ps5-worker.txt"
+#define STAB_LOG "/data/viceFx/ps5-framegen-logs/ps5-worker.txt"
 /* the game's addresses (eboot base 0; the RE notes stab-re-ps5-1217.md) */
 #define STAB_VA_POOL 0xAFAC7B0u      /* the menu's row pool: +0xc capacity, +0x10 taken */
 #define STAB_VA_ALLOC 0x6B700u       /* the TLS allocator: void *(size) */

@@ -1,7 +1,7 @@
 /* F4k (FSR4 fork, owner 12-05: "tool comparison ... post bài lên x.com với facebook reddit"): the comparison capture.
  * Designed by Fable (ps5-fsr4-lite/THIET-KE-F4K-SO-SANH.md), coded by Opus. Included after fsr4_f4.inc (F4 builds).
  *
- * Upscaling > "Capture comparison" (or the switch /data/ps5-fg-compare-go appearing): with the camera still, the
+ * Upscaling > "Capture comparison" (or the switch /data/viceFx/ps5-fg-compare-go appearing): with the camera still, the
  * display picture the game made (its post chain, tonemap and HUD, before our menu - the game's own buffer, or the ring
  * image on the frame-generation path) is saved once per upscaler: the player's pick first (A), then the others of
  * GAME TAA / FSR4-SOLIZ / FSR4, then the pick again (A' - the PC script compares A with A' to tell a scene
@@ -9,9 +9,9 @@
  * switches, upscale_live.inc / fsr4_f4.inc follow), then the pick must be live for 4 checks of 30 frames in a row
  * (120 frames: FSR4's history and exposure settle; a chain switch is F4c's free-then-build inside the reservation -
  * nothing here comes from it), then the next frame is copied into ONE staging buffer (33 MB, VMA, made at the press,
- * freed at the end) and written to /data/ps5-fg-compare/<stamp>/ by mvview's writer thread before the next step.
- * Upscaling > "Capture frame gen set" (or /data/ps5-fg-compare-fg-go): with Frame gen running and the camera moving,
- * the old /data/ps5-fg-capture set (real, generated, real) into a folder of its own; its staging is freed after.
+ * freed at the end) and written to /data/viceFx/ps5-fg-compare/<stamp>/ by mvview's writer thread before the next step.
+ * Upscaling > "Capture frame gen set" (or /data/viceFx/ps5-fg-compare-fg-go): with Frame gen running and the camera moving,
+ * the old /data/viceFx/ps5-fg-capture set (real, generated, real) into a folder of its own; its staging is freed after.
  * Everything runs on the frame worker and the writer thread; the game's render thread is not touched. Files: raw
  * 64KB_R_X tiles as shown + manifest.txt, its last line "done=1"; ps5-fsr4-lite/tools/f4k_compare.py makes the
  * pictures.
@@ -27,16 +27,16 @@
  * of a still scene; a render switch stops it anyway). The staging buffer comes from the allocator's own blocks first (no
  * kernel memory); a new allocation only when the kernel keeps 64 MiB beside it, else the set is refused.
  * s8.85 (F4r, THIET-KE-F4R-RENDER-SWITCH.md 3, owner 12-06: the wires break into dots after a live Render switch, never
- * at the launch render): Upscaling > "Capture render-switch test" (or /data/ps5-fg-f4r-kit-go) - eight states, FSR4-SOLIZ
+ * at the launch render): Upscaling > "Capture render-switch test" (or /data/viceFx/ps5-fg-f4r-kit-go) - eight states, FSR4-SOLIZ
  * and GAME TAA in each: the launch render (clean); a same-size reset; 720 (FSR4-SOLIZ also with the motion factor at
  * 2/3, 3/2, 0, -1: g_f4r_mvk_force); a same-size reset; the launch render again (the factor again); three same-size
  * resets (FSR4-SOLIZ only in the last two); then the player's pick and render. A same-size reset is the game's own
  * reset with the mode unchanged (ul_same_size_reset), asked before its step and waited for (F4K_RESET). Files
  * NN-<ups>-<rh>[-k<n>][-rs<m>].raw; every image line of every set now says rswitch= (the session's live render
  * switches), mvk= and rs= (same-size resets so far in this set). */
-#define F4K_DIR "/data/ps5-fg-compare"
-#define F4K_GO "/data/ps5-fg-compare-go"
-#define F4K_FG_GO "/data/ps5-fg-compare-fg-go"
+#define F4K_DIR "/data/viceFx/ps5-fg-compare"
+#define F4K_GO "/data/viceFx/ps5-fg-compare-go"
+#define F4K_FG_GO "/data/viceFx/ps5-fg-compare-fg-go"
 #define F4K_ARM_FRAMES 45u      /* after the menu closed: the player's hands off the pad */
 #define F4K_CHECK_FRAMES 30u    /* a "live" check every 30 frames ... */
 #define F4K_SETTLE_CHECKS 4u    /* ... and 4 of them in a row (120 frames) before the shot */
@@ -49,7 +49,7 @@
 #define F4K_FG_TIMEOUT_S 30ull
 #define F4K_SWITCH_TIMEOUT_4K_S 40ull /* s8.84: at Output 4K */
 #define F4K_BUILD "s8.105" /* F4y: UI masks borrowed when a frame has none, TEST 5N rescan (F4x: walk budget 8 ms) */
-#define F4R_KIT_GO "/data/ps5-fg-f4r-kit-go" /* s8.85: the render-switch set, as the menu row */
+#define F4R_KIT_GO "/data/viceFx/ps5-fg-f4r-kit-go" /* s8.85: the render-switch set, as the menu row */
 #define F4R_RESET_TIMEOUT_S 40ull           /* s8.85: a same-size reset asked and run */
 
 enum
@@ -432,7 +432,7 @@ static bool f4k_open_set(bool fg)
 static void f4k_refuse(int which, const char *why)
 {
     F4L("F4k: refused: %s\n", why);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "F4k: %s refused: %s\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "F4k: %s refused: %s\n",
          which == 1 ? "frame gen set" : which == 2 ? "render-switch test" : "comparison", why);
     f4k_last(which, "Last: refused - %s.\nWait a moment, then press again.", why);
 }
@@ -509,7 +509,7 @@ static void f4k_finish(const char *how)
     f4_mem_report("F4k: staging freed", 0, true);
     F4L("F4k: done - %d images, %d steps failed, %llu s, staging freed; folder %s\n", g_f4k.nimg, g_f4k.nfail, s,
         g_f4k.dir);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "F4k: comparison done - %d images, %d failed, %llu s: %s\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "F4k: comparison done - %d images, %d failed, %llu s: %s\n",
          g_f4k.nimg, g_f4k.nfail, s, g_f4k.dir);
     if (g_f4k.restore_fail)
         f4k_last(g_f4k.which, "Last: %d images in %llu s. Your render did NOT come back:\nset the Render row again. Files in\n%s",
@@ -878,7 +878,7 @@ static void f4k_arm(bool rswitch)
         "bytes; folder %s; %s\n",
         list, sz[0], sz[1], sz[2], sz[3], (unsigned long long)g_buf_bytes, g_f4k.dir,
         __atomic_load_n(&g_fg_hdr, __ATOMIC_ACQUIRE) ? "HDR 10-bit" : "SDR 8-bit");
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "F4k: comparison armed (%s): %s\n", list, g_f4k.dir);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "F4k: comparison armed (%s): %s\n", list, g_f4k.dir);
     /* about 6 s a shot (s8.82) + ~5 s a render switch (s8.83: not measured yet - the first set's live_s says) */
     const int secs = ((g_f4k.npicks * (g_f4k.out4k ? 13 : 6) + (g_f4k.multi ? 15 : 0) + (rswitch ? 40 : 0)) + 4) / 5 * 5;
     f4k_last(which, "Running: stand still for about %d s.\nYour %s back at the end.", secs,
@@ -959,7 +959,7 @@ static void f4k_fg_finish(const char *why)
         F4L("F4k: frame gen set: %d images written to %s, staging freed\n", n, g_f4k.dir);
         f4k_last(1, "Last: %d images (real, generated, real) in\n%s", n, g_f4k.dir);
     }
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "F4k: frame gen set %s: %s\n", why ? why : "done", g_f4k.dir);
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "F4k: frame gen set %s: %s\n", why ? why : "done", g_f4k.dir);
     g_f4k.st = F4K_IDLE;
 }
 

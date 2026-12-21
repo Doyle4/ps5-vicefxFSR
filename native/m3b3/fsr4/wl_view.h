@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WLV_FILE "/data/ps5-fg-lens-view" /* 0 OFF, 1 CINEMATICS ONLY, 2 WHOLE GAME: the row's index */
+#define WLV_FILE "/data/viceFx/ps5-fg-lens-view" /* 0 OFF, 1 CINEMATICS ONLY, 2 WHOLE GAME: the row's index */
 #define WLV_N 3
 #define WLV_PLAY_TAN 0.2942212f /* tan(32.79 deg / 2): wx_fx.h WX_FOV_DEG, the PC's PLAY_VIEW */
 #define WLV_PCT_MIN 5

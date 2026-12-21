@@ -2,13 +2,13 @@
  * Its rows: menu_lk.h; the look tick: lookfx.inc. Included by menu.inc after menu_tr.inc. The pad (menu_input, under
  * the pad lock) changes the values in memory and builds the page again; the worker (lk_poll, from menu_poll twice a
  * second) builds and publishes the look tick's table at once, writes the lock switches at once, and
- * /data/ps5-fg-look.txt with /data/ps5-fg-look 1 s after the last change. Credits: menu_lk.h. */
+ * /data/viceFx/ps5-fg-look.txt with /data/viceFx/ps5-fg-look 1 s after the last change. Credits: menu_lk.h. */
 
 static lk_vals g_lk = lk_defaults();     /* the page's values (the pad; the worker reads them under the pad lock) */
 static volatile uint32_t g_lk_rev = 0;   /* bumped at every change (the pad) */
 static uint32_t g_lk_rev_done = 0;       /* the change last taken (the worker) */
 static lk_page_state g_lk_ps = {LK_ST_STOCK}; /* what the page shows besides the values (the worker) */
-static bool g_lk_sw_launch = false;      /* /data/ps5-fg-look at this launch */
+static bool g_lk_sw_launch = false;      /* /data/viceFx/ps5-fg-look at this launch */
 static uint64_t g_lk_save_tsc = 0;       /* look.txt and the switch are due 1 s after this change (0: nothing due) */
 static char g_lk_saved[LK_LINE_MAX] = ""; /* the line last written (or read) */
 static bool g_lk_table_due = false;      /* a table waits to be published (a tick stayed inside) */
@@ -59,7 +59,7 @@ static void lk_load(void)
                  "warm %d bloom %d (x%.2f) grain %d lens %d con %d neon %d black %d hdrw %d shadow %d lod %d far %d "
                  "vig %d stars %d sun %d, %u entries; Quality lock %s, LOD lock %s (the next launch's switches)\n",
          (void *)&lk_thunk, (void *)&g_lk_shared, thunk_ok ? "" : " (NOT written to " LK_THUNK_FILE ")",
-         g_lk_sw_launch ? "switched on (/data/ps5-fg-look): the payload checks the site" : "off (no /data/ps5-fg-look)",
+         g_lk_sw_launch ? "switched on (/data/viceFx/ps5-fg-look): the payload checks the site" : "off (no /data/viceFx/ps5-fg-look)",
          LK_TXT_FILE, n < 0 ? "not there" : "read", fields, rewrite ? ", an older line: written again" : "", v.profile,
          VT_PRESET_NAMES[v.profile], v.gsat, v.gexp, v.gwarm, v.gbloom, (double)lk_gbloom_mul(v.gbloom), v.ggrain,
          v.glens, v.gcon, v.gneon, v.gblack, v.ghdrw, v.gshadow, v.glod, v.gfar, v.gvig, v.gstars, v.gsun, entries,
@@ -125,7 +125,7 @@ static int lk_back(int *row)
     return lk_back_to(g_lk_from_page, g_lk_from_id, row);
 }
 
-/* look.txt and /data/ps5-fg-look, as the rows are now */
+/* look.txt and /data/viceFx/ps5-fg-look, as the rows are now */
 static void lk_save(const lk_vals &v)
 {
     char line[LK_LINE_MAX];
@@ -149,7 +149,7 @@ static void lk_save(const lk_vals &v)
     snprintf(shown, sizeof(shown), "%s", line);
     shown[strcspn(shown, "\n")] = 0;
     flog(LK_LOG, "look: profile %d (%s), rows sat %d exp %d warm %d bloom %d (x%.2f) grain %d lens %d, %u entries (%s; "
-                 "/data/ps5-fg-look %s)\n",
+                 "/data/viceFx/ps5-fg-look %s)\n",
          v.profile, VT_PRESET_NAMES[v.profile >= 0 && v.profile < VT_PRESET_COUNT ? v.profile : 0], v.gsat, v.gexp,
          v.gwarm, v.gbloom, (double)lk_gbloom_mul(v.gbloom), v.ggrain, v.glens, lk_published_count(), shown,
          stock ? "removed: no look tick at the next launch" : "there: the look tick at the next launch");

@@ -11,7 +11,7 @@
  * Included by ps5fg.c in tester builds, after profiles.inc. FG_CLEANUP_ROOT exists for the host test
  * (native/one/tests/profiles_test.c). */
 #ifndef FG_CLEANUP_ROOT
-#define FG_CLEANUP_ROOT "/data"
+#define FG_CLEANUP_ROOT "/data/viceFx"
 #endif
 static const char *const FG_CLEANUP_NAMES[] = {
     /* A/B and debug switches the module reads live */

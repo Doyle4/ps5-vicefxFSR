@@ -2,10 +2,10 @@
  * PRIVATE branch): the console side of cargloss.h.
  *
  * Off by default, and while no mode was ever asked for it allocates nothing and writes nothing. Modes Off / Gloss /
- * Very glossy / Mirror: R3 + D-pad Up steps them (not while the menu is open), or /data/ps5-fg-cargloss-mode (a digit
- * 0..3, read and applied when the file appears: remove it and make it again to change it). /data/ps5-fg-cargloss-off forces Off (every table back) and
- * holds it while there. /data/ps5-fg-cargloss-stage (1 / 2 / 3, read while Off; a test aid): 1 = the copies carry no
- * gloss block, 2 = only the constants' load, 3 = the whole block. /data/ps5-fg-cargloss-params: six integers in
+ * Very glossy / Mirror: R3 + D-pad Up steps them (not while the menu is open), or /data/viceFx/ps5-fg-cargloss-mode (a digit
+ * 0..3, read and applied when the file appears: remove it and make it again to change it). /data/viceFx/ps5-fg-cargloss-off forces Off (every table back) and
+ * holds it while there. /data/viceFx/ps5-fg-cargloss-stage (1 / 2 / 3, read while Off; a test aid): 1 = the copies carry no
+ * gloss block, 2 = only the constants' load, 3 = the whole block. /data/viceFx/ps5-fg-cargloss-params: six integers in
  * thousandths in place of the mode's preset (amount, to, floor, metal, low, high), and an optional seventh, MatteLift
  * (cg_constants: 0 = the PC's math, 1000 = matte paint lifted too), read when it appears - kept for one version, the
  * ini below replaces it (while there it wins over the ini). Every switch file is read once when it appears: a read on
@@ -19,13 +19,13 @@
  *
  * Threads: rstat's walk (status thread, once a second) hands in each pixel program's SH table it meets while a mode is on
  * (cg_rstat_hook); the worker (poll_live_switches, every 0.5 s) classifies them by hash, builds the copies and switches
- * the tables; the pad thread counts the chord. Log /data/ps5-framegen-logs/ps5-cargloss.txt, lines start "cargloss:". */
+ * the tables; the pad thread counts the chord. Log /data/viceFx/ps5-framegen-logs/ps5-cargloss.txt, lines start "cargloss:". */
 #ifndef G6_CARGLOSS
 #define G6_CARGLOSS 1 /* this branch only */
 #endif
 typedef void (*cg_hook_fn)(void *ctx, uint64_t table, uint32_t nrec);
 /* the worker's mode for the menu's Glossy cars row (cg_view): the mode 0..3 and these flags */
-#define CG_VF_KILL 0x10u    /* /data/ps5-fg-cargloss-off is there: the mode row is greyed */
+#define CG_VF_KILL 0x10u    /* /data/viceFx/ps5-fg-cargloss-off is there: the mode row is greyed */
 #define CG_VF_PARAMS 0x20u  /* the params file's numbers win: the five rows are greyed */
 #define CG_VF_NOSTATE 0x40u /* the state could not be made this session: the mode row is greyed */
 #define CG_VF_INI1 0x100u   /* ps5-cargloss.ini gives keys for mode 1 (0x200: mode 2, 0x400: mode 3): Car preset's INI */
@@ -34,12 +34,12 @@ typedef void (*cg_hook_fn)(void *ctx, uint64_t table, uint32_t nrec);
 #include "cargloss.h"
 #include "cargloss_tab.h"
 
-#define CG_LOG "/data/ps5-framegen-logs/ps5-cargloss.txt"
-#define CG_SW_OFF "/data/ps5-fg-cargloss-off"
-#define CG_SW_MODE "/data/ps5-fg-cargloss-mode"
-#define CG_SW_STAGE "/data/ps5-fg-cargloss-stage"
-#define CG_SW_PARAMS "/data/ps5-fg-cargloss-params"
-#define CG_SW_NORSTAT "/data/ps5-fg-norstat" /* fsr4_rstat.inc's RS_FLAG_OFF: no walk, no tables found */
+#define CG_LOG "/data/viceFx/ps5-framegen-logs/ps5-cargloss.txt"
+#define CG_SW_OFF "/data/viceFx/ps5-fg-cargloss-off"
+#define CG_SW_MODE "/data/viceFx/ps5-fg-cargloss-mode"
+#define CG_SW_STAGE "/data/viceFx/ps5-fg-cargloss-stage"
+#define CG_SW_PARAMS "/data/viceFx/ps5-fg-cargloss-params"
+#define CG_SW_NORSTAT "/data/viceFx/ps5-fg-norstat" /* fsr4_rstat.inc's RS_FLAG_OFF: no walk, no tables found */
 #ifndef VFX_ROOT
 #define VFX_ROOT "/data/viceFx" /* the owner's ViceFX folder (notes-2 DATADIR-DESIGN-1218: vfx_paths.h, same value) */
 #endif

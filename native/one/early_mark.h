@@ -2,7 +2,7 @@
  * second-load death: the console went off the network ~8 s after a load, before any klog or netlog line, and a panic
  * loses whatever was not synced).
  *
- * One append-only file, /data/ps5-framegen-logs/ps5-fg-early.txt: a head line per run ("early: run ..."), then one
+ * One append-only file, /data/viceFx/ps5-framegen-logs/ps5-fg-early.txt: a head line per run ("early: run ..."), then one
  * "> step +N ms" line written BEFORE each early step (the last line names the step that was running), "alive +N ms"
  * once a second for the first EM_ALIVE_S seconds (the time of death when no step is running), and "exit +N ms" on a
  * clean exit. Each line is open + write + fsync + close; the folder is fsync'd once after the file is made. Above
@@ -24,7 +24,7 @@
 #include <unistd.h>
 
 #ifndef EM_DIR
-#define EM_DIR "/data/ps5-framegen-logs"
+#define EM_DIR "/data/viceFx/ps5-framegen-logs"
 #endif
 #ifndef EM_PATH
 #define EM_PATH EM_DIR "/ps5-fg-early.txt"
@@ -96,6 +96,10 @@ static void em_exit(void) { em_linef("exit +%lld ms", (long long)em_since()); }
  * build: a short tag of this build (its compile time) */
 static void em_begin(const char *build, int alive) {
     em_t0_ms = em_mono_ms();
+#ifndef EM_PARENT
+#define EM_PARENT "/data/viceFx"
+#endif
+    (void)mkdir(EM_PARENT, 0777); /* EM_DIR's parent (12-21: the logs live in /data/viceFx) */
     (void)mkdir(EM_DIR, 0777);
     struct stat st;
     const int had = stat(EM_PATH, &st) == 0;

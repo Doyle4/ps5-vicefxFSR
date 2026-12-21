@@ -6,14 +6,14 @@
  * The game's start-up loads its platform preset into the settings block and calls 0x3f71360 right before it applies
  * the block; that call goes to a piece of ours that, for each of the table's rows, notes the game's own value
  * (OLD[bit], for the module and the Game graphics page) and writes the row's value where its op says. Off by itself on
- * every console (owner decision 1, F4z2 critique): /data/ps5-fg-patch-seriess (level 1, the game's own Series S preset
- * values), /data/ps5-fg-patch-seriess-low (level 2, one step lower), /data/ps5-fg-patch-seriesx (F4z3: the game's own
+ * every console (owner decision 1, F4z2 critique): /data/viceFx/ps5-fg-patch-seriess (level 1, the game's own Series S preset
+ * values), /data/viceFx/ps5-fg-patch-seriess-low (level 2, one step lower), /data/viceFx/ps5-fg-patch-seriesx (F4z3: the game's own
  * Xbox Series X values where they are numbers: 10 rows lower, 2 set - those two only with the fuse's leave),
- * /data/ps5-fg-patch-gamegfx (the Game graphics page: the piece goes in to read the game's values, and the page's own
- * choices from /data/ps5-fg-game-graphics.txt are written - lower only), /data/ps5-fg-patch-gamegfx-full (F4z3, with
+ * /data/viceFx/ps5-fg-patch-gamegfx (the Game graphics page: the piece goes in to read the game's values, and the page's own
+ * choices from /data/viceFx/ps5-fg-game-graphics.txt are written - lower only), /data/viceFx/ps5-fg-patch-gamegfx-full (F4z3, with
  * gamegfx: the v3 piece and table, every member of the block noted, the tier A rows offered; B rows with
- * /data/ps5-fg-test-gamegfx-untested). A PS5 Pro (or a console not known) writes nothing without
- * /data/ps5-fg-patch-seriess-pro; /data/ps5-fg-patch-seriess-off leaves everything out. /data/ps5-fg-seriess-skip.txt
+ * /data/viceFx/ps5-fg-test-gamegfx-untested). A PS5 Pro (or a console not known) writes nothing without
+ * /data/viceFx/ps5-fg-patch-seriess-pro; /data/viceFx/ps5-fg-patch-seriess-off leaves everything out. /data/viceFx/ps5-fg-seriess-skip.txt
  * (test): member names whose rows only note. Several preset files at once: seriess-off > seriess-low > seriess >
  * seriesx. With every F4z3 switch off, what is written and logged is F4z2b's.
  *
@@ -37,15 +37,15 @@ _Static_assert(SSK_KEYHIT + 4u <= SS3_OLD && SS3_OLD + 512u == SS3_MASK && SS3_M
 _Static_assert(GX_DATA_MAX + SS3_TAB_LEN + 4u * GX_MARGIN <= GX_HI - GX_LO, "the v3 table and the tab's text fit");
 
 #define SS_NAME "Series S graphics settings"
-#define SS_SKIP_FILE "/data/ps5-fg-seriess-skip.txt"
-#define SS_OWN_FILE "/data/ps5-fg-game-graphics.txt"
-#define SS_KEYX_FILE "/data/ps5-fg-test-preset-key-x"
-#define SS_UNTESTED_FILE "/data/ps5-fg-test-gamegfx-untested"
+#define SS_SKIP_FILE "/data/viceFx/ps5-fg-seriess-skip.txt"
+#define SS_OWN_FILE "/data/viceFx/ps5-fg-game-graphics.txt"
+#define SS_KEYX_FILE "/data/viceFx/ps5-fg-test-preset-key-x"
+#define SS_UNTESTED_FILE "/data/viceFx/ps5-fg-test-gamegfx-untested"
 /* the fuse (4.3): state files, never cleaned up (cleanup.inc runs at every tester payload start: a fuse it reset would
  * never trip, and a baseline it removed would keep every raise off) */
-#define SS_UP_ARMED "/data/ps5-fg-gfx-up-armed.txt"
-#define SS_UP_TRIPPED "/data/ps5-fg-gfx-up-tripped.txt"
-#define SS_UP_KBASE "/data/ps5-fg-gfx-kbase.txt"
+#define SS_UP_ARMED "/data/viceFx/ps5-fg-gfx-up-armed.txt"
+#define SS_UP_TRIPPED "/data/viceFx/ps5-fg-gfx-up-tripped.txt"
+#define SS_UP_KBASE "/data/viceFx/ps5-fg-gfx-kbase.txt"
 #define SS_GAME_ID "PPSA38500 01.002.003"
 
 static int ss_file_on(const char *path) {
@@ -93,31 +93,31 @@ static int ss_keyx_wanted(int model) {
 static void ss_say_switches(int model) {
     int level, allow, page;
     if (gp_on("seriess-off"))
-        out("game patches: \"" SS_NAME "\" off (/data/ps5-fg-patch-seriess-off)\n");
+        out("game patches: \"" SS_NAME "\" off (/data/viceFx/ps5-fg-patch-seriess-off)\n");
     else if (!ss_wanted(model, &level, &allow, &page))
-        out("game patches: \"" SS_NAME "\" off by default - /data/ps5-fg-patch-seriess turns it on (next launch)\n");
+        out("game patches: \"" SS_NAME "\" off by default - /data/viceFx/ps5-fg-patch-seriess turns it on (next launch)\n");
     else if (!allow)
         out("game patches: " SS_NAME ": a PS5 Pro (or a console not known): nothing is written without "
-            "/data/ps5-fg-patch-seriess-pro\n");
+            "/data/viceFx/ps5-fg-patch-seriess-pro\n");
     /* F4z3: said only when one of its files is there */
     if (gp_on("gamegfx-full") && !gp_on("gamegfx"))
-        out("game patches: the full list (/data/ps5-fg-patch-gamegfx-full) needs Game graphics ON "
-            "(/data/ps5-fg-patch-gamegfx) - not used\n");
+        out("game patches: the full list (/data/viceFx/ps5-fg-patch-gamegfx-full) needs Game graphics ON "
+            "(/data/viceFx/ps5-fg-patch-gamegfx) - not used\n");
     if (ss_file_on(SS_UNTESTED_FILE) && !(gp_on("gamegfx") && gp_on("gamegfx-full")))
         out("game patches: " SS_UNTESTED_FILE " needs the full list (patch-gamegfx-full) - not used\n");
     if (gp_on("seriesx") && (gp_on("seriess") || gp_on("seriess-low")))
-        out("game patches: SERIES X (/data/ps5-fg-patch-seriesx) left out: a Series S preset file is there too and "
+        out("game patches: SERIES X (/data/viceFx/ps5-fg-patch-seriesx) left out: a Series S preset file is there too and "
             "wins\n");
     if (ss_file_on(SS_KEYX_FILE)) {
         if (model != GP_MODEL_BASE)
             out("game patches: TEST preset key x: SKIPPED - a base PS5 only\n");
         else if (ss_keytest_wanted())
-            out("game patches: TEST preset key x: left out - /data/ps5-fg-test-preset-key-s is on and runs as in "
+            out("game patches: TEST preset key x: left out - /data/viceFx/ps5-fg-test-preset-key-s is on and runs as in "
                 "F4z2\n");
     }
 }
 
-/* /data/ps5-fg-seriess-skip.txt: one member name a line -> its bit only notes (the first nrows rows) */
+/* /data/viceFx/ps5-fg-seriess-skip.txt: one member name a line -> its bit only notes (the first nrows rows) */
 static struct ss_bits ss_skip_read(int nrows) {
     struct ss_bits skip = {{0, 0}};
     FILE *f = fopen(SS_SKIP_FILE, "r");
@@ -151,7 +151,7 @@ static struct ss_bits ss_skip_read(int nrows) {
     return skip;
 }
 
-/* /data/ps5-fg-game-graphics.txt (the page's own choices; gamegfx_file.h). gflags 0: F4z2b's reading and report */
+/* /data/viceFx/ps5-fg-game-graphics.txt (the page's own choices; gamegfx_file.h). gflags 0: F4z2b's reading and report */
 static int ss_own_read(struct ss_own *own, int cap, unsigned gflags) {
     static char buf[GG_MAX_BYTES + 2];
     FILE *f = fopen(SS_OWN_FILE, "rb");
@@ -269,8 +269,9 @@ static uint32_t ss_table_place(pid_t pid, uintptr_t base, uint32_t tab_len) {
 
 
 /* does another patch write into the words, or address them from its code (rip-relative), at this launch? (F4z2
- * critique 2 M11) The entries the payload wrote, and every entry of this build in the PS Patch System's own file (it
- * writes the ones switched on in ITS settings after us). A rel32 anywhere in a line's bytes whose target falls in the
+ * critique 2 M11) The entries the payload wrote, and the entries of this build in the PS Patch System's own file that
+ * it writes after us: the ones switched on in ITS settings (seriess-rt: up_ent_in_game; every entry of its file used
+ * to count, so a switched-off "Freecam" kept Series S out at every launch). A rel32 anywhere in a line's bytes whose target falls in the
  * words counts: no instruction decoding, so an immediate after the displacement (up to 4 bytes) is allowed for by a
  * window 4 bytes wider below; a false hit costs a skipped feature, a missed one a corrupted value. F4z3: each feature
  * checks its own ranges (seriess_build.h SS_RNG_V2 / SS_RNG_V3, ssk_build.h SSK_RNG). The scan is user_patches.inc's
@@ -279,9 +280,8 @@ static int ss_words_taken(char *who, size_t n, const uint32_t (*rng)[2], int nrn
     static struct xp_line l;
     for (int k = 0; k < up_n; k++) {
         const struct up_ent *u = &up_ents[k];
-        const int psp = up_is_psp_file(u->file) && !u->e.bad && u->e.psp_ver_ok &&
-                        (!u->e.appelf[0] || strcasecmp(u->e.appelf, "eboot.bin") == 0);
-        if (!psp && u->state != UP_APPLIED && u->state != UP_ALREADY)
+        const int psp = up_is_psp_file(u->file);
+        if (!up_ent_in_game(u)) /* seriess-rt: only what is written at this launch (its settings say which) */
             continue;
         size_t pos = u->e.body;
         char lwhy[XP_WHY_MAX];
@@ -357,7 +357,7 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
     const int nown = w.page ? ss_own_read(own, SS3_NROWS, gflags) : 0;
     if (w.allow && ss_keytest_wanted()) { /* n4: the key test is read on its own */
         w.allow = 0;
-        out("game patches: " SS_NAME ": TEST preset key on (/data/ps5-fg-test-preset-key-s): every row only notes the "
+        out("game patches: " SS_NAME ": TEST preset key on (/data/viceFx/ps5-fg-test-preset-key-s): every row only notes the "
             "game's values at this launch\n");
     }
     /* the fuse: SERIES X's set rows and the key swap (read only here; written at the fresh install) */
@@ -598,11 +598,11 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
             SS_WORDS_B + SS_WORDS_B_LEN - 1u);
 }
 
-/* the test-only preset key swap (4.7, /data/ps5-fg-test-preset-key-s): the start-up asks the preset file for the
+/* the test-only preset key swap (4.7, /data/viceFx/ps5-fg-test-preset-key-s): the start-up asks the preset file for the
  * Series S key. A base PS5 only (on a Pro the key comes from eax there; changing esi means nothing) */
 static int ss_keytest_wanted(void) {
     struct stat st;
-    return stat("/data/ps5-fg-test-preset-key-s", &st) == 0;
+    return stat("/data/viceFx/ps5-fg-test-preset-key-s", &st) == 0;
 }
 
 static void ss_keytest_apply(pid_t pid, uintptr_t base, int model) {

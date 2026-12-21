@@ -59,7 +59,7 @@ if [ "$G6_MULTIGEN" = 1 ] && { [ "$G6_RING3" = 1 ] || [ "$G6_INLINE" = 1 ]; }; t
   python3 "$M3/patch_lsfg_ring3.py"
 fi
 # 2b7. G6_MVVIEW=1 (with G6_INLINE=1): the motion-vector view (mvview.inc, HANDOFF item 45) - hooks the game's upscaler
-#      apply for its texture descriptors and, on /data/ps5-mv-capture, saves its motion/depth/luma read through them.
+#      apply for its texture descriptors and, on /data/viceFx/ps5-mv-capture, saves its motion/depth/luma read through them.
 #      Needs the driver with ps5vk_ps5_set_raw_view (patch_driver_ps5rawview.py).
 G6_MVVIEW=${G6_MVVIEW:-0}
 # 2b8. G6_MVFG=1: motion-vector frame generation (mvfg.inc, mvfg.comp -> mvfg_spv.h, HANDOFF item 51); it uses
@@ -138,7 +138,7 @@ if [ "$G6_FSR3" = 1 ] && [ "$G6_MVFG" != 1 ]; then
   exit 1
 fi
 echo "#define G6_FSR3 $G6_FSR3" >> /tmp/g6_build_config.h
-# G6_PROF=1 (dev builds only, off by default): /data/ps5-fg-prof-<name> leaves parts of the block out, to measure them
+# G6_PROF=1 (dev builds only, off by default): /data/viceFx/ps5-fg-prof-<name> leaves parts of the block out, to measure them
 echo "#define G6_PROF ${G6_PROF:-0}" >> /tmp/g6_build_config.h
 # FSR4 fork, F1 (fsr4/fsr4_f1.inc): G6_FSR4_F1=1 builds the FP16 + student-chain test in place of frame generation;
 # its data header (fsr4/fsr4_f1_data.h, gitignored) comes from fsr4/gen_f1_h.py (toolchain/fsr4/build-f1-wsl.sh)
@@ -312,7 +312,7 @@ if [ "$G6_MVFG" = 1 ]; then
   cp "$M3/post_spv.h" /tmp/post_spv.h
 fi
 cp "$M3/padhook.inc" /tmp/padhook.inc     # remote camera control for unattended testing (final-1160)
-cp "$M3/antilag.inc" /tmp/antilag.inc     # Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-fg-antilag)
+cp "$M3/antilag.inc" /tmp/antilag.inc     # Anti-Lag 2 / Reflex-style pre-input pacer (/data/viceFx/ps5-fg-antilag)
 cp "$M3/native_pace.h" /tmp/native_pace.h # I6: native pacing's pure pieces (the inline loop; tests/native_pace_test.cpp)
 cp "$M3/fg_down.h" /tmp/fg_down.h         # option C: MOTION's size gate + pass 0's downsample math (tests/fg_down_test.cpp)
 cp "$M3/$mvfg_hdr" /tmp/mvfg_spv.h       # its passes (gen_mvfg_spv_h.sh from mvfg.comp; F4i: the 1920x1080 ring's)
@@ -329,11 +329,11 @@ cp "$M3/mvview.inc" /tmp/mvview.inc       # the motion-vector view (included onl
 cp "$M3/upscale_live.inc" /tmp/upscale_live.inc # the live render resolution (included by mvview.inc)
 cp "$M3/volres.h" /tmp/volres.h           # ... issue #16's rule: Unclamped below a 1440p render (tests/volres_test.cpp)
 cp "$M3/lod_bias.inc" /tmp/lod_bias.inc # the texture LOD bias (included by mvview.inc)
-cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/ps5-fg-dcbdump; inline loop)
+cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/viceFx/ps5-fg-dcbdump; inline loop)
 cp "$M3/thunt.inc" /tmp/thunt.inc         # probe 12: the game's memory searched for descriptor words (dcbprobe.inc)
-cp "$M3/cgprobe.inc" /tmp/cgprobe.inc     # probe cgp1: the glossy-car probe, log only (/data/ps5-fg-cgprobe; dcbprobe.inc)
+cp "$M3/cgprobe.inc" /tmp/cgprobe.inc     # probe cgp1: the glossy-car probe, log only (/data/viceFx/ps5-fg-cgprobe; dcbprobe.inc)
 cp "$M3/cgp_scan.h" /tmp/cgp_scan.h       # ... its pure scan (tests/cgp_scan_test.cpp)
-cp "$M3/cargloss.inc" /tmp/cargloss.inc   # glossy cars, route C (R3 + Up, /data/ps5-fg-cargloss-*; loop_label_inline.inc)
+cp "$M3/cargloss.inc" /tmp/cargloss.inc   # glossy cars, route C (R3 + Up, /data/viceFx/ps5-fg-cargloss-*; loop_label_inline.inc)
 cp "$M3/cargloss.h" /tmp/cargloss.h       # ... its pure part (tests/cargloss_test.cpp)
 cp "$M3/cargloss_tab.h" /tmp/cargloss_tab.h # ... the 234 vehicle programs (generated, private)
 cp "$M3/mvcalib.inc" /tmp/mvcalib.inc     # its phase-1 calibration capture (included by mvview.inc)
@@ -357,6 +357,7 @@ cp "$M3/module.map" /tmp/g6-module.map
 # 5. the shared struct, so lsfg_test.cpp can read the allocator function pointers
 cp "$M2/alloc_shared.h" /tmp/lsfg-src/alloc_shared.h
 # 5b. the m2r reghook's struct (our registered buffers, the game's buffers): the real header, never a copy
+cp "$NATIVE/one/vfx_move.inc" /tmp/vfx_move.inc   # datadir: the late sweep of old-place switches (loop_label_inline.inc)
 cp "$NATIVE/m2r/reg_shared.h" /tmp/reg_shared.h
 
 echo "setup.sh: staged LSFG src + vkloader + module files under /tmp (G6_ZEROCOPY=$G6_ZEROCOPY)"

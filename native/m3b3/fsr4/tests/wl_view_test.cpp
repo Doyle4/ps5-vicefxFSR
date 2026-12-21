@@ -98,7 +98,7 @@ static void test_words(void)
           wlv_word_fp(1, true, 59) == 59u && wlv_word_fp(2, true, 0) == 0u);
     CHECK(!wlv_applies(3, true, 59) && !wlv_applies(-1, true, 59) && !wlv_applies(2, true, 0));
     CHECK(!wlv_need_code(0) && wlv_need_code(1) && wlv_need_code(2) && !wlv_need_code(3));
-    CHECK(WLV_N == 3 && !strcmp(WLV_FILE, "/data/ps5-fg-lens-view"));
+    CHECK(WLV_N == 3 && !strcmp(WLV_FILE, "/data/viceFx/ps5-fg-lens-view"));
 }
 
 int main(void)

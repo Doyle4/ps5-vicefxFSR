@@ -2,10 +2,10 @@
  * (xml_patches.h), applied by this payload at launch together with the built-in ones, so the PS Patch System is not
  * needed for them either.
  *   Where:   /data/user/patches/xml_prospero/PPSA38500.xml (the PS Patch System's own file, so patches people already
- *            have show up) and every *.xml in /data/ps5-fg-patches/.
- *   Menu:    this payload lists every entry it found in /data/ps5-framegen-logs/ps5-fg-xml-list.txt; the in-game menu's
+ *            have show up) and every *.xml in /data/viceFx/ps5-fg-patches/.
+ *   Menu:    this payload lists every entry it found in /data/viceFx/ps5-framegen-logs/ps5-fg-xml-list.txt; the in-game menu's
  *            "Overlay & patches" > "Your XML patches" page shows that list and switches an entry on with
- *            /data/ps5-fg-xml-<id> (applied at the next launch). The id is a hash of the entry's name and lines, so
+ *            /data/viceFx/ps5-fg-xml-<id> (applied at the next launch). The id is a hash of the entry's name and lines, so
  *            an edited entry is a new one and starts switched off.
  *   Safety:  an XML line carries no original bytes, so nothing here can tell a wrong address from a right one. So:
  *            - only entries for this build (AppVer 01.002.001, AppElf eboot.bin), and only when the game's code is
@@ -21,12 +21,12 @@
  *              always starts.
  *   VI-Patch (ps5-fsr4-lite THIET-KE-VIPATCH-MENU.md, step 1): the first file whose entries are VI-Patch's
  *            (vipatch_rows.h: at least 8 of VI-Patch's own rows) gets the menu's VI-Patch page. Its known entries are
- *            picked by slot, /data/ps5-fg-vp-<slot>, whatever their id (a newer VI-Patch file keeps the picks; an old
- *            /data/ps5-fg-xml-<id> counts too), listed in /data/ps5-framegen-logs/ps5-fg-vp-list.txt (up_write_vp_list)
+ *            picked by slot, /data/viceFx/ps5-fg-vp-<slot>, whatever their id (a newer VI-Patch file keeps the picks; an old
+ *            /data/viceFx/ps5-fg-xml-<id> counts too), listed in /data/viceFx/ps5-framegen-logs/ps5-fg-vp-list.txt (up_write_vp_list)
  *            and no longer in ps5-fg-xml-list.txt. An entry claimed to be a built-in patch is shown as one only when
  *            every line of it is inside that built-in's lines with the same bytes. Entries not tested with frame
- *            generation yet (VP_F_U) apply only with /data/ps5-fg-vp-untested. A new pick (or one whose entry changed)
- *            is on trial for one launch: its slot goes into /data/ps5-fg-vp-trying before it is written, the file goes
+ *            generation yet (VP_F_U) apply only with /data/viceFx/ps5-fg-vp-untested. A new pick (or one whose entry changed)
+ *            is on trial for one launch: its slot goes into /data/viceFx/ps5-fg-vp-trying before it is written, the file goes
  *            when the game reaches its world (up_vp_world_reached), and a launch that finds it takes those picks away
  *            ("held") - an entry that crashes the game while it loads costs one launch, not a loop. */
 #include <dirent.h>
@@ -44,13 +44,13 @@
 #define UP_PSP_XML "/data/user/patches/xml_prospero/" TITLE_ID ".xml"
 #endif
 #ifndef UP_DIR
-#define UP_DIR "/data/ps5-fg-patches"
+#define UP_DIR "/data/viceFx/ps5-fg-patches"
 #endif
 #ifndef UP_LIST
-#define UP_LIST "/data/ps5-framegen-logs/ps5-fg-xml-list.txt"
+#define UP_LIST "/data/viceFx/ps5-framegen-logs/ps5-fg-xml-list.txt"
 #endif
 #ifndef UP_FLAG_PREFIX
-#define UP_FLAG_PREFIX "/data/ps5-fg-xml-" /* + the entry's id: switched on (the menu writes it) */
+#define UP_FLAG_PREFIX "/data/viceFx/ps5-fg-xml-" /* + the entry's id: switched on (the menu writes it) */
 #endif
 /* which of its file's entries the PS Patch System itself writes at launch: its settings, by entry key (xml_patches.h,
  * xp_sid). Its server reads this file at every launch and writes nothing when it is not there. */
@@ -62,22 +62,22 @@
 /* VI-Patch's page (vipatch_rows.h): its list, the picks by slot, the untested switch, the trial file and the ids the
  * picks were last tried with (the payload's own record: the menu's switches are folders, they hold no text) */
 #ifndef UP_VP_LIST
-#define UP_VP_LIST "/data/ps5-framegen-logs/ps5-fg-vp-list.txt"
+#define UP_VP_LIST "/data/viceFx/ps5-framegen-logs/ps5-fg-vp-list.txt"
 #endif
 #ifndef UP_VP_PREFIX
-#define UP_VP_PREFIX "/data/ps5-fg-vp-" /* + the entry's slot: picked (the menu writes it) */
+#define UP_VP_PREFIX "/data/viceFx/ps5-fg-vp-" /* + the entry's slot: picked (the menu writes it) */
 #endif
 #ifndef UP_VP_UNTESTED
-#define UP_VP_UNTESTED "/data/ps5-fg-vp-untested" /* the VI-Patch page's "Untested entries: SHOW" */
+#define UP_VP_UNTESTED "/data/viceFx/ps5-fg-vp-untested" /* the VI-Patch page's "Untested entries: SHOW" */
 #endif
 #ifndef UP_VP_TRYING
-#define UP_VP_TRYING "/data/ps5-fg-vp-trying" /* the slots on trial at this launch, one a line */
+#define UP_VP_TRYING "/data/viceFx/ps5-fg-vp-trying" /* the slots on trial at this launch, one a line */
 #endif
 #ifndef UP_VP_IDS
-#define UP_VP_IDS "/data/ps5-fg-vp-ids.txt" /* "slot<TAB>id": the id each pick last reached the world with */
+#define UP_VP_IDS "/data/viceFx/ps5-fg-vp-ids.txt" /* "slot<TAB>id": the id each pick last reached the world with */
 #endif
 #ifndef UP_CAVEMOVE
-#define UP_CAVEMOVE "/data/ps5-fg-test-cavemove" /* cave.inc's test switch: the launch hook's usual place is taken */
+#define UP_CAVEMOVE "/data/viceFx/ps5-fg-test-cavemove" /* cave.inc's test switch: the launch hook's usual place is taken */
 #endif
 #define UP_MAX_FILES 16
 #define UP_MAX_BYTES (1u << 20) /* one file */
@@ -96,7 +96,7 @@ struct up_ent {
     struct xp_entry e;
     int file, state;
     char why[XP_WHY_MAX + 48];
-    /* VI-Patch's file only: the slot ("" = none - the generic rule, /data/ps5-fg-xml-<id>), the list's flags, the
+    /* VI-Patch's file only: the slot ("" = none - the generic rule, /data/viceFx/ps5-fg-xml-<id>), the list's flags, the
      * built-in it is (GP_PATCHES index, -1), 1 = picked and new or changed since its last launch (on trial now), and the
      * id it last reached the world with (0 = never) */
     char slot[VP_SLOT_MAX];
@@ -196,6 +196,14 @@ static int up_psp_writes(const struct xp_entry *e) {
     return 0;
 }
 
+/* 1 = this entry's lines are in the game at this launch: written by this payload, or by the PS Patch System itself
+ * (switched on in ITS settings; no settings file = none, an unreadable one = all). seriess.inc's words check: an entry
+ * of its file that is switched off there is never written, so it may not keep a feature out (seriess-rt: "Freecam"
+ * in the file, no settings file on the console, and Series S was SKIPPED at every launch) */
+__attribute__((unused)) static int up_ent_in_game(const struct up_ent *u) {
+    return u->state == UP_APPLIED || u->state == UP_ALREADY || (up_is_psp_file(u->file) && up_psp_writes(&u->e));
+}
+
 /* frame generation's own sites in the game (VA): an XML line may not change them */
 static const struct {
     uint32_t va, len;
@@ -258,12 +266,12 @@ static int up_game_is_ours(pid_t pid, uintptr_t base, char *why, size_t cap) {
  * (every variant seen: the PS Patch System's 440-byte one and VI-Patch's 506-byte one at 0x0936a400, #131's moved
  * copy) hooks the game at 0x0191bf25; once frame generation stopped refusing it (TEST 2's code area), the game crashed
  * while loading on two consoles - the owner's Pro 13.00 and a base slim 13.60 - with the fault at the Weather fix's own
- * first instruction (klog rip 0x936a400). /data/ps5-fg-allow-weather-fix lets it run anyway (for testing it).
+ * first instruction (klog rip 0x936a400). /data/viceFx/ps5-fg-allow-weather-fix lets it run anyway (for testing it).
  * V0.10 TEST 2: VI-Patch's Weather fix 3.3 is built in (game patches "Story Mode Weather Fix", patches.inc - written
  * like the Field of view's code, in 64-byte pieces before the code area is placed around it), so the reason names
  * that row. */
 #ifndef UP_ALLOW_WEATHER
-#define UP_ALLOW_WEATHER "/data/ps5-fg-allow-weather-fix"
+#define UP_ALLOW_WEATHER "/data/viceFx/ps5-fg-allow-weather-fix"
 #endif
 #define UP_WEATHER_HOOK 0x0191bf25u /* XML address of its hook site (a 7-byte cmp turned into a jmp) */
 #define UP_CRASH_WHY "built in as Story Mode Weather Fix" /* the menu: "Cannot be used: ..." fits one line */
@@ -285,9 +293,9 @@ static int up_known_crash(const char *b, const struct xp_entry *e) {
  * PSSR and TAA patches). An "AP8 - Native 60 - PSSR 35%" preset kept the game's PSSR and its own 60 fps limit running,
  * so the Upscaling page found no live upscaler and the 40 LOCK stood aside. The sites are the ones every frame-rate,
  * "1080p" and "PSSR scale" entry seen writes (XML addresses); an entry with a line on any of them goes whole.
- * /data/ps5-fg-allow-res-patches lets them run anyway (for testing). */
+ * /data/viceFx/ps5-fg-allow-res-patches lets them run anyway (for testing). */
 #ifndef UP_ALLOW_RES
-#define UP_ALLOW_RES "/data/ps5-fg-allow-res-patches"
+#define UP_ALLOW_RES "/data/viceFx/ps5-fg-allow-res-patches"
 #endif
 #define UP_RES_WHY "the mod sets resolution and frame rate" /* "Cannot be used: ..." fits one line */
 static const uint32_t UP_RES_SITES[] = {
@@ -463,7 +471,7 @@ static void up_load_file(const char *path, const char *shown) {
 static int up_vp_file = -1;  /* VI-Patch's file (up_files index), -1 none */
 static int up_vp_entries;    /* its entries */
 static int up_vp_known;      /* of them, the ones with a slot */
-static int up_vp_untested;   /* /data/ps5-fg-vp-untested: the untested entries apply */
+static int up_vp_untested;   /* /data/viceFx/ps5-fg-vp-untested: the untested entries apply */
 #define UP_VP_HELD_MAX 48
 static char up_vp_held[UP_VP_HELD_MAX][VP_SLOT_MAX]; /* the slots the trial rule took away at this launch */
 static int up_vp_nheld;
@@ -589,7 +597,7 @@ static void up_vp_detect(void) {
         up_vp_entries++;
         struct vp_hit h;
         if (!vp_lookup(u->e.name, &h))
-            continue; /* not in the table: the generic rule (Your XML patches, /data/ps5-fg-xml-<id>) */
+            continue; /* not in the table: the generic rule (Your XML patches, /data/viceFx/ps5-fg-xml-<id>) */
         int taken = 0;
         for (int j = 0; j < k && !taken; j++)
             taken = up_ents[j].file == up_vp_file && strcmp(up_ents[j].slot, h.slot) == 0;
@@ -633,7 +641,7 @@ static void up_vp_detect(void) {
         }
         if (u->state != UP_OFF && u->state != UP_WANT)
             continue; /* not usable here: the reason stays */
-        const int by_xml = u->state == UP_WANT; /* an old /data/ps5-fg-xml-<id> counts as a pick */
+        const int by_xml = u->state == UP_WANT; /* an old /data/viceFx/ps5-fg-xml-<id> counts as a pick */
         const int want = stat(p, &st) == 0 || by_xml;
         if (!want) {
             u->state = bi >= 0 ? UP_NA : UP_OFF; /* a built-in one is switched where the built-in is */
@@ -1218,7 +1226,7 @@ static int up_vp_taken(struct cl_range *out, int cap) {
  *   <slot or -> <na|off|on|applied|already|skipped> <id %08x> <flags, comma-separated, or -> <cave: va:len,... or ->
  *              <name> [<detail>]
  * flags: B:<built-in id> X U S N H (UP_VP_*); a row with slot "-" is not in vipatch_rows.h (or not proven to be the
- * built-in it names): it keeps the generic rule (/data/ps5-fg-xml-<id>) and is on ps5-fg-xml-list.txt too. A held
+ * built-in it names): it keeps the generic rule (/data/viceFx/ps5-fg-xml-<id>) and is on ps5-fg-xml-list.txt too. A held
  * pick is "off" with flag H. pieces: one_cave_sizes' VP_NPIECES numbers. */
 __attribute__((unused)) static void up_write_vp_list(const uint32_t *pieces) {
     char tmp[320];

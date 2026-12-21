@@ -1,7 +1,7 @@
 /* lookhook.inc - the look tick, the payload's half (ps5-fsr4-lite THIET-KE-VICETUNER-PORT.md 3.3). Included by ps5fg.c
  * after trainer.inc (its tr_hex, tr_write3 and tr_detour_bytes).
  *
- * Only with /data/ps5-fg-look, after the module started: check the module's marks (the thunk file, the mark before
+ * Only with /data/viceFx/ps5-fg-look, after the module started: check the module's marks (the thunk file, the mark before
  * lk_thunk, its first 10 bytes, the shared words' magic), check the 18 bytes at 0x64b3f68, then write "movabs r11,
  * lk_thunk ; jmp r11" and five nop over them in three steps (EB FE over the first 8 bytes, 50 ms, bytes 2..17, the
  * first 8 bytes), as the Trainer's tick. Any other bytes there: nothing is written. Without the switch nothing of the
@@ -114,8 +114,8 @@ static void look_install_poll(void) {
 
 static void look_install(pid_t pid, uintptr_t base) {
     struct stat st;
-    if (stat("/data/ps5-fg-look", &st) != 0) {
-        out("look: no /data/ps5-fg-look - no look tick, the game's code is not touched\n");
+    if (stat("/data/viceFx/ps5-fg-look", &st) != 0) {
+        out("look: no /data/viceFx/ps5-fg-look - no look tick, the game's code is not touched\n");
         return;
     }
     if (base != 0x400000u) {

@@ -14,7 +14,7 @@
  * per-frame buffer moves with it; the texel has two places, one a frame) and at its own address - and the candidate
  * that keeps the pattern at both of the texel's places is A: alone, or the only one of those whose A has moved (a
  * size or a constant never does). Until then (or when its reads go bad) the film keeps the old k (wf_k.h).
- * /data/ps5-fg-film-aoff puts A by hand (bytes from the texel; 0: A off, the old k). */
+ * /data/viceFx/ps5-fg-film-aoff puts A by hand (bytes from the texel; 0: A off, the old k). */
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -22,7 +22,7 @@
 #define WF_A_K 0.6f                  /* the game's middle grey 0.30 (no film, before the tonemap) -> the film's 0.18 */
 /* Fable 12-17 (FABLE-WINDYFILM-K-INDOOR-1217.md): the PS5's own constant. Four console shots with A found (FG ON,
  * 12-16 18:45 - 18:52) give A x r x 0.70 within 0.07 stop of the k meter; the PC's 0.6 sits 0.2 stop low there.
- * /data/ps5-fg-film-ak trims it without a build */
+ * /data/viceFx/ps5-fg-film-ak trims it without a build */
 #define WF_A_K_PS5 0.70f
 #define WF_A_TRUST 1.5f       /* stops: an A whose k is further than this from the r-curve's is not trusted */
 #define WF_A_MIXBLK 32u       /* blocks the ease between the curve's k and A's takes (about 1 s) */

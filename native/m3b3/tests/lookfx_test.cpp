@@ -5,7 +5,7 @@
  *     jump written over it (movabs r11 + jmp r11 + 5 nop, 18 bytes), lk_site_check on every kind of bytes, the
  *     thunk's head and file round trip, the shared words' layout;
  *   - vt_look.h with Film grain and Lens effects OFF: exactly 4 entries (655, 822, 823, 820 SET 0); stock: none;
- *   - /data/ps5-fg-look.txt: format and parse round trip, clamps, a damaged line, an empty file;
+ *   - /data/viceFx/ps5-fg-look.txt: format and parse round trip, clamps, a damaged line, an empty file;
  *   - V4 golden: for each of the 16 looks, vt_look.h's table equals ViceTuner's own (vt_golden.h, made from their
  *     vt_timecycle.c at 3bc7287) entry by entry, value bits included; the page's pick of a look gives the same table
  *     (plus lens distortion 820 where the look turns the colour fringes off: our Lens effects row); the names; the

@@ -1,5 +1,5 @@
 /* gfxprobe_build.h - the graphics settings probe's bytes (F4z, THIET-KE-F4Z-GFXTAB-STATBAR.md 11.1; switch
- * /data/ps5-fg-patch-gfxprobe, next launch). Pure bytes, no process access: the host test builds them too.
+ * /data/viceFx/ps5-fg-patch-gfxprobe, next launch). Pure bytes, no process access: the host test builds them too.
  *
  * The renderer's function around eboot 0x3f741b9 reads the graphics settings through rbx and copies them to its own
  * globals (the three reads lightgfx replaces: [rbx+0xc64] DirectionalShadowQuality, [rbx+0xda8]

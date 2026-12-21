@@ -1,4 +1,4 @@
-/* Host test of /data/ps5-fg-game-graphics.txt's reader and writer (native/one/gamegfx_file.h, F4z2 part B;
+/* Host test of /data/viceFx/ps5-fg-game-graphics.txt's reader and writer (native/one/gamegfx_file.h, F4z2 part B;
  * THIET-KE-F4Z2-SERIES-S.md v2 section 6, critique 2 n11 / n12): kittygasm's real settings.ini as it is (11 own
  * choices taken, the sun shadow LOW and small_cull_threshold refused with their reasons, the 4 [picture] keys not
  * used); CRLF, BOM, comments, sections, `default`, case, numbers in other forms; a last line with no '\n'; a key given

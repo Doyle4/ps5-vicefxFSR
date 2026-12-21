@@ -148,7 +148,7 @@ static const char *const STAB_LOCK_NAMES[STAB_LK_N] = {"",
 /* the fallback's abouts of a locked row, by reason: the reason first */
 static const char *const STAB_LOCK_ABOUTS[STAB_LK_FITS] = {
     "",
-    "No VI-Patch file. Put VI-Patch's PPSA38500.xml in /data/ps5-fg-patches/ and launch the game again.",
+    "No VI-Patch file. Put VI-Patch's PPSA38500.xml in /data/viceFx/ps5-fg-patches/ and launch the game again.",
     "Not in the VI-Patch file. Your VI-Patch file has no such entry, or this mod has it built in.",
     "Not in VI-Patch for PS5. VI-Patch for PS5 has no value for it, so it cannot be set here.",
     "Not on PS5. No PS5 patch switches it alone yet.",

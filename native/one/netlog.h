@@ -2,7 +2,7 @@
  * play; after the power-cycle the /data logs held only what had reached the disk, the rest stale blocks), the last log
  * lines must already be on another machine.
  *
- * The loader payload (ps5fg.c) tails the log files in /data/ps5-framegen-logs and streams their new bytes over TCP to a
+ * The loader payload (ps5fg.c) tails the log files in /data/viceFx/ps5-framegen-logs and streams their new bytes over TCP to a
  * collector that connects to it (native/tools/netlog_collect.py). A write() by the game is in the page cache at once,
  * so another process reads it whether or not it ever reaches the disk. So the module is not changed (its region stays
  * as it is), the game holds no buffer for it and no game thread waits on it: the reads and sends run on this payload's
@@ -37,7 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define NL_SWITCH "/data/ps5-fg-netlog" /* on; its text: the collector address let in (empty: any) */
+#define NL_SWITCH "/data/viceFx/ps5-fg-netlog" /* on; its text: the collector address let in (empty: any) */
 #define NL_PORT 9970                    /* free of 744 (ps5debug), 2121, 6969, 8084, 9021 */
 #define NL_MAXF 24
 #define NL_CHUNK (64u * 1024u)     /* the most of one file per pass */

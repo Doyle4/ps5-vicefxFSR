@@ -13,7 +13,7 @@ struct ft_in
     bool dead;     /* F4 is off for the session */
     bool have;     /* an upscaler call within the last second */
     bool wanted;   /* wd_taa_want: a film / colour / DOF / lens / lens effect row asks for blocks */
-    bool kill;     /* /data/ps5-fg-film-taa-off */
+    bool kill;     /* /data/viceFx/ps5-fg-film-taa-off */
     bool failed;   /* the TAA variant failed this pick */
     bool key_ok;   /* the published key's images are a block's (f4_key_shape_ok, render <= output) */
 };

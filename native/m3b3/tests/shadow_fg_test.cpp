@@ -16,7 +16,7 @@
 // the build before's bit for bit. Writes A | G | B | truth crops (PPM) for the eye.
 //
 // usage: shadow_fg_test <out-dir> <mv6.spv> [<p16.spv>] [--label name] [--check <mv6-before.spv> [<p16-before.spv>]]
-//        [--mvfg-bits hex] (OR'd into MOTION's hud_mask: e.g. 40000000 = /data/ps5-fg-shadowfade)
+//        [--mvfg-bits hex] (OR'd into MOTION's hud_mask: e.g. 40000000 = /data/viceFx/ps5-fg-shadowfade)
 //        [--fsr3-bits hex] (OR'd into FSR3's flags) [--only scene[,scene..]]
 //        [--grain <rgb file> <w> <h> <gain>] (the grain ground from a real frame; else a procedural one)
 #include <vulkan/vulkan.h>

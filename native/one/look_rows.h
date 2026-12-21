@@ -101,7 +101,7 @@ static inline int lk_site_check(const uint8_t cur[LK_SITE_LEN], const uint8_t ou
 }
 
 /* ---- the module <-> payload handshake (as the Trainer's, trainer_rows.h) ---- */
-#define LK_THUNK_FILE "/data/ps5-framegen-logs/ps5-look-thunk.txt"
+#define LK_THUNK_FILE "/data/viceFx/ps5-framegen-logs/ps5-look-thunk.txt"
 #define LK_THUNK_MAGIC 0x314B4E4854544B4Cull  /* "LKTTHNK1": the 8 bytes right before lk_thunk */
 #define LK_SHARED_MAGIC 0x3152485354544B4Cull /* "LKTTSHR1": the first word of the module's lk_shared */
 /* lk_thunk's first 10 bytes: movabs rax, GAME_BASE + LK_VA_GUARD (the game at 0x400000) */

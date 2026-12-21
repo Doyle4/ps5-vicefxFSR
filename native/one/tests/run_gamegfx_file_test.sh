@@ -1,5 +1,5 @@
 #!/bin/bash
-# Host test of /data/ps5-fg-game-graphics.txt's reader and writer (native/one/gamegfx_file.h, F4z2 part B), with
+# Host test of /data/viceFx/ps5-fg-game-graphics.txt's reader and writer (native/one/gamegfx_file.h, F4z2 part B), with
 # kittygasm's real settings.ini (tests/data/settings.ini). Needs gcc or clang.
 #   bash native/one/tests/run_gamegfx_file_test.sh
 set -euo pipefail

@@ -287,17 +287,17 @@ static inline int tc_row_shown_state(int rs, bool held)
     return held && rs != TC_RS_OFF && rs != TC_RS_BLOCKED ? TC_RS_HELD : rs;
 }
 
-/* ---- the crash guard (F4t's pattern; tclight.inc's TC_GUARD, /data/ps5-fg-tclight-writing) ----
+/* ---- the crash guard (F4t's pattern; tclight.inc's TC_GUARD, /data/viceFx/ps5-fg-tclight-writing) ----
  * made right before a write, taken away a few seconds after it (the frames that blend the new values: a crash from
  * the values comes there, not inside the stores), at once when the write wrote nothing. A launch that finds it: the
  * last one stopped inside that window (or was closed in it) - the row's switch would bring the same write back, so
  * NH9iG is not applied and the switch goes.
  *   marker  the guard was there at launch
- *   sw      /data/ps5-fg-tclight was there at launch */
+ *   sw      /data/viceFx/ps5-fg-tclight was there at launch */
 struct tc_start_out
 {
     bool want;       /* the row starts at NH9iG */
-    bool clear_sw;   /* take /data/ps5-fg-tclight away */
+    bool clear_sw;   /* take /data/viceFx/ps5-fg-tclight away */
     const char *why; /* nullptr: no guard found */
 };
 static inline tc_start_out tc_guard_start(bool marker, bool sw)

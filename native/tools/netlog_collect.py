@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """netlog_collect.py - the collector of the network log (native/one/netlog.h).
 
-The loader payload on the console listens (port 9970, with /data/ps5-fg-netlog) and streams the log files of
-/data/ps5-framegen-logs as they grow. This connects to it, keeps reconnecting, and appends each file's bytes to
+The loader payload on the console listens (port 9970, with /data/viceFx/ps5-fg-netlog) and streams the log files of
+/data/viceFx/ps5-framegen-logs as they grow. This connects to it, keeps reconnecting, and appends each file's bytes to
 ROOT/<date>/<file>.txt, so the last lines before a whole-console hang are on this machine.
 
   ROOT/<date>/<tag>.txt   a log file's bytes, each once ("---- netlog ..." lines mark a session, a file that started

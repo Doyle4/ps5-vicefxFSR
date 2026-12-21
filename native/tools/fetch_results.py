@@ -29,7 +29,7 @@ f.set_pasv(True)
 for name in NAMES:
     buf = io.BytesIO()
     try:
-        f.retrbinary("RETR /data/" + name, buf.write)
+        f.retrbinary("RETR /data/viceFx/ps5-framegen-logs/" + name, buf.write)
     except ftplib.all_errors as e:
         print(f"{name}: not fetched ({e})")
         continue

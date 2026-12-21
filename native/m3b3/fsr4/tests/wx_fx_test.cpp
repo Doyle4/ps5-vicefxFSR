@@ -351,7 +351,7 @@ static void test_ev(void)
         if (x != 0)
             up = up && ev_of(x) > prev, prev = ev_of(x);
     CHECK(up);
-    CHECK(strcmp(WX_FILE_EV, "/data/ps5-fg-ev") == 0 && WX_EV_MAX == 200);
+    CHECK(strcmp(WX_FILE_EV, "/data/viceFx/ps5-fg-ev") == 0 && WX_EV_MAX == 200);
 }
 
 int main(void)

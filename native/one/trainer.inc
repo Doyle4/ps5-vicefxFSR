@@ -1,9 +1,9 @@
 /* trainer.inc - the Trainer's script tick, the payload's half (THIET-KE-TRAINER.md M2, M3). Included by ps5fg.c.
  *
- * Only with /data/ps5-fg-trainer, after the module started: find the natives' ids in their handlers (the game's code
+ * Only with /data/viceFx/ps5-fg-trainer, after the module started: find the natives' ids in their handlers (the game's code
  * is execute-only inside the game, so the module cannot look), tell the module which were found, check the tick
  * point's bytes, then write the jump to the module's thunk over them in three steps. Without the switch nothing of
- * the game's code is read or written here. With /data/ps5-fg-tr-anchor-b the jump goes over GET_GAME_TIMER instead.
+ * the game's code is read or written here. With /data/viceFx/ps5-fg-tr-anchor-b the jump goes over GET_GAME_TIMER instead.
  * Credits: trainer_rows.h. */
 #include "trainer_rows.h"
 
@@ -89,12 +89,12 @@ static int tr_anchor(pid_t pid, uintptr_t base, uint32_t va, const uint8_t *want
 
 static void trainer_install(pid_t pid, uintptr_t base) {
     struct stat st;
-    if (stat("/data/ps5-fg-trainer", &st) != 0) {
-        out("trainer: no /data/ps5-fg-trainer - no script tick, the game's code is not touched (Hour and Freeze time "
+    if (stat("/data/viceFx/ps5-fg-trainer", &st) != 0) {
+        out("trainer: no /data/viceFx/ps5-fg-trainer - no script tick, the game's code is not touched (Hour and Freeze time "
             "work without it)\n");
         return;
     }
-    const int anchor_b = stat("/data/ps5-fg-tr-anchor-b", &st) == 0;
+    const int anchor_b = stat("/data/viceFx/ps5-fg-tr-anchor-b", &st) == 0;
     if (base != 0x400000u) {
         out("trainer: the game is at %#lx, not 0x400000: no script tick\n", (unsigned long)base);
         return;

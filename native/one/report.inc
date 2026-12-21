@@ -1,11 +1,11 @@
-/* report.inc (included by ps5fg.c) - one file to send with a problem report: /data/ps5-fg/report.zip.
+/* report.inc (included by ps5fg.c) - one file to send with a problem report: /data/viceFx/ps5-fg/report.zip.
  *
  * Written at every start of the payload (the one before is kept as report-prev.zip). Inside, in this order:
  *   report.txt      what this is: the date, the build, the console, the switches that are on, the VI-Patch picks on
  *                   trial or last applied (rp_vp), the players' XML patch files, what is in the bundle and what
  *                   was left out, and the last lines of the last session's loader log and of the module's log;
- *   logs/<name>     every .txt file of /data/ps5-framegen-logs up to 2 MiB (not the .raw captures, nothing larger);
- *   settings.txt    /data/ps5-fg/settings.txt (settings.inc).
+ *   logs/<name>     every .txt file of /data/viceFx/ps5-framegen-logs up to 2 MiB (not the .raw captures, nothing larger);
+ *   settings.txt    /data/viceFx/ps5-fg/settings.txt (settings.inc).
  * At most 64 files and 16 MiB in all: when the logs are more than that, the newest ones go in and report.txt names the
  * rest.
  *
@@ -20,13 +20,13 @@
 #include <strings.h>
 
 #ifndef RP_DIR
-#define RP_DIR "/data/ps5-fg"
+#define RP_DIR "/data/viceFx/ps5-fg"
 #endif
 #ifndef RP_LOGS
-#define RP_LOGS "/data/ps5-framegen-logs"
+#define RP_LOGS "/data/viceFx/ps5-framegen-logs"
 #endif
 #ifndef RP_XML_DIR
-#define RP_XML_DIR "/data/ps5-fg-patches" /* the players' XML patch files (user_patches.inc) */
+#define RP_XML_DIR "/data/viceFx/ps5-fg-patches" /* the players' XML patch files (user_patches.inc) */
 #endif
 #ifndef RP_PSP_XML
 #define RP_PSP_XML "/data/user/patches/xml_prospero/" TITLE_ID ".xml" /* the PS Patch System's file */
@@ -348,10 +348,10 @@ static uint8_t *rp_slurp(const char *path, size_t cap, uint32_t *len) {
  * game launch takes them away: "held"), and the ids the picks last reached the world with. Nothing when neither file is
  * there. The page's own list, ps5-fg-vp-list.txt, is in the bundle with the other logs. */
 #ifndef RP_VP_TRYING
-#define RP_VP_TRYING "/data/ps5-fg-vp-trying"
+#define RP_VP_TRYING "/data/viceFx/ps5-fg-vp-trying"
 #endif
 #ifndef RP_VP_IDS
-#define RP_VP_IDS "/data/ps5-fg-vp-ids.txt"
+#define RP_VP_IDS "/data/viceFx/ps5-fg-vp-ids.txt"
 #endif
 static void rp_vp(void) {
     static const struct {

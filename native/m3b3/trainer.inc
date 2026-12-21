@@ -2,8 +2,8 @@
  *
  * Step 1 (no hook): Hour and Freeze time write the game's own clock words from the worker (tr_poll, menu_poll's
  * thread), after the story guard: the game-mode object's two words both story, and the frame counter moved.
- * Step 2 (only with /data/ps5-fg-trainer): the payload (native/one/trainer.inc) checks the natives' ids in their
- * handlers and puts a jump at the start of the game's script_call (or, with /data/ps5-fg-tr-anchor-b, over
+ * Step 2 (only with /data/viceFx/ps5-fg-trainer): the payload (native/one/trainer.inc) checks the natives' ids in their
+ * handlers and puts a jump at the start of the game's script_call (or, with /data/viceFx/ps5-fg-tr-anchor-b, over
  * GET_GAME_TIMER) to the thunks below. tr_tick then runs once a game frame on the game's script thread: the guard
  * again, the player and the screen, at most one queued command (weather, a teleport, a saved place), and what the
  * page shows. tr_tick never opens a file, allocates or logs: it pushes events the worker writes to ps5-trainer.txt.
@@ -13,11 +13,11 @@
  * Credits: ../one/trainer_rows.h (ScriptHook VI's NativeDB, CC BY 4.0; call forms, the game-mode check and the tick
  * point after ScriptHook VI / Chiev VI, GPL-3.0-or-later). */
 
-#define TR_LOG "/data/ps5-framegen-logs/ps5-trainer.txt"
-#define TR_SLOTS_FILE "/data/ps5-fg-tr-slots.txt"
-#define TR_WEATHER_FILE "/data/ps5-fg-tr-weather"
-#define TR_SEASON_FILE "/data/ps5-fg-tr-season" /* the Season row's pick (ViceTuner port V6) */
-#define TR_VEHICLE_FILE "/data/ps5-fg-tr-vehicle" /* the Spawn row's pick: the model name (T9, 3.9) */
+#define TR_LOG "/data/viceFx/ps5-framegen-logs/ps5-trainer.txt"
+#define TR_SLOTS_FILE "/data/viceFx/ps5-fg-tr-slots.txt"
+#define TR_WEATHER_FILE "/data/viceFx/ps5-fg-tr-weather"
+#define TR_SEASON_FILE "/data/viceFx/ps5-fg-tr-season" /* the Season row's pick (ViceTuner port V6) */
+#define TR_VEHICLE_FILE "/data/viceFx/ps5-fg-tr-vehicle" /* the Spawn row's pick: the model name (T9, 3.9) */
 #define TR_CMD_MAX_AGE_NS 3000000000ull /* a command the tick has not taken in 3 s (a load) is dropped */
 #define TR_TICK_LOST_NS 5000000000ull   /* no tick for 5 s: CLOCK ONLY */
 #define TR_TP_GAP_NS 500000000ull       /* teleports at least 0.5 s apart */
@@ -284,7 +284,7 @@ static bool g_tr_hold_changed = false; /* the worker drained a hold change */
 static int g_tr_tp_phase = 0; /* 0 none, 1 waiting for active 1 -> 0, 2 the frames after it */
 static uint64_t g_tr_tp_t0 = 0, g_tr_tp_last = 0;
 static int g_tr_tp_seen = 0, g_tr_tp_after = 0;
-static bool g_tr_tp_direct = false; /* /data/ps5-fg-tr-tp-direct, read once by the worker */
+static bool g_tr_tp_direct = false; /* /data/viceFx/ps5-fg-tr-tp-direct, read once by the worker */
 
 /* the generated frames stop while a teleport runs (THIET-KE-TRAINER.md 5.1): the generators' camera-cut test (mvview's
  * g_mv_cuts, read by MOTION and FSR3 once a block) sees a cut on every frame of it */
@@ -1237,7 +1237,7 @@ static volatile uint32_t g_tr_req_wset = 0;                      /* WEAPONS' Wea
 static volatile uint32_t g_tr_req_place = 0, g_tr_req_wash = 0;  /* TRAINER's Go to place (T13), VEHICLE's Wash (T18) */
 static volatile int g_tr_place_pick = 0; /* the Go to place pick: the first place at every launch, not saved */
 static volatile int g_tr_wset_pick = 0; /* the Weapon set pick: the first set at every launch, not saved */
-static volatile int g_tr_veh_pick = 0;      /* the Spawn pick, kept in /data/ps5-fg-tr-vehicle (3.9) */
+static volatile int g_tr_veh_pick = 0;      /* the Spawn pick, kept in /data/viceFx/ps5-fg-tr-vehicle (3.9) */
 static volatile uint32_t g_tr_veh_pick_n = 0; /* ... its changes (written 1 s after the last) */
 static volatile int g_tr_wanted_pick = 0; /* the Wanted level pick: 0 at every launch, not saved (3.9) */
 /* the season asked for (the worker): calls at most TR_SEASON_TRIES, TR_SEASON_GAP_NS apart, until the cycle is on */
@@ -1252,7 +1252,7 @@ static char g_tr_clock_txt[2][8] = {"--.--", "--.--"};
 static int g_tr_clock_k = 0;
 static int g_tr_mode_w = -1;   /* the guard's last decision (the worker) */
 static bool g_tr_story = false, g_tr_running = false, g_tr_words_ok = false;
-static bool g_tr_sw_launch = false; /* /data/ps5-fg-trainer at this launch */
+static bool g_tr_sw_launch = false; /* /data/viceFx/ps5-fg-trainer at this launch */
 static tr_page_state g_tr_ps = {};
 
 static bool tr_writable(uint64_t p, uint64_t n)
@@ -1313,10 +1313,10 @@ static void tr_publish(void)
     flog(TR_LOG, "trainer (test) for %s: thunk %p, ggt %p, shared %p%s; script tick %s%s; %d of %d slots hold a place; "
                  "weather pick %s; season pick %s; vehicle pick %s\n",
          TR_GAME_VER, (void *)&tr_scriptcall_thunk, (void *)&tr_ggt_entry, (void *)&g_tr_shared,
-         n > 0 ? "" : " (NOT written to " TR_THUNK_FILE ")", g_tr_sw_launch ? "switched on (/data/ps5-fg-trainer)" : "off",
+         n > 0 ? "" : " (NOT written to " TR_THUNK_FILE ")", g_tr_sw_launch ? "switched on (/data/viceFx/ps5-fg-trainer)" : "off",
          g_tr_tp_direct ? ", teleports through SET_ENTITY_COORDS (tr-tp-direct)" : "", used, TR_NSLOTS,
          TR_WEATHER_NAMES[g_tr_wpick], TR_SEASON_NAMES[g_tr_spick], TR_VEHS[g_tr_veh_pick].name);
-    flog("/data/ps5-framegen-logs/ps5-worker.txt", "trainer: script tick %s; its log is ps5-trainer.txt\n",
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "trainer: script tick %s; its log is ps5-trainer.txt\n",
          g_tr_sw_launch ? "switched on" : "off");
     tr_page_state ps = {};
     ps.state = TR_ST_NOTSTORY, ps.why = TR_WHY_NOT_STORY, ps.clock = g_tr_clock_txt[0];
@@ -2364,7 +2364,7 @@ static void tr_poll(void)
             sw_seen = sw;
             const bool on = !flag_on("trainer");
             flag_set("trainer", on);
-            flog(TR_LOG, "trainer: /data/ps5-fg-trainer %s (applies at the next launch)\n", on ? "created" : "removed");
+            flog(TR_LOG, "trainer: /data/viceFx/ps5-fg-trainer %s (applies at the next launch)\n", on ? "created" : "removed");
         }
     }
     /* round 2's holds: cleared without calling anything when the trainer leaves READY (THIET-KE-TRAINER2.md 2.4):

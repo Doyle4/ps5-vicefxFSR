@@ -21,7 +21,7 @@ f.connect(a.host, 2121, timeout=30)
 f.login()
 f.set_pasv(True)
 buf = io.BytesIO()
-f.retrbinary("RETR /data/" + a.name.lstrip("/").replace("data/", ""), buf.write)
+f.retrbinary("RETR /data/viceFx/" + a.name.lstrip("/").replace("data/viceFx/", "").replace("data/", ""), buf.write)
 f.quit()
 lines = buf.getvalue().decode("utf-8", "replace").splitlines()
 if a.grep:

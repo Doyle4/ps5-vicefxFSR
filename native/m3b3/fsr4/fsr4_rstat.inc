@@ -1,5 +1,5 @@
 /* fsr4_rstat.inc - the overlay's DRAWS, PRIMS and GPU TIME (OnionHEN Mod), measured inside the game (design
- * onionhen-mod/THIET-KE-STAT-UNIT-GTAVI.md, steps F1 to F5). New keys in /data/ps5-fg-status.txt: draws= dapx= prims=
+ * onionhen-mod/THIET-KE-STAT-UNIT-GTAVI.md, steps F1 to F5). New keys in /data/viceFx/ps5-fg-status.txt: draws= dapx= prims=
  * papx= gpu= gb= gfg= ("-" = not known).
  *
  * DRAWS and PRIMS (rstat_pm4.h): the SubmitDcb hook (dcbprobe.inc, the flip thread) keeps each kick - its address, word
@@ -27,14 +27,14 @@
  * the hook's return -> the stats bar's GPU NN% (rstat_busy_pct; menu.inc menu_bar_f4). Not a status-line key: OnionHEN
  * Mod's reader of that line is not in this tree. No GPU command added for it.
  *
- * /data/ps5-fg-norstat at the start: no kick ring, no timestamps, no walk, every key "-". /data/ps5-fsr4-nots: no
+ * /data/viceFx/ps5-fg-norstat at the start: no kick ring, no timestamps, no walk, every key "-". /data/viceFx/ps5-fsr4-nots: no
  * timestamps (gpu= gb= gfg= "-"). Logs (ps5-fsr4-f4.txt): one "rstat:" line a minute (walks, drops by reason, links,
  * words, us, chain ends, multi-CHAIN links; GPU frames, spans, the label wait's spread, flip -> kick) and the first
  * kept walk's opcode histogram - the console run answers assumptions A1-A5 from them. */
 #include "rstat_pm4.h"
 #include "rstat_gpu.h"
 
-#define RS_FLAG_OFF "/data/ps5-fg-norstat"
+#define RS_FLAG_OFF "/data/viceFx/ps5-fg-norstat"
 #define RS_KICKS 8u
 #define RS_TS_OFF 0x1400u
 #define RS_TS_ROOM 64u

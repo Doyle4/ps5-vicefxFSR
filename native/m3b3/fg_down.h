@@ -10,7 +10,7 @@
  * ordinary 1920x1080 render. No memory is added: the ring, its buffers and its pool are the ones a 1080p render uses.
  *
  * fg_size_pick: sw x sh = the game's motion image; ring = the ring's size; down = this build's pass 0 can take a
- * larger source down (and the live kill switch /data/ps5-fg-nodown is not set). Out: *w x *h = what the snapshot holds
+ * larger source down (and the live kill switch /data/viceFx/ps5-fg-nodown is not set). Out: *w x *h = what the snapshot holds
  * and every pass runs at; *src = pass 0's pc.half_ ((sw << 16) | sh when taken down, 0 = the source is w x h).
  *   1. below 256x144: SMALL (refused, as always);
  *   2. within the ring: OK, the source as it is (the accepted range before C, unchanged);

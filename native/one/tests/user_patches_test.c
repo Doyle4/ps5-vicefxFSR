@@ -620,6 +620,9 @@ static void test_psp_padding(void) {
     CHECK(up_psp_padding_ranges(va, len, 1, 0x8f69300u, 0x8f6c000u, 0) == 1, "at most cap lines");
     CHECK(up_psp_padding_ranges(va, len, 16, 0x8f69300u, 0x8f6c000u, 1) == 0, "no settings file: none switched on");
     CHECK(strstr(g_out, "has no settings file") != NULL, "the log says there is no settings file");
+    for (int k = 0; k < up_n; k++) /* seriess-rt: a PS Patch System entry with no settings file is not in the game */
+        CHECK(!up_is_psp_file(up_ents[k].file) || !up_ent_in_game(&up_ents[k]), "no settings file: %s not in the game",
+              up_ents[k].e.name);
 
     /* its settings: keys from tests/psp_key.py (the PS Patch System's stringid_l and
      * calc_hash re-done in Python): Weather eae596d9 on, Straddles 57989dd8 off, Base zero 80cf54c0 "1", the decoded
@@ -651,6 +654,13 @@ static void test_psp_padding(void) {
     up_psp_on_names(names, sizeof(names), 0x8f69300u, 0x8f6c000u);
     CHECK(strcmp(names, "\"Weather\", \"Base zero\", \"Caf? & view\"") == 0, "names: %s", names);
     CHECK(strstr(g_out, "writes 3 of its file's entries itself at launch") != NULL, "the log counts 3 switched on");
+    for (int k = 0; k < up_n; k++) { /* seriess-rt: in the game = switched on there (or written by us) */
+        const char *nm = up_ents[k].e.name;
+        const int want = strcmp(nm, "Weather") == 0 || strcmp(nm, "Base zero") == 0 || strncmp(nm, "Caf", 3) == 0;
+        if (up_is_psp_file(up_ents[k].file))
+            CHECK(up_ent_in_game(&up_ents[k]) == want, "settings: %s in the game %d (%d expected)", nm,
+                  up_ent_in_game(&up_ents[k]), want);
+    }
 
     /* a settings path it cannot read (a directory): every entry counts as switched on */
     unlink(g_pspset);
@@ -658,6 +668,9 @@ static void test_psp_padding(void) {
     up_load();
     CHECK(up_psp_set == -2, "unreadable settings: up_psp_set %d (-2 expected)", up_psp_set);
     CHECK(up_psp_padding_ranges(va, len, 16, 0x8f69300u, 0x8f6c000u, 1) == 4, "unreadable settings: all 4 count");
+    for (int k = 0; k < up_n; k++) /* seriess-rt: unreadable settings: every entry of its file for this build counts */
+        if (up_is_psp_file(up_ents[k].file) && up_psp_writes(&up_ents[k].e))
+            CHECK(up_ent_in_game(&up_ents[k]), "unreadable settings: %s in the game", up_ents[k].e.name);
     rmdir(g_pspset);
     snprintf(g_pspset, sizeof(g_pspset), "/nonexistent/!_settings.xml");
     char cmd[400];

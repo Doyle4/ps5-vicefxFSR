@@ -16,7 +16,7 @@
  *    outputs in locals (~22 calls a second), not only the size setup.
  *
  * What this file does:
- *  0. The Upscaler switch (/data/ps5-fg-upscaler-taa, the menu's Upscaling > Upscaler): without it (OFF, the default)
+ *  0. The Upscaler switch (/data/viceFx/ps5-fg-upscaler-taa, the menu's Upscaling > Upscaler): without it (OFF, the default)
  *     the slot-10 hook is not in the game and the game's upscaler runs exactly as shipped; bring-up only checks that
  *     it could go in. Every launch starts native, as main (ul_start_native: the four switches below are cleared, so
  *     nothing is remembered across launches); GAME TAA then puts the hook in live, until the game closes. OFF live: first back to the launch render and output through
@@ -30,8 +30,8 @@
  *     the game launched with: targets made once at boot are that size. Every post-chain-size target is either re-made
  *     by a reset listener (0x64b0940: the upscaler, 0x3fcfed0, the 1/8-size pair 0x38691a0; 0x64fdeb0 -> 0x4236b30;
  *     0x645c840 -> 0x386a0e0) or re-made when its size differs (0x62c5200, 0x62c5990, 0x62e6c60).
- *  2. The mode from the menu's switches (/data/ps5-fg-render-1080, /data/ps5-fg-render-720; neither: as launched;
- *     /data/ps5-fg-output-4k: 4K output, with GAME TAA only):
+ *  2. The mode from the menu's switches (/data/viceFx/ps5-fg-render-1080, /data/viceFx/ps5-fg-render-720; neither: as launched;
+ *     /data/viceFx/ps5-fg-output-4k: 4K output, with GAME TAA only):
  *       1080 = render 1/2 (1920x1080 at the 3840-wide display), 720 = render 1/3 (1280x720). At 4K output the
  *       render is 1080 or 720 (1440 into 4K is not offered).
  *     F4j (FSR4 fork): the Output row opens at every launch whose render is at most 2/3 and whose post chain is 2/3
@@ -52,7 +52,7 @@
  *  5. Issue #16 (volres.h): while the wanted render is below 1440p, the game's VolumetricsRaymarchResolutionUnclamped
  *     (settings manager +0xdac) is set to 1 right before the render switch's reset, and put back to 0 (only if we
  *     wrote it and it is still 1) on the way back; edge-triggered, so the game's Graphics tab keeps the last word.
- *     /data/ps5-fg-volres-auto-off (live) leaves it out. i16b: while Frame gen's first build of the session (LSFG /
+ *     /data/viceFx/ps5-fg-volres-auto-off (live) leaves it out. i16b: while Frame gen's first build of the session (LSFG /
  *     FSR3) is still to come or running, the 1 waits and goes in right before the first render reset asked after the
  *     build (the FG ON launch: its 4K output reset) - never in the launch's reset then (CE-108255-1 with NH9iG, 12-18). */
 
@@ -66,15 +66,15 @@
 #define UL_KIND_NOW (GAME_BASE + 0xb3d2158ull)      /* the active upscaler's kind (6 = the fallback) */
 #define UL_G_RENDER (GAME_BASE + 0xd6fabb0ull)      /* render w, h */
 #define UL_G_POST (GAME_BASE + 0xd6ff360ull)        /* post-chain (upscaler output) w, h */
-#define UL_FLAG_TAA "/data/ps5-fg-upscaler-taa" /* the Upscaler row: GAME TAA (none: OFF) */
-#define UL_FLAG_1080 "/data/ps5-fg-render-1080"
-#define UL_FLAG_720 "/data/ps5-fg-render-720"
+#define UL_FLAG_TAA "/data/viceFx/ps5-fg-upscaler-taa" /* the Upscaler row: GAME TAA (none: OFF) */
+#define UL_FLAG_1080 "/data/viceFx/ps5-fg-render-1080"
+#define UL_FLAG_720 "/data/viceFx/ps5-fg-render-720"
 /* 4K output with GAME TAA, switched through the game's reset like the render (point 1 above) */
-#define UL_FLAG_OUT4K "/data/ps5-fg-output-4k"
-#define UL_FLAG_KEEP "/data/ps5-fg-upscale-keep" /* the menu's Keep after restart: no ul_start_native clearing */
+#define UL_FLAG_OUT4K "/data/viceFx/ps5-fg-output-4k"
+#define UL_FLAG_KEEP "/data/viceFx/ps5-fg-upscale-keep" /* the menu's Keep after restart: no ul_start_native clearing */
 #define UL_POST_1440 0x3f2aaaabu /* 2/3: the game's own post-chain scale */
 #define UL_POST_4K 0x3f800000u   /* 1.0 */
-#define UL_LOG "/data/ps5-framegen-logs/ps5-worker.txt"
+#define UL_LOG "/data/viceFx/ps5-framegen-logs/ps5-worker.txt"
 #define UL_MAX_TRIES 3   /* requests for one mode, one after another */
 #define UL_SLOW_TRIES 12 /* then one every UL_SLOW_NS (a minute), before giving up */
 #define UL_SLOW_NS 5000000000ull
@@ -168,7 +168,7 @@ static volatile uint32_t g_ul_resets_done = 0;
  * 15 s line, the kit's rswitch=): on the console the wires broke into dots only after a live switch (06/12) */
 static volatile uint32_t g_ul_render_switches = 0, g_ul_same_resets = 0, g_ul_resets_seen = 0;
 static uint32_t g_ul_prev_s90 = 0, g_ul_prev_s94 = 0; /* the scales of the last reset seen (0: the launch's) */
-#define F4R_RESET_FLAG "/data/ps5-fg-f4r-reset" /* F4r P2, by hand: one same-size reset (the file is removed) */
+#define F4R_RESET_FLAG "/data/viceFx/ps5-fg-f4r-reset" /* F4r P2, by hand: one same-size reset (the file is removed) */
 
 static void ul_slot10_hook(uint64_t self)
 {
@@ -349,8 +349,8 @@ static void ul_start_native(void)
         return;
     }
     sw_set(UL_FLAG_TAA, false);
-    sw_set("/data/ps5-fg-upscaler-fsr4", false); /* F4 (fsr4/fsr4_f4.inc): FSR4 rides on GAME TAA, off with it */
-    sw_set("/data/ps5-fg-upscaler-fsr4full", false); /* F4c: FSR4 FULL too */
+    sw_set("/data/viceFx/ps5-fg-upscaler-fsr4", false); /* F4 (fsr4/fsr4_f4.inc): FSR4 rides on GAME TAA, off with it */
+    sw_set("/data/viceFx/ps5-fg-upscaler-fsr4full", false); /* F4c: FSR4 FULL too */
     sw_set(UL_FLAG_OUT4K, false);
     sw_set(UL_FLAG_1080, false);
     sw_set(UL_FLAG_720, false);
@@ -398,7 +398,7 @@ static void ul_install(void)
      * of this bring-up and FSR4's module start (fsr4_f4.inc f4_defer) does not matter. F4n: unless FSR4 already has its
      * 4K pairs back (Frame gen asked but not built); while MOTION runs, picking 4K opens the row later (f4n_yield_poll).
      * Each side writes its own variable before it reads the other's (SEQ_CST), and f4n_yield_poll repeats the check */
-    const bool fg_asked = sw_on("/data/ps5-fg-f4-fg");
+    const bool fg_asked = sw_on("/data/viceFx/ps5-fg-f4-fg");
     const int fg_y = __atomic_load_n(&g_f4n_yield, __ATOMIC_SEQ_CST);
     const bool fg_holds = fg_asked && fg_y != F4N_Y_DONE && fg_y != F4N_Y_BOTH; /* F4q: BOTH keeps the row open */
     out_ok = out_ok && !fg_holds;
@@ -550,7 +550,7 @@ static bool ul_same_size_reset(const char *why, bool say)
  * changed), that target is zeroed: only an uncompressed single-level 2D image inside a CPU-writable mapping. Otherwise
  * it is left alone and the worker logs why. */
 #define UL_HAZE_IN (GAME_BASE + 0xbf0dc80ull)
-#define UL_FLAG_NOHAZEFIX "/data/ps5-fg-nohazefix" /* the heat-haze input left as the game makes it (live) */
+#define UL_FLAG_NOHAZEFIX "/data/viceFx/ps5-fg-nohazefix" /* the heat-haze input left as the game makes it (live) */
 #define UL_HAZE_MAX (8ull << 20)
 static uint64_t g_ul_hz_gen = 0;         /* render thread: the target last handled */
 static volatile bool g_ul_hz_off = false; /* worker -> render thread: UL_FLAG_NOHAZEFIX (no stat on the render thread) */
@@ -836,12 +836,12 @@ static void ul_fx_say(void)
  *    same protection, well under a millisecond). A label that had landed before the worker looked is no such moment:
  *    a later frame then. Fallback: the effect off for a second (nothing uses the range).
  *  - put back (the game's memory at the range again, ours released): before each reset this module asks for and with
- *    /data/ps5-fg-nofxown (live) - while the effect runs at the next frame's end the worker sees (the reset request
+ *    /data/viceFx/ps5-fg-nofxown (live) - while the effect runs at the next frame's end the worker sees (the reset request
  *    waits for it, a second at most) - and at once when a reset of the game's own is seen due or the hook goes out.
  *    The range no longer ours (the game mapped it again): ours released. After a reset we did not see coming, the
  *    game's memory is not mapped back (it may be something else's by then): ours stays.
  * All of it runs on the worker thread (frames and polls); the frame side writes no log, the poll says what happened. */
-#define UL_FLAG_NOFXOWN "/data/ps5-fg-nofxown"
+#define UL_FLAG_NOFXOWN "/data/viceFx/ps5-fg-nofxown"
 #define UL_FXO_PAGE 0x10000ull
 #define UL_FXO_FIXED 0x10 /* SCE_KERNEL_MAP_FIXED */
 #define UL_FXO_TYPE 12    /* the game's GPU mappings' memory type (every one seen) */
@@ -1276,9 +1276,9 @@ static void ul_fxo_check(void)
     if (sw_on(UL_FLAG_NOFXOWN))
     {
         if (!said_off)
-            flog(UL_LOG, "fx own: /data/ps5-fg-nofxown is there - the L3+R3 effect keeps the game's memory\n");
+            flog(UL_LOG, "fx own: /data/viceFx/ps5-fg-nofxown is there - the L3+R3 effect keeps the game's memory\n");
         said_off = true;
-        ul_fxo_restore_safe("/data/ps5-fg-nofxown is there");
+        ul_fxo_restore_safe("/data/viceFx/ps5-fg-nofxown is there");
         g_fxo.refused_obj = g_fxo.failed_obj = 0;
         return;
     }
@@ -1324,7 +1324,7 @@ static void ul_fxo_check(void)
 }
 
 /* point 5 (issue #16): VolumetricsRaymarchResolutionUnclamped below a 1440p render */
-#define UL_FLAG_VOLRES_OFF "/data/ps5-fg-volres-auto-off"
+#define UL_FLAG_VOLRES_OFF "/data/viceFx/ps5-fg-volres-auto-off"
 static struct vr_state g_ul_vr = {};
 static volatile bool g_ul_vr_holds = false; /* worker -> gfxset's "in effect" check */
 

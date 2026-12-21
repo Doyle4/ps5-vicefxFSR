@@ -1,4 +1,4 @@
-/* stage_image.h - VI-Patch step 2: the image the first stage reads into code memory, /data/ps5-fg/stage.img
+/* stage_image.h - VI-Patch step 2: the image the first stage reads into code memory, /data/viceFx/ps5-fg/stage.img
  * (ps5-fsr4-lite THIET-KE-VIPATCH-STEP2.md 2.6). Built by the payload in its own memory when the game process appears
  * (the image base is known then):
  *     +0x0000  the launch hook blob (m2r reghook: reg_entry at 0, hook2 at REG_HOOK2_OFF 0xC80), its placeholder set

@@ -121,12 +121,12 @@ WRAP +1,0, hạt Even Strong +0,6, Anamorphic streak UDS FLARE +0,7, Film bloom 
 LSFG 3.1 là generator thứ ba (Main > Generator: `MOTION` / `FSR3` / `LSFG`), ở Output 1440p và 4K, khoảng 1,75 ms GPU
 mỗi frame sinh ra ở 4K trên PS5 thường. Không file ViceFX nào chứa DLL của Lossless Scaling: bạn tự mang theo.
 
-1. Chép `Lossless.dll` (Lossless Scaling 3.2.2.0, trong thư mục Steam của app) qua FTP vào `/data/ps5-lsfg/` trên PS5.
+1. Chép `Lossless.dll` (Lossless Scaling 3.2.2.0, trong thư mục Steam của app) qua FTP vào `/data/viceFx/ps5-lsfg/` trên PS5.
 2. Chọn `LSFG` ở dòng Generator rồi khởi động lại game. Mỗi phiên chạy một generator; các generator khác không được nạp.
 
 Ở trang Tuning: **LSFG flow scale** `AUTO` / `50%` / `75%` / `100%` (độ phân giải optical flow, thấp hơn thì nhanh hơn;
  áp dụng lần mở game sau), **LSFG in HDR** (thử nghiệm, mới kiểm trên PS5 thường) và **Character guard**, giữ
- nhân vật lấy từ frame thật cả khi dùng LSFG. `/data/ps5-fg-f4t-no4k` giữ phiên LSFG ở Output 1440p.
+ nhân vật lấy từ frame thật cả khi dùng LSFG. `/data/viceFx/ps5-fg-f4t-no4k` giữ phiên LSFG ở Output 1440p.
 
 Không có DLL thì phiên LSFG chỉ hiện frame thật, và dòng trợ giúp của Generator sẽ nhắc. LSFG sinh một frame cho mỗi
 frame thật (x2), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn chút so với MOTION hay FSR3.
@@ -174,7 +174,7 @@ Native AA ở 1440p (33.3 fps, không frame generation), 1080p → 4K (37.2 fps)
 
 **Frame generation FSR3 nhẹ hơn** (ra mắt lần đầu trong F7b). Bước UI motion của nó bỏ qua các ô màn hình có UI không di chuyển: **0.43 → 0.09 ms**
 mỗi khung hình thật ở x3 trên PS5 thường, kết quả vẫn như cũ (các bộ đếm khớp với khi tìm toàn bộ). Tính năng này bật sẵn theo mặc định;
-`/data/ps5-fg-uimo-full` (Settings, dòng chẩn đoán *uimo-full*, áp dụng ngay) đưa chế độ tìm toàn bộ trở lại. Dòng các bước FSR3
+`/data/viceFx/ps5-fg-uimo-full` (Settings, dòng chẩn đoán *uimo-full*, áp dụng ngay) đưa chế độ tìm toàn bộ trở lại. Dòng các bước FSR3
 trong log FSR4 có thêm hai timestamp GPU (pyramid, UI motion). Thời gian của một block FSR3 giờ được chia như sau, ở x3:
 hai lần resolve (một lần là khung hình tạo thêm) ~4.4 ms, phần mở đầu (làm nét, motion vector, optical flow, HUD) 0.47 ms,
 phần copy 0.19 ms, pyramid 0.10 ms, UI motion 0.09 ms.
@@ -269,7 +269,7 @@ phải do game render:
 - **Game TAA under FSR4** (trang Upscaling, thử nghiệm): SKIP bỏ qua TAA của chính game ở những khung hình mà FSR4 upscale
   (khoảng 1.4 ms GPU). Alpha của nó vẫn giữ giá trị cũ, và TAA sẽ bị ghosting thoáng qua khi chạy lại. Áp dụng ngay.
 - **Các dòng Capture** ở trang Upscaling (*Capture comparison*, *frame gen set*) lưu những ảnh đang hiển thị
-  vào `/data/ps5-fg-compare/` để so sánh giống như các ảnh trên trang này.
+  vào `/data/viceFx/ps5-fg-compare/` để so sánh giống như các ảnh trên trang này.
 
 Bộ nhớ trên PS5 thường là giới hạn cứng: FSR4 giữ một vùng đặt trước 286 MiB dùng chung cho cả hai model, pool của MOTION là 178 MiB, và
 game luôn giữ ít nhất 80 MiB trống. Tất cả đều được kiểm tra lúc khởi chạy; nếu có gì không vừa, log FSR4 sẽ ghi lý do
@@ -386,13 +386,13 @@ cho lần mở game sau.
 |---|---|
 | **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / preset của bạn), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` khi frame generation đang chạy -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (các dòng riêng của mỗi generator chỉ hiện khi generator đó đang được chọn), Original game (mở trang ORIGINAL GAME SETTINGS) |
-| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
+| **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/viceFx/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** (bản vá game) | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches (trang của [VI-Patch](#vi-patch-trong-menu) trước, rồi đến bản vá của bạn) |
 
 Một banner nhỏ ở góc trên bên phải sẽ báo khi frame generation bắt đầu chạy và khi một thay đổi độ phân giải được áp dụng.
 
 **Fan** (Tuning, F5f, đã chạy trên máy thật): mức nhiệt mà quạt của máy bắt đầu tăng tốc - `AUTO` (đường cong mặc định của máy,
-77 °C) hoặc 70 / 65 / 60 / 55 / 50 °C. Càng thấp thì càng mát và càng ồn. Menu ghi file `/data/ps5-fg-fan-<C>`;
+77 °C) hoặc 70 / 65 / 60 / 55 / 50 °C. Càng thấp thì càng mát và càng ồn. Menu ghi file `/data/viceFx/ps5-fg-fan-<C>`;
 auto-launcher (hoặc, nếu không có nó, thì payload trong lúc game chạy) ghi ngưỡng này vào `/dev/icc_fan` mỗi 2 s, giống cách phần điều khiển quạt của
 [OnionHEN Mod](#nên-dùng-kèm-onionhen-mod) vẫn làm, và ghi mức 77 °C mặc định của máy một lần khi chuyển về lại
 `AUTO`. Nếu không có file công tắc đó thì không ghi gì cả. Mỗi lúc chỉ dùng một bộ điều khiển quạt (đừng dùng cái này cùng lúc với của OnionHEN Mod).
@@ -402,14 +402,14 @@ bấm touchpad, mặc định), `HOLD 1 S` (giữ L1 + R1 + touchpad trong 1 gi�
 `L3+R3 HOLD` (giữ cả hai cần analog trong 1 giây). Áp dụng ngay: lần mở menu kế tiếp dùng lựa chọn mới. Khi tất cả các
 nút đã chọn đang được giữ, game không nhận gì từ tay cầm - với các giá trị HOLD là trong suốt 1 giây đó, và thả ra sớm
 thì không mở gì - nên khi chọn L3 + R3 thì game không còn nhận L3 + R3 bấm cùng lúc nữa. Từng nút riêng lẻ vẫn tới được
-game. Nút Circle vẫn đóng menu từ trang chính. Công tắc: `/data/ps5-fg-menukey-hold`, `/data/ps5-fg-menukey-l3r3`,
-`/data/ps5-fg-menukey-l3r3-hold`; không có cái nào, hoặc có nhiều hơn một, là giá trị mặc định.
+game. Nút Circle vẫn đóng menu từ trang chính. Công tắc: `/data/viceFx/ps5-fg-menukey-hold`, `/data/viceFx/ps5-fg-menukey-l3r3`,
+`/data/viceFx/ps5-fg-menukey-l3r3-hold`; không có cái nào, hoặc có nhiều hơn một, là giá trị mặc định.
 
 **Thanh thông số** (Game patches > Overlay > `STATS`): thanh theo dõi game của [OnionHEN Mod](#nên-dùng-kèm-onionhen-mod), giữ nguyên
 màu và bố cục của nó: fps FRAME / REAL / GEN, nhiệt độ và mức dùng CPU, nhiệt độ, xung và tỉ lệ bận của GPU, mức quạt, độ phân giải
 render, số draw và primitive mỗi khung hình, upscaler, công suất APU và định dạng đầu ra, nằm giữa phía trên. Tuning > Overlay
 position đổi vị trí ngay: `TOP` (mặc định), `BOTTOM`, hoặc `AUTO` - xuống giữa phía dưới khi `config.ini` của OnionHEN Mod
-đặt thanh riêng của nó ở trên. `/data/ps5-fg-statbar-old` đưa overlay nhỏ ở góc trên bên trái trở lại. Chỉ số hơi nóng
+đặt thanh riêng của nó ở trên. `/data/viceFx/ps5-fg-statbar-old` đưa overlay nhỏ ở góc trên bên trái trở lại. Chỉ số hơi nóng
 chuyển màu hổ phách, chỉ số quá nóng chuyển màu đỏ.
 
 Tỉ lệ bận của GPU (`GPU 61°C 2230MHz 63%`, các bản build FSR4, F5f, chưa kiểm tra trên máy thật) được tính từ hai timestamp GPU
@@ -434,11 +434,11 @@ bên dưới là **To map waypoint** và bốn **vị trí đã lưu** (Slot, Go
 - **WORLD**: Hour, Freeze time, Weather, Clear weather, Season, Slow motion, Traffic, Pedestrians.
 
 Hour và Freeze time ghi thẳng vào đồng hồ của game và chạy được mà không cần gì thêm. Mọi thứ khác cần script tick, chỉ
-được gắn vào khi có công tắc `/data/ps5-fg-trainer` (Cross ở hàng State tạo nó; có hiệu lực từ lần chạy sau). Không có
+được gắn vào khi có công tắc `/data/viceFx/ps5-fg-trainer` (Cross ở hàng State tạo nó; có hiệu lực từ lần chạy sau). Không có
 công tắc đó thì code của game không bị đụng tới. Hàng State ghi READY, CLOCK ONLY, NOT STORY hoặc OFF và lý do. Không
 có gì chạy ngoài chế độ cốt truyện, và mọi công tắc trên các trang này đều OFF mỗi lần chạy: không có gì được nhớ trừ
-lựa chọn thời tiết, mùa, vị trí và xe (các vị trí nằm trong `/data/ps5-fg-tr-slots.txt`, xe trong
-`/data/ps5-fg-tr-vehicle`).
+lựa chọn thời tiết, mùa, vị trí và xe (các vị trí nằm trong `/data/viceFx/ps5-fg-tr-slots.txt`, xe trong
+`/data/viceFx/ps5-fg-tr-vehicle`).
 
 Cần biết: God mode không chặn được những cái chết có kịch bản. Never wanted và Vehicle god mode có thể làm kẹt một
 nhiệm vụ cần cảnh sát hoặc cần xe bị phá: hãy tắt chúng cho nhiệm vụ đó. Refill ammo đổi số đạn, và save giữ số đó.
@@ -448,11 +448,11 @@ quả này.
 Super jump đẩy lên trên trong những khoảnh khắc đầu của cú nhảy và không làm gì với sát thương khi rơi: hãy dùng kèm
 God mode. Đây là bản thử, và sẽ bị bỏ nếu trên máy thật nó không nhảy cao hơn rõ rệt. Không có giáp, không có tiền và
 không có "cho tất cả vũ khí": bản game này không có cách an toàn để đặt chúng. Log:
-`/data/ps5-framegen-logs/ps5-trainer.txt`. Hãy sao lưu save trước khi thử bất cứ thứ gì.
+`/data/viceFx/ps5-framegen-logs/ps5-trainer.txt`. Hãy sao lưu save trước khi thử bất cứ thứ gì.
 **Season** (GAME / FOG / RAIN / SUNNY / STORM; Left / Right để chọn, Cross để áp dụng) yêu cầu game chuyển sang chu kỳ
 thời tiết của mùa đó, lấy từ [ViceTuner](https://github.com/HSgod/ViceTuner) (HSgod): thay đổi trong vài phút, không
 chạy khi một nhiệm vụ hay script đang giữ thời tiết, và game có thể đặt lại mùa của nó; GAME dừng các lần thử của
-chúng ta. Lựa chọn được giữ trong `/data/ps5-fg-tr-season`.
+chúng ta. Lựa chọn được giữ trong `/data/viceFx/ps5-fg-tr-season`.
 Các hàng mưa cho mưa đúng độ của từng hàng. Trên 01.002.001 mưa không đến từ giá trị mưa riêng của kiểu thời tiết:
 mỗi khung hình, bước time cycle của game chọn modifier mưa (một chỉ số chung cho cả game, trên máy là 5) và cho nó một
 lượng mưa lấy từ time cycle; mức mưa bằng lượng đó nhân một trọng số. Các kiểu DRIZZLE / RAIN / THUNDERSTORM cũ không
@@ -509,9 +509,9 @@ Dòng cuối của Tuning và dòng **Original game** của Upscaling mở trang
 
 - Sáu dòng là chỉnh riêng của người chơi, đặt lên trên look hoặc lên game khi Look OFF; chọn look không xóa chúng.
   Chúng không tắt film hay Windy Natural. Không tốn GPU từ phía mình: các pass của game vẫn chạy, chỉ với số khác.
-- Chúng cần look tick, chỉ được gắn vào lúc mở game khi có `/data/ps5-fg-look`. Trang này tạo công tắc đó khi có look
+- Chúng cần look tick, chỉ được gắn vào lúc mở game khi có `/data/viceFx/ps5-fg-look`. Trang này tạo công tắc đó khi có look
   ON hoặc có dòng nào trong sáu dòng khác giá trị gốc của game, và xóa nó khi không còn; các dòng được giữ trong
-  `/data/ps5-fg-look.txt` (`gsat= gexp= gwarm= gbloom= ggrain= glens=`, mỗi khóa chỉ khi khác giá trị gốc). Lần đổi
+  `/data/viceFx/ps5-fg-look.txt` (`gsat= gexp= gwarm= gbloom= ggrain= glens=`, mỗi khóa chỉ khi khác giá trị gốc). Lần đổi
   đầu tiên cần mở lại game một lần; sau đó mỗi lần đổi có hiệu lực ngay. Không có công tắc thì code của game không bị
   đụng tới. Phần help của mỗi dòng ghi READY (có hiệu lực ngay), NEXT LAUNCH, đang chờ (5 s không có khung hình từ
   game), hoặc khi code của game ở chỗ gắn tick khác dự kiến thì các dòng hiện UNAVAILABLE.
@@ -547,7 +547,7 @@ của menu ViceFX, trong cùng các file.
   Timecycle bloom, Film grain và Lens effects của trang ORIGINAL GAME SETTINGS. Exposure và Desaturation hiện theo bước
   của PC (nửa stop; 0 / 50 / 75 / 125 / 150 %): giá trị mịn hơn đặt ở trang ViceFX hiện thành bước gần nhất ở đây
   và được giữ nguyên cho tới khi bạn chọn một bước. Các dòng còn lại chỉ có ở tab này và được giữ trong cùng file
-  `/data/ps5-fg-look.txt` (`gcon= gneon= gblack= ghdrw= gshadow= glod= gfar= gvig= gstars= gsun=`, mỗi khóa chỉ ghi
+  `/data/viceFx/ps5-fg-look.txt` (`gcon= gneon= gblack= ghdrw= gshadow= glod= gfar= gvig= gstars= gsun=`, mỗi khóa chỉ ghi
   khi khác giá trị gốc của game).
 - Lens flares, Moon và Sky ambient ghi `Not on PS5 yet`: mã nguồn công khai của ViceTuner không có số của các giá trị
   game đó. No lens flare ở tab VI-Patch tắt lóe ống kính.
@@ -568,7 +568,7 @@ của menu ViceFX, trong cùng các file.
 
 - một máy PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff);
 - game ở phiên bản 01.002.001 (các phiên bản khác không được hỗ trợ); firmware nào cũng được;
-- nếu sau khi mở game mà không thấy log nào trong `/data/ps5-framegen-logs/`, nghĩa là với cấu hình của bạn game không truy cập được `/data`: hãy chạy
+- nếu sau khi mở game mà không thấy log nào trong `/data/viceFx/ps5-framegen-logs/`, nghĩa là với cấu hình của bạn game không truy cập được `/data`: hãy chạy
   ShadowMount+ trước.
 
 **Cài đặt:**
@@ -578,7 +578,7 @@ của menu ViceFX, trong cùng các file.
    **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
    Để có ống kính (WINDYLIGHTING > Lens, bokeh theo ống kính và ảnh ống kính), tải thêm `ps5-vicefx-1.0.0-lenses.zip`
    trong cùng release, giải nén rồi chép thư mục `ps5-fg-lens` qua FTP vào `/data/` trên PS5, để các file nằm trong
-   `/data/ps5-fg-lens/` (`list.tsv`, `windylens.wld`, `pictures.wlp`, ...). Không có gói này thì dòng Lens không có ống kính.
+   `/data/viceFx/ps5-fg-lens/` (`list.tsv`, `windylens.wld`, `pictures.wlp`, ...). Không có gói này thì dòng Lens không có ống kính.
 2. Tắt game, rồi gửi file `.elf` tới cổng 9021. Nó sẽ chạy nền và bắt mọi lần mở game cho tới khi
    máy khởi động lại.
 3. Mở game và load save của bạn. Frame generation bắt đầu chạy khi bạn đã vào thế giới game, và banner sẽ báo
@@ -610,7 +610,7 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
 ## Cài đặt, preset và xử lý sự cố
 
 - **Preset:** `AUTO`, `QUALITY` và `PERFORMANCE` có sẵn và được tính toán riêng cho máy và màn hình của bạn. Bạn có thể lưu preset
-  của riêng mình từ trang Tuning, hoặc viết chúng thành file text trong `/data/ps5-fg-presets/`:
+  của riêng mình từ trang Tuning, hoặc viết chúng thành file text trong `/data/viceFx/ps5-fg-presets/`:
   ```
   name=Night drive
   mode=40-120          # 40-120 | 60-120 | 30-60 | unlocked | off
@@ -618,9 +618,9 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
   sharpness=med        # off | low | med | high
   color=cinema         # off | subtle | vivid | cinema
   ```
-- **Mọi cài đặt trong một file:** `/data/ps5-fg/settings.txt` liệt kê mọi công tắc, chia theo nhóm, kèm vài chữ mô tả cho từng cái.
+- **Mọi cài đặt trong một file:** `/data/viceFx/ps5-fg/settings.txt` liệt kê mọi công tắc, chia theo nhóm, kèm vài chữ mô tả cho từng cái.
   Bạn có thể sửa file này qua FTP nếu thích hơn là dùng menu.
-- **Bản vá XML của riêng bạn:** các file XML PS Patch System trong `/data/ps5-fg-patches/` (và file riêng của PS Patch
+- **Bản vá XML của riêng bạn:** các file XML PS Patch System trong `/data/viceFx/ps5-fg-patches/` (và file riêng của PS Patch
   System) sẽ hiện ở trang **VI-Patch & XML patches** của menu, bên dưới dòng VI-Patch (file của VI-Patch có trang
   riêng: [VI-Patch trong menu](#vi-patch-trong-menu)). Mỗi mục hoặc được áp dụng trọn vẹn, hoặc không áp dụng gì, và không bao giờ ghi đè lên
   code của chính mod.
@@ -631,21 +631,21 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
   tắt. Nếu vẫn có thứ gì ghi đè lên launch hook trước khi game dùng tới nó, hàm gốc của game sẽ được khôi phục
   và game khởi động không có frame generation thay vì bị crash (issue #2).
 - **Cài đặt đồ họa của game:** Upscaling > **Graphics menu** `ON` (áp dụng ở lần mở game sau) thêm trang Graphics bị ẩn của chính game
-  thành tab đầu tiên, `Graphics Settings`, trong menu Settings của game. Với `/data/ps5-fg-patch-gfxprobe` (lần mở game sau), payload ghi lại
-  các cài đặt mà game đang chạy vào `/data/ps5-framegen-logs/ps5-gfxset.txt`, và mỗi thay đổi bạn làm ở đó đều có
-  một bản ghi trước / sau: fps thật, thời gian GPU, số draw (`/data/ps5-fg-gfxset-shots`: chụp màn hình sau mỗi lần đổi). Nó chỉ
+  thành tab đầu tiên, `Graphics Settings`, trong menu Settings của game. Với `/data/viceFx/ps5-fg-patch-gfxprobe` (lần mở game sau), payload ghi lại
+  các cài đặt mà game đang chạy vào `/data/viceFx/ps5-framegen-logs/ps5-gfxset.txt`, và mỗi thay đổi bạn làm ở đó đều có
+  một bản ghi trước / sau: fps thật, thời gian GPU, số draw (`/data/viceFx/ps5-fg-gfxset-shots`: chụp màn hình sau mỗi lần đổi). Nó chỉ
   đọc; hãy đứng yên khi đổi một dòng và chờ khoảng 10 s.
 - **Game graphics (PS5 thường):** Upscaling > **Game graphics** `ON` (lần mở game sau) mở các trang riêng: một **Graphics
   preset** (`GAME`, `SERIES X`, `SERIES S`, `SERIES S LOW`: dùng giá trị của chính game cho các máy đó ở những chỗ mà giá trị
-  của máy này cao hơn) và một giá trị cho từng cài đặt, lưu trong `/data/ps5-fg-game-graphics.txt` với cùng các key như
+  của máy này cao hơn) và một giá trị cho từng cài đặt, lưu trong `/data/viceFx/ps5-fg-game-graphics.txt` với cùng các key như
   `settings.ini` của kittygasm. Mỗi dòng chỉ có thể chỉnh nhẹ hơn so với giá trị gốc của game. `SERIES X` còn nâng hai dòng
   (tinted shadows, grass distance) sau khi đã có một lần mở game ghi nhận được lượng bộ nhớ trống, và tự ngừng nâng
-  sau hai lần game kết thúc sớm liên tiếp hoặc khi thiếu bộ nhớ (`/data/ps5-fg-gfx-up-tripped.txt`; chọn lại `SERIES X`
-  sẽ xóa trạng thái này). Từ 12-19 menu chỉ hiện dòng này khi có `/data/ps5-fg-menu-gamegfx` (tự tạo bằng tay; đọc lúc mở
+  sau hai lần game kết thúc sớm liên tiếp hoặc khi thiếu bộ nhớ (`/data/viceFx/ps5-fg-gfx-up-tripped.txt`; chọn lại `SERIES X`
+  sẽ xóa trạng thái này). Từ 12-19 menu chỉ hiện dòng này khi có `/data/viceFx/ps5-fg-menu-gamegfx` (tự tạo bằng tay; đọc lúc mở
   game): không có nó thì Upscaling có **Original game** ở chỗ đó (trang không đủ chỗ cho cả hai). Các công tắc và file ở
   trên vẫn hoạt động như cũ.
-  `/data/ps5-fg-patch-gamegfx-full` thêm danh sách đầy đủ: 99 cài đặt, có thêm các trang Textures, Post và nhiều trang khác.
-- **Có gì đó không ổn?** Tắt game rồi gửi `/data/ps5-fg/report.zip` kèm thông tin máy, firmware và chế độ bạn dùng. File này chỉ chứa
+  `/data/viceFx/ps5-fg-patch-gamegfx-full` thêm danh sách đầy đủ: 99 cài đặt, có thêm các trang Textures, Post và nhiều trang khác.
+- **Có gì đó không ổn?** Tắt game rồi gửi `/data/viceFx/ps5-fg/report.zip` kèm thông tin máy, firmware và chế độ bạn dùng. File này chỉ chứa
   log của phiên chơi và cài đặt của bạn, không có gì khác.
 
 ## Các bản vá game có sẵn
@@ -654,14 +654,14 @@ payload ghi vào đều được đối chiếu với byte gốc của game trư
 |---|---|---|
 | Frame rate, xuất 120 Hz | Bước khung hình (frame step) của game cho 40, 60 hoặc không khóa, và xuất 120 Hz (dòng Mode) | illusionyy (lệnh gọi 120 Hz) |
 | Tắt motion blur | Không còn blur làm nhòe những gì frame generation nội suy: tác động lên cả cài đặt lẫn cường độ của blur. Bật sẵn theo mặc định (Motion blur `ON` để bật lại blur) | leomars32012-cyber, Lilpez, ZiZc3 |
-| Không vignette, không viền tối | Không còn góc tối khi chạy nhanh hay khi ngắm bắn, không bị tối ở mép màn hình: frame generation sẽ kéo méo phần tối đó theo thế giới game. Bật sẵn theo mặc định, không có dòng trong menu (`/data/ps5-fg-patch-novignette-off`, `-nodarkedges-off`) | ZiZc3, OverkillLabs3 |
-| Không depth of field, không lens flare | Hậu cảnh sắc nét, không còn lens flare từ mặt trời và đèn, và lấy lại thời gian GPU trên PS5 thường. Bật sẵn theo mặc định, không có dòng trong menu (`/data/ps5-fg-patch-nodof-off`, `-nolensflare-off`; No Bloom của VI-Patch dùng chung dòng đầu của lens flare, cùng byte: cả hai đều được áp dụng) | ZiZc3 |
+| Không vignette, không viền tối | Không còn góc tối khi chạy nhanh hay khi ngắm bắn, không bị tối ở mép màn hình: frame generation sẽ kéo méo phần tối đó theo thế giới game. Bật sẵn theo mặc định, không có dòng trong menu (`/data/viceFx/ps5-fg-patch-novignette-off`, `-nodarkedges-off`) | ZiZc3, OverkillLabs3 |
+| Không depth of field, không lens flare | Hậu cảnh sắc nét, không còn lens flare từ mặt trời và đèn, và lấy lại thời gian GPU trên PS5 thường. Bật sẵn theo mặc định, không có dòng trong menu (`/data/viceFx/ps5-fg-patch-nodof-off`, `-nolensflare-off`; No Bloom của VI-Patch dùng chung dòng đầu của lens flare, cùng byte: cả hai đều được áp dụng) | ZiZc3 |
 | Skip intro logos | Vào thẳng màn hình tiêu đề | ZiZc3 |
 | Dynamic weather | Có lại mưa, mây và bão: thời tiết được chọn từ cả 181 chu kỳ của game (thử nghiệm) | HSgod, arctco |
 | Story Mode Weather Fix | Mùa đi theo chương truyện (đông, xuân, hạ, thu) thay vì mùa đông suốt cả game; mỗi lúc chỉ dùng một bản vá thời tiết | ZiZc3, TaPiOn-, idarius |
 | Field of view | Góc nhìn thứ ba hẹp hơn (70-90 %) hoặc rộng hơn 10-40 %; đổi ngay khi code đã vào (70-140 %); góc nhìn thứ nhất giữ nguyên như bản gốc | ZiZc3, Kemerd, HSgod (các giá trị hẹp) |
 | Close game fix | Không còn bị treo (CE-108255-1) khi đóng game sau khi save; bật sẵn theo mặc định | Eizovoid |
-| Lighter shadows | Bóng đổ và sương mù (volumetrics) đơn giản hơn: dành thời gian GPU cho frame generation. Tự bật trên PS5 thường, tắt trên Pro; không có dòng trong menu (`/data/ps5-fg-patch-lightgfx-off` để bỏ, `/data/ps5-fg-patch-lightgfx` để bật trên Pro); áp dụng ở lần mở game sau. Khi bản vá này bật, các dòng sun shadow và volumetrics trong Graphics menu sẽ không có tác dụng | Lilpez (LPZ Framegen), Roospi22 |
+| Lighter shadows | Bóng đổ và sương mù (volumetrics) đơn giản hơn: dành thời gian GPU cho frame generation. Tự bật trên PS5 thường, tắt trên Pro; không có dòng trong menu (`/data/viceFx/ps5-fg-patch-lightgfx-off` để bỏ, `/data/viceFx/ps5-fg-patch-lightgfx` để bật trên Pro); áp dụng ở lần mở game sau. Khi bản vá này bật, các dòng sun shadow và volumetrics trong Graphics menu sẽ không có tác dụng | Lilpez (LPZ Framegen), Roospi22 |
 | Graphics menu | Trang Graphics bị ẩn của chính game thành tab đầu tiên, `Graphics Settings`, trong menu Settings của game: các cài đặt video, đồ họa nâng cao và đồ họa, kèm tên gọi. Mặc định tắt, thử nghiệm; áp dụng ở lần mở game sau | OverkillLabs3 (tên các cài đặt), ZiZc3 |
 | Quality lock, LOD lock | Game thôi cắt chất lượng bóng đổ khi hành động / tầm nhìn xa khi đi nhanh (trang ORIGINAL GAME SETTINGS). Mặc định tắt; áp dụng ở lần mở game sau | OverkillLabs3, HSgod |
 | Bộ nhớ GPU -1 GiB | Dành chỗ cho frame generation trên PS5 thường, hoặc cho việc chạy cạnh PSSR trên Pro (tự động) | Lilpez (cách làm), artjsalina5 |
@@ -674,7 +674,7 @@ người đóng góp. Menu chạy chính file của VI-Patch, trên một trang 
 VI-Patch.
 
 - **Lấy file:** `PPSA38500.xml` của VI-Patch từ [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (bản
-  release hoặc thư mục `src/`). Đặt nó ở `/data/ps5-fg-patches/VI-Patch.xml` (qua FTP), mở game, rồi vào Game patches >
+  release hoặc thư mục `src/`). Đặt nó ở `/data/viceFx/ps5-fg-patches/VI-Patch.xml` (qua FTP), mở game, rồi vào Game patches >
   **VI-Patch & XML patches** > **VI-Patch**.
 - **Lựa chọn áp dụng ở lần mở game sau**, và vẫn giữ nguyên khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn
   vừa đổi được chạy thử một lần trước: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (`Held`) và áp
@@ -723,7 +723,7 @@ cầm không có nút nào được bấm. Không nút nào trong số đó trù
 - **Freecam và Gyro aim** dùng những ô nhớ mà các cài đặt Game graphics / Series S cũng dùng: khi một trong hai đang
   bật, các cài đặt đó bị bỏ qua ở lần mở game ấy (dòng tương ứng có ghi rõ).
 - **Mục chưa thử nghiệm:** các mục thêm code chưa được thử cùng frame generation. Chúng hiện `UNTESTED` và không được
-  áp dụng cho đến khi **Untested entries** của trang là `SHOW` (`/data/ps5-fg-vp-untested`).
+  áp dụng cho đến khi **Untested entries** của trang là `SHOW` (`/data/viceFx/ps5-fg-vp-untested`).
 
 **Đừng:**
 
@@ -741,7 +741,7 @@ VI-Patch của ZiZc3 và những người đóng góp: Criminal, HSgod, Overkill
 
 Xem **[BUILD.md](BUILD.md)**. Tóm tắt: một shell Linux hoặc WSL (macOS cũng được), PS5 payload SDK kèm toolchain
 LLVM của nó, và các header Vulkan. Bản build FSR4 (`toolchain/fsr4/build-f1-wsl.sh`) không cần `Lossless.dll` và
-không đưa nó vào payload; khi chạy, generator LSFG đọc bản của chính người chơi ở `/data/ps5-lsfg/`.
+không đưa nó vào payload; khi chạy, generator LSFG đọc bản của chính người chơi ở `/data/viceFx/ps5-lsfg/`.
 
 | Thư mục | Bên trong có gì |
 |---|---|
