@@ -1,5 +1,9 @@
 **ViceFX 1.0.0 changelog (since F7c)**
 
+**Auto-launch (21 December 2026, issue #10), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `a1f9216b…`:**
+
+* The release file is now the resident auto-launcher (native/auto) with the hotfix 3 payload inside: send it once per jailbreak and every launch of the game gets ViceFX, also after closing the game and starting it again (the plain payload hooked one launch only)
+
 **Hotfix 3, memory (21 December 2026), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `5453aad2…`:**
 
 * FSR3 frame generation builds again beside FSR4 (it fell back to MOTION): ViceFX's own heap no longer takes a whole new 64 MiB of system memory in mid-session, so the build has its room
