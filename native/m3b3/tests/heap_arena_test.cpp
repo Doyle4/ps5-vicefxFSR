@@ -266,7 +266,8 @@ static int hold_case(void)
 }
 
 /* the direct chunks' order (2026-12-17, seen in F8's LSFG launches): a request under 32 MiB takes the chunk's end before the
- * compiler stack's freed 32 MiB block, and that block only when nothing else fits - no new kernel chunk either way */
+ * compiler stack's freed 32 MiB block; when nothing else fits, a kernel chunk of its own size (hotfix 3), never that block
+ * while the kernel gives one */
 static int order_case(void)
 {
     size_t cap = 0, tail = 0;
@@ -283,10 +284,13 @@ static int order_case(void)
     lsfg_free(stack2);
     void *e = lsfg_malloc(20u << 20); /* fits in the end that is left (24.8 MiB) */
     CHECK(e && lsfg_heap_stack_taken(&cap) == 0 && g_kernel_allocs == 1, "20 MiB with the chunk's end free");
-    void *f = lsfg_malloc(8u << 20); /* the end has 4.8 MiB: only the stack's block fits - taken, noted, no kernel */
-    CHECK(f == stack && lsfg_heap_stack_taken(&cap) == (8u << 20) && g_kernel_allocs == 1,
+    /* the end has 4.8 MiB: only the stack's block fits. Hotfix 3 (21 Dec): a kernel chunk of the request's own size, the
+     * stack's block left for the stack (it used to be taken here; heap_spare_test.cpp has the whole rule) */
+    void *f = lsfg_malloc(8u << 20);
+    CHECK(f && f != stack && lsfg_heap_stack_taken(&cap) == 0 && g_kernel_allocs == 2,
           "8 MiB with no end left: block %p (the stack's %p), taken %zu, %d kernel chunks", f, stack, lsfg_heap_stack_taken(&cap),
           g_kernel_allocs);
+    CHECK(lsfg_heap_room(&tail, &chunks) == (32u << 20) && chunks == 2, "the stack's block is still free (%d chunks)", chunks);
     lsfg_free(f);
     lsfg_free(e);
     lsfg_free(dll);

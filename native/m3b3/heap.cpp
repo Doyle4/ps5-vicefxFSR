@@ -88,6 +88,20 @@ static char *put_u(char *o, unsigned long long v)
         *o++ = t[--n];
     return o;
 }
+static char *put_x(char *o, unsigned long long v)
+{
+    static const char hx[] = "0123456789abcdef";
+    char t[20];
+    int n = 0;
+    do {
+        t[n++] = hx[v & 15u];
+        v >>= 4;
+    } while (v);
+    o = put_s(o, "0x");
+    while (n)
+        *o++ = t[--n];
+    return o;
+}
 static void heap_write(const char *b, size_t n)
 {
     const int first = g_heap_notes++ == 0;
@@ -155,6 +169,7 @@ static const char *g_stack_taken_what = nullptr;
 static const void *g_stack_taken_by = nullptr;
 static int g_stack_taken_chunks = 0, g_stack_taken_scope = 0;
 static int g_stack_note_due = 0;
+static int g_stack_rec = -1; /* hotfix 3: the record a block asked at the stack's size was last freed from (lsfg_heap_stack_ready) */
 static volatile int g_arena_scope = 0; /* the arena (below): > 0 while a pipeline is compiled (lsfg_heap_scope) */
 
 /* the best-fitting freed block for a request (-1: none); skip_stack: not one of the compiler stack's size or more */
@@ -190,9 +205,145 @@ static void *da_chunk_end_locked(size_t size, size_t align)
     return nullptr;
 }
 
+/* a freed block put back in use; the first request under the stack's size to take the compiler stack's block is noted
+ * (F4W S0) */
+static void *da_use_locked(int best, size_t size, const char *what, const void *by)
+{
+    if (g_stack_taken == 0 && size < LSFG_HOLD_KEEP && g_large[best].cap >= LSFG_HOLD_KEEP) {
+        g_stack_taken = size; /* F4W S0: once, the request that took the compiler stack's block */
+        g_stack_taken_cap = g_large[best].cap;
+        g_stack_taken_what = what;
+        g_stack_taken_by = by;
+        g_stack_taken_chunks = g_nchunks;
+        g_stack_taken_scope = __atomic_load_n(&g_arena_scope, __ATOMIC_ACQUIRE);
+        g_stack_note_due = 1;
+    }
+    g_large[best].freed = false;
+    g_large[best].size = size;
+    return g_large[best].ptr;
+}
 /* direct_alloc_locked's mode (2026-12-17, the compile arena's extensions) */
 #define DA_KEEP_STACK 1u /* as under the hold: no freed block of the compiler stack's size, a new chunk only of the request's size */
 #define DA_NO_KERNEL 2u  /* no new kernel chunk */
+/* a new chunk of `need` bytes (whole pages) from the kernel, or nullptr (the rcs are kept for the logs) */
+static chunk *da_kernel_chunk_locked(size_t need)
+{
+    int64_t phys = -1;
+    g_kernel_tries++;
+    g_kernel_alloc_rc = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), need, LSFG_PAGE,
+                                                      LSFG_DIRECT_TYPE, &phys);
+    if (g_kernel_alloc_rc != 0)
+        return nullptr;
+    void *addr = nullptr;
+    g_kernel_map_rc = sceKernelMapDirectMemory(&addr, need, LSFG_DIRECT_PROT, 0, phys, LSFG_PAGE);
+    if (g_kernel_map_rc != 0 || !addr)
+        return nullptr;
+    chunk *ch = &g_chunks[g_nchunks++];
+    ch->base = (uint8_t *)addr;
+    ch->size = need;
+    ch->used = 0;
+    return ch;
+}
+/* the first block of a chunk just taken, recorded (the caller checked there is a record free) */
+static void *da_chunk_first_locked(chunk *ch, size_t size, size_t align)
+{
+    size_t off = 0;
+    const size_t mis = (uintptr_t)ch->base & (align - 1);
+    if (mis)
+        off = align - mis;
+    void *p = ch->base + off;
+    ch->used = off + size;
+    return record_new(p, size);
+}
+/* a chunk of the request's own size: whole MiB, with room for an alignment over a page (the hold's sizing) */
+static size_t da_own_need(size_t size, size_t align)
+{
+    const size_t need = size + (align > LSFG_PAGE ? align : 0);
+    return (need + LSFG_HOLD_STEP - 1) / LSFG_HOLD_STEP * LSFG_HOLD_STEP;
+}
+
+/* hotfix 3 (21 Dec, THIET-KE-HOTFIX3-E64.md; THIET-KE-F4W-ONE-GEN.md 0.1 / S6): a request under the compiler stack's
+ * size, outside the hold, that has nothing left but the stack's freed 32 MiB block takes a kernel chunk of its own size
+ * and leaves the block for the stack. The console's ps5-heap.txt (S0's note) named a 25 165 824-byte malloc and a
+ * 27 197 504-byte posix_memalign, both outside a compile: each took the block, the next compile then took a new 64 MiB
+ * chunk - the kernel 77.5 -> 13.5 MiB, FSR3's build (24 wanted) and Output 4K (64 wanted) waited for ever. An own chunk
+ * costs the request's 24-26 MiB, not 64. At least LSFG_SPARE_MIN (small requests then share its end); at most
+ * LSFG_SPARE_MAX in all and LSFG_SPARE_CHUNKS chunks a session, so a growing series of requests never costs more than
+ * the block it protects nor the chunk slots the hold and the arena need. Past that, or the kernel refusing: the stack's
+ * block, as before (S0's note says so). A line in ps5-heap.txt for each chunk and for the first refusal - made under the
+ * lock, written by direct_alloc after it */
+#define LSFG_SPARE_MIN (4u * 1024u * 1024u)
+#define LSFG_SPARE_MAX LSFG_HOLD_KEEP
+#define LSFG_SPARE_CHUNKS 4
+static size_t g_spare_bytes = 0; /* the kernel bytes of the own-size chunks */
+static int g_spare_chunks = 0;
+static int g_spare_refused = 0;
+static char g_da_note[640];
+static size_t g_da_note_n = 0;
+static char *da_note_head(size_t size, const char *what, const void *by, const char *verb)
+{
+    char *o = g_da_note; /* one line a call at the most (under 420 bytes), written before the next call's */
+    o = put_s(o, verb);
+    o = put_u(o, size);
+    o = put_s(o, " bytes (");
+    o = put_s(o, what ? what : "?");
+    o = put_s(o, " from ");
+    o = put_x(o, (unsigned long long)(uintptr_t)by);
+    o = put_s(o, __atomic_load_n(&g_arena_scope, __ATOMIC_ACQUIRE) > 0 ? ", inside a pipeline compile)" : ", outside a pipeline compile)");
+    return o;
+}
+static void *da_spare_locked(size_t size, size_t align, const char *what, const void *by, unsigned mode)
+{
+    size_t need = da_own_need(size, align);
+    if (need < LSFG_SPARE_MIN)
+        need = LSFG_SPARE_MIN;
+    need = (need + LSFG_PAGE - 1) & ~(size_t)(LSFG_PAGE - 1);
+    const char *why = nullptr;
+    chunk *ch = nullptr;
+    if (g_nchunks >= LSFG_MAX_CHUNKS)
+        why = "no chunk slot left";
+    else if (mode & DA_NO_KERNEL)
+        why = "no kernel chunk allowed";
+    else if (g_spare_chunks >= LSFG_SPARE_CHUNKS || g_spare_bytes + need > LSFG_SPARE_MAX)
+        why = "32 MiB or 4 chunks given already this session";
+    else if (!(ch = da_kernel_chunk_locked(need)))
+        why = "the kernel refused it";
+    if (!ch) {
+        if (g_spare_refused++ == 0) {
+            char *o = da_note_head(size, what, by, "heap: hotfix 3 - no chunk of its own for a request of ");
+            o = put_s(o, ": ");
+            o = put_s(o, why);
+            o = put_s(o, " (");
+            o = put_u(o, need >> 10);
+            o = put_s(o, " KiB wanted, ");
+            o = put_u(o, g_spare_bytes >> 10);
+            o = put_s(o, " KiB given so far, last kernel rc ");
+            o = put_x(o, (unsigned long long)(uint32_t)g_kernel_alloc_rc);
+            o = put_s(o, " map rc ");
+            o = put_x(o, (unsigned long long)(uint32_t)g_kernel_map_rc);
+            o = put_s(o, ") - it takes the compiler stack's block, as before hotfix 3");
+            *o++ = (char)10;
+            g_da_note_n = (size_t)(o - g_da_note);
+        }
+        return nullptr;
+    }
+    g_spare_bytes += need;
+    g_spare_chunks++;
+    char *o = da_note_head(size, what, by, "heap: hotfix 3 - a request of ");
+    o = put_s(o, " got a kernel chunk of its own (");
+    o = put_u(o, need >> 10);
+    o = put_s(o, " KiB; ");
+    o = put_u(o, g_spare_bytes >> 10);
+    o = put_s(o, " KiB in ");
+    o = put_u(o, (unsigned long long)g_spare_chunks);
+    o = put_s(o, " such chunk(s) this session, module heap ");
+    o = put_u(o, (unsigned long long)g_nchunks);
+    o = put_s(o, " chunks): the compiler stack's 32 MiB block stays free, no 64 MiB chunk for the next compile");
+    *o++ = (char)10;
+    g_da_note_n = (size_t)(o - g_da_note);
+    return da_chunk_first_locked(ch, size, align);
+}
+
 static void *direct_alloc_locked(size_t size, size_t align, const char *what, const void *by, unsigned mode)
 {
     if (size == 0)
@@ -207,7 +358,8 @@ static void *direct_alloc_locked(size_t size, size_t align, const char *what, co
      * launches): a request under the compiler stack's size takes a block of that size or more only after the chunks'
      * unused ends - F4t's read of Lossless.dll (7 521 280 bytes) took the stack's freed 32 MiB block while a chunk end
      * had 32 MiB, and every compile after it cut its stack from that end (seen in the crashing launch and in passing
-     * ones; F8's LSFG crash has no record, its cause is open); under the hold (or DA_KEEP_STACK) never */
+     * ones; F8's LSFG crash has no record, its cause is open); under the hold (or DA_KEEP_STACK) never. Hotfix 3: and
+     * after a kernel chunk of the request's own size (da_spare_locked) */
     const bool small = size < LSFG_HOLD_KEEP;
     int best = da_best_locked(size, align, small);
     if (best < 0 && small) {
@@ -216,23 +368,17 @@ static void *direct_alloc_locked(size_t size, size_t align, const char *what, co
         void *const p = da_chunk_end_locked(size, align);
         if (p)
             return p;
-        if (!keep)
+        if (!keep) {
             best = da_best_locked(size, align, false);
-    }
-    if (best >= 0) {
-        if (g_stack_taken == 0 && size < LSFG_HOLD_KEEP && g_large[best].cap >= LSFG_HOLD_KEEP) {
-            g_stack_taken = size; /* F4W S0: once, the request that took the compiler stack's block */
-            g_stack_taken_cap = g_large[best].cap;
-            g_stack_taken_what = what;
-            g_stack_taken_by = by;
-            g_stack_taken_chunks = g_nchunks;
-            g_stack_taken_scope = __atomic_load_n(&g_arena_scope, __ATOMIC_ACQUIRE);
-            g_stack_note_due = 1;
+            if (best >= 0) {
+                void *const own = da_spare_locked(size, align, what, by, mode);
+                if (own)
+                    return own;
+            }
         }
-        g_large[best].freed = false;
-        g_large[best].size = size;
-        return g_large[best].ptr;
     }
+    if (best >= 0)
+        return da_use_locked(best, size, what, by);
     /* 2. new space - only while it can be recorded */
     if (g_nlarge >= LSFG_MAX_LARGE)
         return nullptr;
@@ -246,8 +392,7 @@ static void *direct_alloc_locked(size_t size, size_t align, const char *what, co
     size_t need = (size > LSFG_CHUNK) ? size : LSFG_CHUNK;
     if (keep) {
         /* the hold: a chunk of the request's own size (whole MiB, with room for its alignment), within the budget */
-        need = size + (align > LSFG_PAGE ? align : 0);
-        need = (need + LSFG_HOLD_STEP - 1) / LSFG_HOLD_STEP * LSFG_HOLD_STEP;
+        need = da_own_need(size, align);
         if (held && g_hold_taken + need > g_hold_budget) {
             g_hold_refused++;
             if (size > g_hold_refused_max)
@@ -256,29 +401,12 @@ static void *direct_alloc_locked(size_t size, size_t align, const char *what, co
         }
     }
     need = (need + LSFG_PAGE - 1) & ~(LSFG_PAGE - 1);
-    int64_t phys = -1;
-    g_kernel_tries++;
-    g_kernel_alloc_rc = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), need, LSFG_PAGE,
-                                                      LSFG_DIRECT_TYPE, &phys);
-    if (g_kernel_alloc_rc != 0)
-        return nullptr;
-    void *addr = nullptr;
-    g_kernel_map_rc = sceKernelMapDirectMemory(&addr, need, LSFG_DIRECT_PROT, 0, phys, LSFG_PAGE);
-    if (g_kernel_map_rc != 0 || !addr)
+    chunk *const ch = da_kernel_chunk_locked(need);
+    if (!ch)
         return nullptr;
     if (held)
         g_hold_taken += need;
-    chunk *ch = &g_chunks[g_nchunks++];
-    ch->base = (uint8_t *)addr;
-    ch->size = need;
-    ch->used = 0;
-    size_t off = 0;
-    const size_t mis = (uintptr_t)ch->base & (align - 1);
-    if (mis)
-        off = align - mis;
-    void *p = ch->base + off;
-    ch->used = off + size;
-    return record_new(p, size);
+    return da_chunk_first_locked(ch, size, align);
 }
 
 /* F4t: the hold on, with the kernel bytes its chunks may take in all (0: none) - or off; and what it refused and
@@ -317,6 +445,40 @@ extern "C" size_t lsfg_heap_room(size_t *tail, int *chunks)
     heap_unlock();
     return room;
 }
+/* hotfix 3 (THIET-KE-HOTFIX3-E64.md 2-3): does the next compile's 32 MiB stack need nothing from the kernel? Yes with a
+ * freed block of that size or more, a chunk end that holds it, or the block a stack was last freed from back in use
+ * at exactly that size (a compile holds its stack now and frees it - not any live 32 MiB block: the arena keeps one
+ * for good). No: the next compile takes a new 64 MiB chunk ("E64" is pending) - the 4K gate
+ * keeps room for it (fsr4_f4.inc f4q_reset_need). The chunk count says nothing of this: the hold's and the arena's
+ * chunks, the handed-over one and hotfix 3's own-size chunks all count */
+extern "C" int lsfg_heap_stack_ready(void)
+{
+    heap_lock();
+    int ready = 0;
+    for (int i = 0; i < g_nlarge && !ready; i++)
+        ready = g_large[i].freed && g_large[i].cap >= LSFG_HOLD_KEEP;
+    if (!ready && g_stack_rec >= 0)
+        ready = !g_large[g_stack_rec].freed && g_large[g_stack_rec].size == LSFG_HOLD_KEEP;
+    for (int i = 0; i < g_nchunks && !ready; i++) {
+        size_t off = g_chunks[i].used;
+        const size_t mis = ((uintptr_t)g_chunks[i].base + off) & (LSFG_PAGE - 1);
+        if (mis)
+            off += LSFG_PAGE - mis;
+        ready = off <= g_chunks[i].size && g_chunks[i].size - off >= LSFG_HOLD_KEEP;
+    }
+    heap_unlock();
+    return ready;
+}
+/* hotfix 3: the kernel bytes of the chunks given at a request's own size in place of the stack's block, and how many */
+extern "C" size_t lsfg_heap_spared(int *chunks)
+{
+    heap_lock();
+    const size_t n = g_spare_bytes;
+    if (chunks)
+        *chunks = g_spare_chunks;
+    heap_unlock();
+    return n;
+}
 /* F4W S0: the request that took the compiler stack's block (0: none yet this session); *cap: the block's capacity */
 extern "C" size_t lsfg_heap_stack_taken(size_t *cap)
 {
@@ -326,20 +488,6 @@ extern "C" size_t lsfg_heap_stack_taken(size_t *cap)
         *cap = g_stack_taken_cap;
     heap_unlock();
     return n;
-}
-static char *put_x(char *o, unsigned long long v)
-{
-    static const char hx[] = "0123456789abcdef";
-    char t[20];
-    int n = 0;
-    do {
-        t[n++] = hx[v & 15u];
-        v >>= 4;
-    } while (v);
-    o = put_s(o, "0x");
-    while (n)
-        *o++ = t[--n];
-    return o;
 }
 /* F4W S0: the one note, written once its request has its block (outside the lock: open / write / close only) */
 static void heap_stack_note(void)
@@ -374,10 +522,17 @@ static void heap_stack_note(void)
 
 static void *direct_alloc(size_t size, size_t align, const char *what, const void *by)
 {
+    char b[sizeof(g_da_note)];
     heap_lock();
     void *const p = direct_alloc_locked(size, align, what, by, 0u);
     const int note = g_stack_note_due;
+    const size_t n = g_da_note_n; /* hotfix 3's lines, made under the lock */
+    if (n)
+        memcpy(b, g_da_note, n);
+    g_da_note_n = 0;
     heap_unlock();
+    if (n && g_heap_notes < 160)
+        heap_write(b, n);
     if (note)
         heap_stack_note();
     return p;
@@ -574,8 +729,11 @@ extern "C" void lsfg_heap_add_chunk(void *base, size_t size)
 static bool direct_free_locked(void *p)
 {
     const int i = find_direct_locked(p);
-    if (i >= 0)
+    if (i >= 0) {
+        if (!g_large[i].freed && g_large[i].size == LSFG_HOLD_KEEP)
+            g_stack_rec = i; /* hotfix 3: the compiler's stack, freed after its compile */
         g_large[i].freed = true; /* a second free of the same block stays a no-op */
+    }
     return i >= 0;
 }
 

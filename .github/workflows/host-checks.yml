@@ -135,7 +135,7 @@ jobs:
       - name: F4t diet chain patch host test (setup.sh's order on the vendored LSFG sources, a second run changes nothing, a broken anchor writes nothing)
         run: bash native/m3b3/tests/run_lsfg_patch_test.sh
 
-      - name: heap.cpp host test (large-block reuse; F4t's hold - no 64 MiB chunk while LSFG is built, the compiler stack's block kept)
+      - name: heap.cpp host test (large-block reuse; F4t's hold - no 64 MiB chunk while LSFG is built, the compiler stack's block kept; hotfix 3 - kept outside the hold too, by a chunk of the request's own size)
         run: bash native/m3b3/tests/run_heap_test.sh
 
       - name: F4t names stay out of the players' settings and the guide (the owner's console only)

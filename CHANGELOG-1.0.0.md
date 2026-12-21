@@ -1,5 +1,10 @@
 **ViceFX 1.0.0 changelog (since F7c)**
 
+**Hotfix 3, memory (21 December 2026), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `5453aad2…`:**
+
+* FSR3 frame generation builds again beside FSR4 (it fell back to MOTION): ViceFX's own heap no longer takes a whole new 64 MiB of system memory in mid-session, so the build has its room
+* Output 4K opens with Frame gen on (it waited for ever before)
+
 **Hotfix 2, Lossless Scaling 3.3 (21 December 2026), same file name `ps5-vicefx-1.0.0.elf`, SHA-256 `1474416a…`:**
 
 * LSFG also takes Lossless Scaling 3.3's `Lossless.dll` (3.2.2.0 still works): the first launch with 3.3 translates its shaders once and keeps them in `lsfg-spirv.bin` beside the DLL

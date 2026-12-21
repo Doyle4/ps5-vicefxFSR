@@ -747,8 +747,8 @@ static void f4t_poll(void)
         const int r = f4t_build_room(k, room);
         short_k = r != F4T_ROOM_OK;
         if (r == F4T_ROOM_KERNEL)
-            snprintf(why, sizeof(why), "the kernel has %.1f MiB free, %.0f wanted (at Output 1440P it has more)",
-                     f4s_mib(k), f4s_mib(F4T_KFREE_NEED));
+            snprintf(why, sizeof(why), "the kernel has %.1f MiB free, %.0f wanted (module heap %d chunks)", f4s_mib(k),
+                     f4s_mib(F4T_KFREE_NEED), chunks); /* hotfix 3: not "at Output 1440P it has more" */
         else if (r == F4T_ROOM_STACK)
             snprintf(why, sizeof(why), "the module's heap keeps no freed 32 MiB block for the compiler (largest %.1f MiB, "
                      "chunk end %.1f MiB, %d chunks): a compile would take a new 64 MiB chunk from the kernel (%.1f MiB free)",

@@ -87,14 +87,18 @@ static inline int f4o_row_of_one(int one)
     return one == F5_ONE_MOTION ? F4O_ROW_MOTION : one == F5_ONE_FSR3 ? F4O_ROW_FSR3 : one == F5_ONE_LSFG ? F4O_ROW_LSFG : -1;
 }
 
-/* the 4K gate's kernel need (design 2.3), once S0's lines have shown that the 64 MiB lost at the game's 4K reset is the
- * module heap's third chunk (E64): no room is kept for it once it has landed (chunks >= 3) or cannot land (keep-stack,
- * S6); 8 MiB covers the reset itself. Not called yet (F4Q_RESET_NEED stays 64 until the owner's go) */
+/* the 4K gate's kernel need (design 2.3; hotfix 3, 21 Dec: THIET-KE-HOTFIX3-E64.md 3). S0's lines have shown that the
+ * 64 MiB lost "at the game's 4K reset" is a new chunk of the module heap (E64): a request under 32 MiB took the compiler
+ * stack's freed block, the next compile's stack then took 64 MiB from the kernel. Room is kept for it only while it is
+ * pending - the heap says so (heap.cpp lsfg_heap_stack_ready: false = the next compile's stack has no block); 8 MiB
+ * covers the reset itself (0.0-0.7 measured). Not the design's "chunks >= 3": the all39q log has 3 chunks at module
+ * start and E64 as the fourth, and the hold's, the arena's and hotfix 3's own-size chunks count too. Called by
+ * fsr4_f4.inc f4q_reset_need (F4Q_RESET_NEED) */
 #define F4O_GATE_E64 (64ull << 20)
 #define F4O_GATE_RESET (8ull << 20)
-static inline uint64_t f4o_gate_need(int chunks, bool keepstack)
+static inline uint64_t f4o_gate_need(bool stack_ready)
 {
-    return (chunks >= 3 || keepstack ? 0ull : F4O_GATE_E64) + F4O_GATE_RESET;
+    return (stack_ready ? 0ull : F4O_GATE_E64) + F4O_GATE_RESET;
 }
 
 /* what a frame becomes when the session's generator is FSR3 or LSFG (design 3; a MOTION session is not asked: MOTION's

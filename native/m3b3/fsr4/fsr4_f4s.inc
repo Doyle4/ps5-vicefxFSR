@@ -580,8 +580,14 @@ static void f4s_poll(void)
         const uint64_t k = f4q_kfree();
         short_k = k < F4S_KFREE_NEED;
         if (short_k)
-            snprintf(why, sizeof(why), "the kernel has %.1f MiB free, %.0f wanted (at Output 1440P it has more)",
-                     f4s_mib(k), f4s_mib(F4S_KFREE_NEED));
+        {
+            /* hotfix 3: not "at Output 1440P it has more" - the kernel's free memory is the same at both Outputs; what
+             * took it is a module heap chunk (THIET-KE-HOTFIX3-E64.md 1) */
+            int chunks = 0;
+            (void)lsfg_heap_room(nullptr, &chunks);
+            snprintf(why, sizeof(why), "the kernel has %.1f MiB free, %.0f wanted (module heap %d chunks)", f4s_mib(k),
+                     f4s_mib(F4S_KFREE_NEED), chunks);
+        }
     }
     __atomic_store_n(&g_f4s_menu, !want ? F4S_MS_NONE : short_k ? F4S_MS_WAIT4K : F4S_MS_WAIT, __ATOMIC_RELEASE);
     if (why[0])

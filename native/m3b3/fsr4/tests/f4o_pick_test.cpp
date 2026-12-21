@@ -420,16 +420,20 @@ static void test_tier_w(void)
            "190); 200 000 random kernels (LSFG_4K %d, NONE %d)\n",
            n_4k, n_none);
 }
-/* (10) f4o_gate_need: (2, off) 72, (3, off) 8, (any, on) 8 */
+/* (10) f4o_gate_need (hotfix 3): the compiler stack has its block: 8; it has none (E64 pending): 72. The console's
+ * numbers: 53.5 MiB free with the block kept opens; 9.8 after E64 has landed opens (it waited for ever at 64); 77.5 with
+ * E64 pending opens and keeps 13.5, 70 with E64 pending waits */
 static void test_gate_need(void)
 {
-    CHECK(f4o_gate_need(2, false) == MIB(72), "2 chunks, keep-stack off: 72");
-    CHECK(f4o_gate_need(3, false) == MIB(8), "3 chunks: 8");
-    for (int c = 0; c <= 6; c++)
-    {
-        CHECK(f4o_gate_need(c, true) == MIB(8), "keep-stack on: 8 whatever the chunks");
-        CHECK(f4o_gate_need(c, false) == (c >= 3 ? MIB(8) : MIB(72)), "keep-stack off: 72 until the third chunk");
-    }
+    CHECK(f4o_gate_need(true) == MIB(8), "the stack's block is there: 8");
+    CHECK(f4o_gate_need(false) == MIB(72), "no block for the next compile's stack: 64 + 8");
+    CHECK(F4O_GATE_E64 == MIB(64) && F4O_GATE_RESET == MIB(8), "the gate's two parts");
+    const uint64_t k_kept = MIB(77) + MIB(1) / 2 - MIB(24), k_landed = MIB(9) + MIB(8) / 10;
+    CHECK(k_kept >= f4o_gate_need(true), "hotfix 3's own chunk taken, the block kept: 53.5 opens");
+    CHECK(k_landed >= f4o_gate_need(true), "E64 landed, the stack has a block again: 9.8 opens");
+    CHECK(MIB(77) + MIB(1) / 2 >= f4o_gate_need(false), "E64 pending: 77.5 opens (13.5 left after it)");
+    CHECK(MIB(70) < f4o_gate_need(false), "E64 pending: 70 waits");
+    CHECK(MIB(7) < f4o_gate_need(true), "under the reset's 8: waits");
     printf("(10) f4o_gate_need\n");
 }
 /* (11) f4o_block: every row of design 3's table, and all 16 inputs */

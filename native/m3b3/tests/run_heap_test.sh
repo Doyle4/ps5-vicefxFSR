@@ -16,3 +16,10 @@ for t in heap_reuse_test heap_hold_test heap_arena_test; do
 done
 "$B/heap_arena_test" hold
 "$B/heap_arena_test" order
+# hotfix 3 (21 Dec): the compiler stack's block kept by a chunk of the request's own size - the console's replay, the
+# kernel refusing, the 32 MiB cap, 4 MiB at least and 4 chunks at most
+"$CXX" -O1 -std=c++17 -Wall -Wextra "$HERE/heap_spare_test.cpp" "$B/heap.o" -o "$B/heap_spare_test"
+"$B/heap_spare_test"
+"$B/heap_spare_test" refuse
+"$B/heap_spare_test" cap
+"$B/heap_spare_test" slots

@@ -2670,8 +2670,10 @@ static bool f4_pool_room(uint64_t *room)
     *room = used < g_drv_pool_bytes ? g_drv_pool_bytes - used : 0;
     return true;
 }
-/* F4W S0 (THIET-KE-F4W-ONE-GEN.md 0.1): heap.cpp's chunks - a third 64 MiB chunk is the kernel's "E64" */
+/* F4W S0 (THIET-KE-F4W-ONE-GEN.md 0.1): heap.cpp's chunks - a new 64 MiB chunk is the kernel's "E64" */
 extern "C" size_t lsfg_heap_room(size_t *tail, int *chunks);
+extern "C" int lsfg_heap_stack_ready(void);     /* hotfix 3 (THIET-KE-HOTFIX3-E64.md) */
+extern "C" size_t lsfg_heap_spared(int *chunks); /* hotfix 3 */
 static void f4_mem_report(const char *when, uint64_t want, bool worker)
 {
     const int64_t total = sceKernelGetDirectMemorySize();
@@ -2755,8 +2757,14 @@ static void f4_mem_report(const char *when, uint64_t want, bool worker)
         size_t tail = 0;
         int chunks = 0;
         const size_t room = lsfg_heap_room(&tail, &chunks);
-        n += snprintf(s + n, sizeof(s) - (size_t)n, " | module heap %d chunks, largest freed block %.1f MiB, chunk end %.1f MiB",
-                      chunks, (double)room / 1048576.0, (double)tail / 1048576.0);
+        int own = 0; /* hotfix 3: the compiler stack's block, and the chunks given at a request's own size to keep it */
+        const size_t spared = lsfg_heap_spared(&own);
+        n += snprintf(s + n, sizeof(s) - (size_t)n,
+                      " | module heap %d chunks, largest freed block %.1f MiB, chunk end %.1f MiB, stack block %s, %.1f MiB "
+                      "in %d chunk(s) of a request's own size",
+                      chunks, (double)room / 1048576.0, (double)tail / 1048576.0,
+                      lsfg_heap_stack_ready() ? "ready" : "NOT ready (the next compile takes 64 MiB)", (double)spared / 1048576.0,
+                      own);
     }
     F4L("%s\n", s);
     if (worker)
@@ -5553,9 +5561,34 @@ static void f4n_after_fg(VkDevice device, VmaAllocator allocator)
  * ul_switch_mode), closed until the gate passes; the kernel is looked at before MOTION is touched; a short kernel waits
  * (WAITK, looked at again every poll); a launch with no upscale step goes in three steps - Render 1080P (the game's
  * first upscale step, Frame gen keeps running), Output 4K, then the render back to the launch's, each behind the gate. */
-#define F4Q_RESET_NEED (64ull << 20)   /* kernel wanted before asking the game for a reset to / at 4K (a reset measured
-                                        * 0.0-0.7 MiB; the kernel stands at 81-84 with Frame gen on, so 80 at the press
-                                        * would miss by 1-2 MiB of drift; the load-time 80 stays) */
+/* the kernel wanted before asking the game for a reset to / at 4K. Hotfix 3 (21 Dec, THIET-KE-HOTFIX3-E64.md 3): no
+ * longer 64 MiB always. A reset measured 0.0-0.7 MiB; the 64 stood for the module heap's next 64 MiB chunk (E64), which
+ * comes when a compile's stack finds its block given away. Once that chunk had come the gate still asked 64 with 9.8
+ * free and never opened (the all39q log). Now f4o_pick.h f4o_gate_need: 8 MiB, and 64 more only while heap.cpp says the
+ * next compile's stack has no block. Every line prints the need it used; a line when the need changes */
+#include "f4o_pick.h"
+static uint64_t f4q_reset_need(void)
+{
+    static int s_said = -1, s_lines = 0;
+    const bool ready = lsfg_heap_stack_ready() != 0;
+    const uint64_t need = f4o_gate_need(ready);
+    if (s_said != (int)ready && s_lines < 16)
+    {
+        s_said = (int)ready;
+        s_lines++;
+        size_t tail = 0;
+        int chunks = 0;
+        const size_t room = lsfg_heap_room(&tail, &chunks);
+        F4L("F4q: the 4K gate wants %.0f MiB of kernel (%s; module heap %d chunks, largest freed block %.1f MiB, chunk "
+            "end %.1f MiB)\n",
+            (double)need / 1048576.0,
+            ready ? "the reset itself: the compiler's stack has its block"
+                  : "8 for the reset + 64: the compiler stack's block was given away, the next compile takes a 64 MiB chunk",
+            chunks, (double)room / 1048576.0, (double)tail / 1048576.0);
+    }
+    return need;
+}
+#define F4Q_RESET_NEED f4q_reset_need()
 #define F4Q_DIRECT_NEED (128ull << 20) /* no upscale step yet: straight to 4K only with this much (Fable 12: one reset) */
 #define F4Q_STEP_NS 40000000000ull     /* the render step must come within 40 s */
 static bool g_f4q_up_seen = false;     /* the game has had an upscale step this session (sticky; the frame worker's) */

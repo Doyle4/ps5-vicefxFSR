@@ -8,7 +8,8 @@
  * free. Without the hold a request under 32 MiB takes the freed compiler stack's block (best fit, ahead of the chunks'
  * ends) and the next compile's stack then takes a new 64 MiB chunk from the kernel - all but ~8 MiB of what the game
  * had. Held: the stack's block stays for the stack, a new chunk is the request's own size within the budget, and past
- * it nothing more comes from the kernel (counted). Unheld, nothing changes. */
+ * it nothing more comes from the kernel (counted). Unheld, nothing changed until hotfix 3 (21 Dec): the stack's block is
+ * kept there too, by an own-size chunk without the hold's budget (heap_spare_test.cpp). */
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -112,15 +113,17 @@ int main()
     lsfg_free(c);
     lsfg_heap_hold(0, 0);
 
-    // unheld, as before: the freed 1 MiB block serves 1 MiB; a 4 MiB request takes the stack's block (best fit), and the
-    // next stack takes a new 64 MiB chunk - what the hold is there to stop
+    // unheld: the freed 1 MiB block serves 1 MiB. A 4 MiB request used to take the stack's block (best fit) and the next
+    // stack a new 64 MiB chunk - what the hold was there to stop. Hotfix 3 (21 Dec, heap_spare_test.cpp): unheld too it
+    // gets a chunk of its own size, and the stack its block
     void *d = lsfg_malloc(M);
     CHECK(d == a, "unheld: 1 MiB did not take the freed 1 MiB block");
     void *e = lsfg_malloc(4 * M);
-    CHECK(e == first, "unheld: 4 MiB did not take the freed stack block (best fit as before)");
+    CHECK(e && e != first && g_kernel_allocs == 4 && g_kernel_bytes == 64 * M + M + 2 * M + 4 * M,
+          "unheld: 4 MiB took the stack's block or no 4 MiB chunk (%d, %zu)", g_kernel_allocs, g_kernel_bytes);
     void *s3 = lsfg_malloc(stack);
-    CHECK(s3 && s3 != first && g_kernel_allocs == 4 && g_kernel_bytes == 64 * M + M + 2 * M + 64 * M,
-          "unheld: the stack took a new 64 MiB chunk (%d, %zu)", g_kernel_allocs, g_kernel_bytes);
+    CHECK(s3 == first && g_kernel_allocs == 4, "unheld: the stack did not get its block back (%d, %zu)", g_kernel_allocs,
+          g_kernel_bytes);
     std::printf("%s: kernel chunks %d (%zu MiB)\n", fails ? "FAILED" : "all heap hold checks passed", g_kernel_allocs,
                 g_kernel_bytes >> 20);
     return fails ? 1 : 0;
