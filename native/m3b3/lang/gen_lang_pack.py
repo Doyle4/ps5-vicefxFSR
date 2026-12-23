@@ -7,6 +7,7 @@ own fonts, 4-bit coverage as in menu_font.h. Chinese from Droid Sans Fallback (A
 droid-sans-fallback), what it has not got from DejaVu Sans Bold. A character only the helps use (an English text of two
 lines, or a sentence) is there at their size only. Run where PIL and the fonts exist (WSL):
     python3 native/m3b3/lang/gen_lang_pack.py zh-Hans <DroidSansFallback.ttf> [DejaVu fonts-dir]
+    python3 native/m3b3/lang/gen_lang_pack.py --words zh-Hans     (no fonts: new words from the characters the .bin has)
     python3 native/m3b3/lang/gen_lang_pack.py --check zh-Hans     (needs neither: the .bin's words are the .json's)
 """
 import json
@@ -57,12 +58,31 @@ def check(name):
     print('%s.bin holds the %d texts and %d patterns of %s.json' % (name, nindex, npat, name))
 
 
+def packed(name):
+    """the characters the .bin as it is now has: (the menu font's size, character) -> (w, h, x, y, advance, coverage)"""
+    b = open(os.path.join(HERE, name + '.bin'), 'rb').read()
+    nfaces, o_faces, o_glyphs, o_bits = (struct.unpack_from('<I', b, k)[0] for k in (16, 32, 36, 56))
+    have = {}
+    for i in range(nfaces):
+        px, first, n = struct.unpack_from('<III', b, o_faces + 12 * i)
+        for k in range(first, first + n):
+            cp, w, h, x, y, adv, off = struct.unpack_from('<IhhhhfI', b, o_glyphs + 20 * k)
+            have[px, chr(cp)] = (w, h, x, y, adv, b[o_bits + off:o_bits + off + (w * h + 1) // 2])
+    return have
+
+
 def main():
     if sys.argv[1] == '--check':
         return check(sys.argv[2])
-    from PIL import Image, ImageDraw, ImageFont
-    name, droid = sys.argv[1], sys.argv[2]
-    dejavu = os.path.join(sys.argv[3] if len(sys.argv) > 3 else '/usr/share/fonts/truetype/dejavu', 'DejaVuSans-Bold.ttf')
+    words = sys.argv[1] == '--words'
+    if words:
+        name = sys.argv[2]
+        have = packed(name)
+    else:
+        from PIL import Image, ImageDraw, ImageFont
+        name, droid = sys.argv[1], sys.argv[2]
+        dejavu = os.path.join(sys.argv[3] if len(sys.argv) > 3 else '/usr/share/fonts/truetype/dejavu',
+                              'DejaVuSans-Bold.ttf')
     src = json.load(open(os.path.join(HERE, name + '.json'), encoding='utf-8'))
     text, index, seen = bytearray(b'\0'), [], {}
 
@@ -91,9 +111,23 @@ def main():
     names = sorted({c for e, t in both if not is_help(e) for c in t} - {'\n', ' '} | base)
     glyphs, bits, faces = [], bytearray(), []
     for px, draw in FACES:
+        first = len(glyphs)
+        if words:
+            for ch in [' '] + (every if px == FACES[-1][0] else names):
+                if (px, ch) not in have:
+                    sys.exit('not in the pack at size %d: %r (U+%04X) - it needs the fonts' % (px, ch, ord(ch)))
+                w, h, x, y, adv, cov = have[px, ch]
+                off = 0
+                if cov:
+                    if len(bits) // PIECE != (len(bits) + len(cov) - 1) // PIECE:
+                        bits.extend(bytes(-len(bits) % PIECE))
+                    off = len(bits)
+                    bits.extend(cov)
+                glyphs.append(struct.pack('<IhhhhfI', ord(ch), w, h, x, y, adv, off))
+            faces.append(struct.pack('<III', px, first, len(glyphs) - first))
+            continue
         f_zh, f_la = ImageFont.truetype(droid, draw), ImageFont.truetype(dejavu, px)
         ascent = f_la.getmetrics()[0]  # menu_font.h's pen: left, ascender - both on DejaVu's baseline
-        first = len(glyphs)
         for ch in [' '] + (every if px == FACES[-1][0] else names):
             font = f_la if ord(ch) < 0x250 or not has(f_zh, ch) else f_zh
             if not has(font, ch):

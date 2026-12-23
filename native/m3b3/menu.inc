@@ -1510,6 +1510,9 @@ static void menu_refresh(void)
     s.gen_lean = f4o_menu_lean(); /* F4W S3: LSFG's helps without MOTION */
     s.f4t_guard = g_fg_lguard;    /* issue 29: LSFG's Guard is built this session (mvfg.inc) */
     s.f4t_mult = s.f4t_gen >= 0 && !g_f4o_live; /* issue 29: LSFG has x3 / x4 (f5_pick.h f5_tier_w: not the legacy layout) */
+    s.mode40_next = md_mode40_next(g_ival[IT_F4FG] >= 1,
+                                   g_ival[IT_GEN] == GEN_FSR3 || (g_ival[IT_GEN] == GEN_LSFG && s.f4t_mult),
+                                   g_out_pick == OUT_4K, g_f5_x3_asked && !g_f5_x3 && s.gen_run == g_ival[IT_GEN]);
 #endif
     /* the VI-Patch page: the built-in rows' code on now (its room), a Game patches row whose change switched a pick
      * off (its help says so), R7 on the Game graphics page */
@@ -3328,11 +3331,24 @@ static void *menu_thread(void *arg)
         /* the status banner: what to say now */
         {
             static int said_on = 0, ul_was = 0;
-            static uint64_t t_start = 0;
-            if (!t_start)
+            /* only where generated frames will come (md_start_note); said again when the Mode's answer changes: it is
+             * picked in the menu, or the x3 layout did not come */
+            static int start_was = -1;
+#if G6_FSR4_F4
+            const int start = md_start_note(g_ival[IT_F4FG] >= 1, g_ival[IT_MODE],
+                                            __atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE) ? (g_f5_x3 ? 1 : 0) : -1);
+#else
+            const int start = md_start_note(true, g_ival[IT_MODE], 1);
+#endif
+            if (!said_on && start != start_was)
             {
-                t_start = tsc();
-                menu_note("FRAME GEN STARTING", "PLEASE WAIT", 45000);
+                if (start == 1)
+                    menu_note("FRAME GEN STARTING", "PLEASE WAIT", 45000);
+                else if (start == 2)
+                    menu_note(MD_NOTE_NOFG[0], MD_NOTE_NOFG[1], 15000);
+                else if (start_was > 0)
+                    menu_note("", "", 0);
+                start_was = start;
             }
             /* the second reading with generated frames: the first one covers part of the start (35 / 101 at 40 / 120) */
             static uint32_t on_seq = 0;

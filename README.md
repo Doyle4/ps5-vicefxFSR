@@ -5,7 +5,7 @@
 </p>
 <p align="center"><sub>Formerly <code>ps5-mvfg-fsr4</code>: old links still work.</sub></p>
 
-> **This fork is ViceFX, by [windystrife](https://github.com/windystrife): now at 1.1.0** (23 December 2026), for
+> **This fork is ViceFX, by [windystrife](https://github.com/windystrife): now at 1.1.1** (23 December 2026), for
 > **GTA VI 01.003.001** (PPSA38500, PPSA01547) and **01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro. On top of ps5-mvfg it adds:
 >
 > - **FSR4 upscaling:** FSR4-SOLIZ and FSR4-SOLIZ LITE, trained by windystrife for the base PS5, and the full FSR 4.1.2,
@@ -15,9 +15,10 @@
 >   streaks, 112 lenses with their own bokeh, depth of field (CINEMATICS ONLY / WHOLE GAME), WINDY NATURAL lighting;
 > - **Glossy cars**, a **Trainer**, **ViceTuner** and **VI-Patch** pages, and ViceFX's tabs in the game's own Settings.
 >
-> Get it: the **[1.1.0 release](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.0)** (the ELF and the lens
+> Get it: the **[1.1.1 release](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.1)** (the ELF and the lens
 > pack), or the Payload Manager source `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
-> What changed: [New in 1.1.0](#new-in-110-23-december-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
+> What changed: [New in 1.1.1](#new-in-111-23-december-2026) · [CHANGELOG-1.1.1.md](CHANGELOG-1.1.1.md) ·
+> [New in 1.1.0](#new-in-110-23-december-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
 > [New in 1.0.0](#new-in-100-20-december-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 >
 > It is built on **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) by [Swordpdf](https://github.com/Swordpdf)** (GPL-3.0):
@@ -70,6 +71,13 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 <p align="center"><sub>F7 on a base PS5: FSR4-SOLIZ 1080p → 1440p with FSR3 x3 frame generation, 33.3 real fps + 66.6 generated
 = 99.9 on screen. A generated frame, grabbed remotely with the payload's stats bar as shown.</sub></p>
 
+### New in 1.1.1 (23 December 2026)
+
+- **LSFG in fast camera turns:** the player and the walls behind him no longer come apart; the check of LSFG's frames
+  now runs with no HUD on screen too. About 2 ms more GPU a real frame at x3 while the camera turns fast.
+- **Mode 40→120** gets the x3 it needs by itself when the game starts, and says so when it can make no generated frames.
+- What was checked where, and what is known: **[CHANGELOG-1.1.1.md](CHANGELOG-1.1.1.md)**.
+
 ### New in 1.1.0 (23 December 2026)
 
 **Supports:** GTA VI **01.003.001** (PPSA38500 and PPSA01547) and **01.002.001** (PPSA38500), one file for all of them, on
@@ -77,8 +85,9 @@ a jailbroken PS5 or PS5 Pro, any firmware (ELF loader on port 9021, kstuff runni
 supported: ViceFX tells the version by the game's own code and changes nothing it does not know. What was checked where,
 in full: **[CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md)**.
 
-- **Game version 01.003.001**, checked on a base PS5, FW 10.40. Not run there yet: LSFG, x3 / x4, Output 4K, the
-  Trainer's rows. On 01.002.001 this build was checked on PC only.
+- **Game version 01.003.001**, checked on a base PS5, FW 10.40. LSFG x2 / x3 / x4 ran there on
+  both titles, Output 4K and about half of the Trainer's rows on PPSA01547 (its Wanted level row stays grey there). Not run there yet:
+  FSR3 x3 / x4. On 01.002.001 this build was checked on PC only.
 - **LSFG x3 / x4** beside FSR4, with the Character guard over its frames and no frame across a menu's end or a cut.
 - **PS5 Pro:** FSR3 and FSR4 no longer close the game when they are built.
 - **`module.img: open-failed`** where the game cannot see `/data`: the payload now puts `/data/viceFx` there itself
@@ -147,7 +156,7 @@ Without the DLL an LSFG session shows real frames only, and the Generator row's 
 three frames per real frame (x2; since 1.1.0 also x3 / x4, at Output 1440p), from the picture alone: the HUD and fast
 edges may smear a little more than with MOTION or FSR3.
 
-**Coming next** (planned, not in 1.1.0): FSR4-SOLIZ trained again, with less ghosting at fast speed; a new
+**Coming next** (planned, not in 1.1.1): FSR4-SOLIZ trained again, with less ghosting at fast speed; a new
 FSR4-SOLIZ LITE for 1440p → 4K that keeps the film effects on at 30 fps; the cars' paint shader rewritten as ENB and
 NVE did on PC, lighter and less noisy with the reflections kept; the game's settings down to Series S / Series S low,
 checked on the console; the game's ray-tracing options, to tune or turn off.
@@ -277,8 +286,10 @@ rendered by the game:
 - **Upscaling page:** FSR4-SOLIZ and FSR 4.1.2 sit in the Upscaler row; Output 1440P / 4K and Render 1440p / 1080p /
   720p change live, and the launch profiles PERF 1080P / PERF 720P start the game at that render.
 - **Frame generation:** MOTION or FSR3 runs beside FSR4, one generated frame after each real one in **UNLOCK FG 120HZ**
-  or **30→60** (FSR3 block ~1.9–2.4 ms). With Frame gen **ON**, 40 LOCK 120HZ makes no generated frames: two do not
-  fit beside FSR4's 4K pairs in the base PS5's memory. **ON X3** and **ON X4** make that room at Output 1440P
+  or **30→60** (FSR3 block ~1.9–2.4 ms). Mode **40→120** needs two (x3), and they do not fit beside FSR4's
+  4K pairs in the base PS5's memory: a game started in that Mode with FSR3 or LSFG at Output 1440P gets x3 by itself.
+  Picked during the game, the row says `40→120: RESTART`; with MOTION or Output 4K it says `40 LOCK, NO FG` (40 real
+  frames, none generated). **ON X3** and **ON X4** make that room for every Mode, at Output 1440P
   ([below](#multi-frame-generation-on-x3--on-x4)).
 - **Sharpness and Color & contrast** run as the last step of the FSR4 pass, before the game's post and tonemap, so the
   HUD keeps its colours: RCAS 0.30 ms, colour +0.05 ms on top.
@@ -443,7 +454,7 @@ graphics work; other queues are not counted. No value until a second of frames h
 
 <p align="center"><img src="docs/readme/trainer-pages.png" alt="The trainer's five pages, drawn by the console's own menu code (native/tools/readme_pictures.py) from a sample state: TRAINER with its PLAYER, WEAPONS, VEHICLE and WORLD rows, then those four pages" width="88%"></p>
 
-Story mode only, for game versions 01.002.001 and 01.003.001 (not tried on 01.003.001 yet). Press **Triangle** while the menu is open: the TRAINER page (Circle goes
+Story mode only, for game versions 01.002.001 and 01.003.001 (there the Wanted level row stays grey for now). Press **Triangle** while the menu is open: the TRAINER page (Circle goes
 back). Its first four rows open the **PLAYER**, **WEAPONS**, **VEHICLE** and **WORLD** pages (Cross opens, Circle
 returns); under them are **To map waypoint** and four **saved places** (Slot, Go to slot, Save here).
 
@@ -595,7 +606,7 @@ as the ViceFX menu, in the same files.
 **Install:**
 
 1. Download the latest **[release](https://github.com/Swordpdf/ps5-mvfg/releases/latest)**. Its notes say which file
-   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-vicefx-1.1.0.elf` (1.1.0) from
+   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-vicefx-1.1.1.elf` (1.1.1) from
    **[this fork's releases](https://github.com/windystrife/ps5-vicefx/releases)** instead.
    For the lenses (WINDYLIGHTING > Lens, lens bokeh and the lens pictures), also take `ps5-vicefx-1.0.0-lenses.zip`
    from the same release, unzip it and copy its `ps5-fg-lens` folder over FTP to `/data/` on the PS5, so the files sit

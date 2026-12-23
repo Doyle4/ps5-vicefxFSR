@@ -2965,24 +2965,25 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
 
 /* the LSFG check on each generated frame (mvfg.comp pass 14; pc: the Guard's, pc.t the third frame's time): its first step
  * is the same for all of them */
-static void lsfg_check_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t gens)
+static void lsfg_check_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t gens, bool masks)
 {
     const float times[3] = {pc.t0, pc.t1, pc.t};
     const bool scene = g_fg_guard_on && g_fg_lcheck_on;
     const uint32_t bw = (pc.rw + 7u) / 8u, bh = (pc.rh + 7u) / 8u;
-    pc.hud_mask = (g_fg_hdr ? 2u | 2048u : 0u) | 4096u | (scene ? 8192u : 0u) | (g_fg_uimask_debug ? 1024u : 0u);
+    pc.hud_mask = (g_fg_hdr ? 2u | 2048u : 0u) | 4096u | (scene ? 8192u : 0u) | (masks ? 0u : 16384u) | (g_fg_uimask_debug ? 1024u : 0u);
     for (uint32_t g = 0; g < gens && g < 3u; g++)
     {
         pc.t = times[g];
         for (pc.half_ = g == 0 && scene ? 0u : 1u; pc.half_ < 4u; pc.half_++)
             fg_dispatch(cmd, 14, g_fg_set_resolve[0][g][0], pc, pc.half_ == 3u ? FG_OW : bw, pc.half_ == 3u ? FG_OH : bh);
     }
-    static bool said = false;
-    if (!said)
+    static bool said[2] = {};
+    if (!said[masks])
     {
-        said = true;
-        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "the LSFG check: first block (frame %u, %u generated, %s): UI "
-             "that stays put from the real frame%s\n", pc.seq, gens, g_fg_hdr ? "HDR" : "SDR",
+        said[masks] = true;
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "the LSFG check: first block %s (frame %u, %u generated, %s): %s%s\n",
+             masks ? "with the UI masks" : "while no HUD is on screen", pc.seq, gens, g_fg_hdr ? "HDR" : "SDR",
+             masks ? "UI that stays put from the real frame" : "fast turns only",
              scene ? ", LSFG's pixels that fit neither real frame replaced" : "");
     }
 }
@@ -3031,8 +3032,18 @@ static int lsfg_guard_diet(VkCommandBuffer cmd, uint64_t seq, bool stale, bool c
         mvfg_uimask_check(cmd, seq, g_fg_set_resolve[0][0][0], g_fg_hdr, g_fg_hdr);
     if (guard)
         guard_dispatch(cmd, pc, 0u, gens, 0u, "LSFG beside FSR4", true, 9);
-    if (masks && g_fg_lcheck)
-        lsfg_check_dispatch(cmd, pc, gens);
+    /* the masks wait for a HUD to be confirmed by, and GTA VI shows none for minutes: until then the scene's part alone,
+     * in fast turns (12-23) - only while the UI layer has been empty for a while, so a HUD the masks have not confirmed
+     * yet is not taken for the scene */
+    static uint32_t empty_run = 0;
+    static uint64_t empty_seen = 0;
+    if (g_fg_uim_checks != empty_seen)
+    {
+        empty_seen = g_fg_uim_checks;
+        empty_run = g_fg_uim_last_set == 0 ? empty_run + 1u : 0u;
+    }
+    if (g_fg_lcheck && (masks || (uim && guard && g_fg_lcheck_on && empty_run >= 30u)))
+        lsfg_check_dispatch(cmd, pc, gens, masks);
     if (uim)
     {
         mvfg_uimask_pass(cmd, seq);

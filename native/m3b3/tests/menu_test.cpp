@@ -909,8 +909,45 @@ static void test_f5_frame_gen(void)
     CHECK(m != nullptr, "the Mode row");
     if (!m)
         return;
-    CHECK(strcmp(m->vals[MODE_40_120], "40 LOCK 120HZ") == 0 && m->help == MD_MODE_FG_HELP[MODE_40_120],
-          "x2: the first slot is the lock (\"%s\")", m->vals[MODE_40_120]);
+    CHECK(strcmp(m->vals[MODE_40_120], "40 LOCK, NO FG") == 0 && m->help == MD_MODE_FG_HELP[MODE_40_120],
+          "x2, MOTION: the first slot is the lock and says it has no generated frames (\"%s\")", m->vals[MODE_40_120]);
+    /* x2 with FSR3 or LSFG: what the next launch does (owner 12-23: a lock at 40 that looked like 40→120 misled) */
+    for (int next = 1; next <= 3; next++)
+    {
+        check_help(MD_F5_MODE_NEXT_HELP[next - 1], "Mode 40->120, x2 this session");
+        s.mode40_next = next;
+        s.v[IT_MODE] = MODE_40_120;
+        md_build_pages(s);
+        m = row_item(IT_MODE);
+        CHECK(m && strcmp(m->vals[MODE_40_120], next == 1 ? "40→120: RESTART" : "40 LOCK, NO FG") == 0 &&
+                  m->help == MD_F5_MODE_NEXT_HELP[next - 1],
+              "x2, 40→120 at the next launch %d: name and help", next);
+        CHECK(m && strcmp(m->vals[MODE_60_120], "UNLOCK FG 120HZ") == 0, "...the other slots keep their names (%d)", next);
+        s.v[IT_MODE] = MODE_60_120;
+        md_build_pages(s);
+        m = row_item(IT_MODE);
+        CHECK(m && m->help == MD_MODE_FG_HELP[MODE_60_120], "...another mode picked: that mode's help (%d)", next);
+    }
+    s.v[IT_MODE] = MODE_40_120;
+    s.mode40_next = 0;
+    check_help(MD_MODE_FG_HELP[MODE_40_120], "Mode 40 LOCK, NO FG");
+    CHECK(strstr(MD_MODE_FG_HELP[MODE_40_120], MD_MODE_FG_NAMES[MODE_60_120]) && strstr(MD_F5_MODE_NEXT_HELP[1], MD_MODE_FG_NAMES[MODE_60_120]) &&
+              strstr(MD_F5_MODE_NEXT_HELP[2], MD_MODE_FG_NAMES[MODE_60_120]) && strstr(MD_NOTE_NOFG[1], MD_MODE_FG_NAMES[MODE_60_120]),
+          "no generated frames: each text names the Mode that has them");
+    for (int k = 0; k < 16; k++)
+    {
+        const bool on = k & 1, two = k & 2, k4 = k & 4, shrt = k & 8;
+        const int want = !on ? 0 : !two ? 0 : k4 ? 2 : shrt ? 3 : 1;
+        CHECK(md_mode40_next(on, two, k4, shrt) == want, "md_mode40_next(%d)", k);
+    }
+    /* the banner: to wait only where generated frames will come */
+    for (int mode = 0; mode <= MODE_OTHER; mode++)
+        for (int x3 = -1; x3 <= 1; x3++)
+        {
+            CHECK(md_start_note(false, mode, x3) == 0, "Frame gen OFF: no banner (mode %d)", mode);
+            const int want = mode == MODE_UNLOCKED || mode == MODE_OFF ? 0 : mode == MODE_40_120 && x3 == 0 ? 2 : 1;
+            CHECK(md_start_note(true, mode, x3) == want, "the banner in mode %d, x3 %d", mode, x3);
+        }
     if (const md_item *f = row_item(IT_F4FG)) /* an F4 build's row */
         CHECK(f->help == MD_F5_X3_HELP[0], "x2 this session, ON X3 picked: the next launch's help");
     s.f5_x3 = true;
@@ -921,6 +958,15 @@ static void test_f5_frame_gen(void)
     CHECK(m && strcmp(m->vals[MODE_60_120], MD_MODE_FG_NAMES[MODE_60_120]) == 0, "x3: the other slots keep their names");
     if (const md_item *f = row_item(IT_F4FG))
         CHECK(f->help == MD_F5_X3_HELP[1], "x3 runs: its help");
+    /* Frame gen ON, and the Mode brought the x3 layout: the rows say how to leave it */
+    check_help(MD_OUT_X3_MODE_HELP, "Output greyed, 40->120 runs x3");
+    s.v[IT_F4FG] = 1;
+    md_build_pages(s);
+    if (const md_item *f = row_item(IT_F4FG))
+        CHECK(f->help == MD_F5_X3_HELP[1], "x3 by the Mode: Frame gen ON says x3 runs");
+    if (const md_item *o = row_item(IT_OUTPUT))
+        CHECK(o->greyed && o->help == MD_OUT_X3_MODE_HELP, "x3 by the Mode: Output 1440P, 4K needs another Mode");
+    s.v[IT_F4FG] = 2;
     s.v[IT_MODE] = MODE_60_120;
     md_build_pages(s);
     m = row_item(IT_MODE);

@@ -5,7 +5,7 @@
 </p>
 <p align="center"><sub>Tên cũ <code>ps5-mvfg-fsr4</code>: link cũ vẫn dùng được.</sub></p>
 
-> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.1.0** (23 tháng 12 năm 2026),
+> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.1.1** (23 tháng 12 năm 2026),
 > cho **GTA VI 01.003.001** (PPSA38500, PPSA01547) và **01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak. Trên nền ps5-mvfg, bản này thêm:
 >
 > - **Upscale FSR4:** FSR4-SOLIZ và FSR4-SOLIZ LITE do windystrife train cho PS5 thường, và FSR 4.1.2 đầy đủ, từ 720p,
@@ -15,9 +15,10 @@
 >   112 ống kính với bokeh riêng, xoá phông (CINEMATICS ONLY / WHOLE GAME), ánh sáng WINDY NATURAL;
 > - **Xe bóng**, **Trainer**, các trang **ViceTuner** và **VI-Patch**, và các tab của ViceFX trong menu Settings của game.
 >
-> Tải: **[bản phát hành 1.1.0](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.0)** (ELF và gói ống kính),
+> Tải: **[bản phát hành 1.1.1](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.1)** (ELF và gói ống kính),
 > hoặc nguồn Payload Manager `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
-> Có gì mới: [Có gì mới trong 1.1.0](#có-gì-mới-trong-110-23-tháng-12-năm-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
+> Có gì mới: [Có gì mới trong 1.1.1](#có-gì-mới-trong-111-23-tháng-12-năm-2026) · [CHANGELOG-1.1.1.md](CHANGELOG-1.1.1.md) ·
+> [Có gì mới trong 1.1.0](#có-gì-mới-trong-110-23-tháng-12-năm-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
 > [Có gì mới trong 1.0.0](#có-gì-mới-trong-100-20-tháng-12-năm-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 >
 > Bản fork được xây dựng trên **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) của [Swordpdf](https://github.com/Swordpdf)**
@@ -71,6 +72,13 @@ khi FSR4 chạy). Mọi thứ khác của ps5-mvfg vẫn giữ nguyên, và đã
 <p align="center"><sub>F7 trên PS5 thường: FSR4-SOLIZ 1080p → 1440p với frame generation FSR3 x3, 33.3 fps thật + 66.6 tạo thêm
 = 99.9 trên màn hình. Một khung hình tạo thêm, chụp từ xa, kèm thanh thông số của payload như lúc hiển thị.</sub></p>
 
+### Có gì mới trong 1.1.1 (23 tháng 12 năm 2026)
+
+- **LSFG khi xoay camera nhanh:** nhân vật và tường phía sau không còn vỡ mảng; phần kiểm các frame của LSFG giờ chạy cả
+  khi màn hình không có HUD. Tốn thêm khoảng 2 ms GPU mỗi frame thật ở x3 trong lúc xoay nhanh.
+- **Mode 40→120** tự có x3 mà nó cần khi mở game, và nói rõ khi không thể tạo thêm frame.
+- Đã kiểm những gì, ở đâu, và các hạn chế đã biết: **[CHANGELOG-1.1.1.md](CHANGELOG-1.1.1.md)** (tiếng Anh).
+
 ### Có gì mới trong 1.1.0 (23 tháng 12 năm 2026)
 
 **Hỗ trợ:** GTA VI **01.003.001** (PPSA38500 và PPSA01547) và **01.002.001** (PPSA38500), chung một file, trên PS5 hoặc
@@ -78,8 +86,9 @@ PS5 Pro đã jailbreak, firmware nào cũng được (ELF loader ở cổng 9021
 được hỗ trợ: ViceFX nhận phiên bản qua chính code của game và không sửa gì ở bản nó không biết. Đã kiểm những gì, ở đâu:
 **[CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md)** (tiếng Anh).
 
-- **Game bản 01.003.001**, đã kiểm trên PS5 thường, FW 10.40. Chưa chạy thử ở bản này: LSFG, x3 / x4, Output 4K, các
-  dòng của Trainer. Với 01.002.001, bản build này mới chỉ kiểm trên PC.
+- **Game bản 01.003.001**, đã kiểm trên PS5 thường, FW 10.40. LSFG x2 / x3 / x4 đã chạy ở bản này trên cả
+  hai mã game; Output 4K và khoảng một nửa số dòng của Trainer đã chạy trên PPSA01547 (riêng dòng Wanted level còn mờ ở bản này).
+  Chưa chạy thử: FSR3 x3 / x4. Với 01.002.001, bản build này mới chỉ kiểm trên PC.
 - **LSFG x3 / x4** cạnh FSR4, có Character guard trên các frame của nó, và không sinh frame vắt qua lúc đóng menu hay
   lúc chuyển cảnh.
 - **PS5 Pro:** FSR3 và FSR4 không còn làm game tự đóng khi được dựng.
@@ -147,7 +156,7 @@ mỗi frame sinh ra ở 4K trên PS5 thường. Không file ViceFX nào chứa D
 Không có DLL thì phiên LSFG chỉ hiện frame thật, và dòng trợ giúp của Generator sẽ nhắc. LSFG sinh một tới ba frame
 cho mỗi frame thật (x2; từ 1.1.0 có thêm x3 / x4, ở Output 1440p), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn chút so với MOTION hay FSR3.
 
-**Sắp tới** (dự định, chưa có trong 1.1.0): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
+**Sắp tới** (dự định, chưa có trong 1.1.1): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
 cho 1440p → 4K để vẫn bật các hiệu ứng film mà giữ 30 fps; viết lại shader sơn xe như ENB và NVE làm trên PC, nhẹ
 hơn và ít nhiễu hơn mà vẫn giữ phản chiếu; hạ cài đặt đồ hoạ của game về Series S / Series S low, có kiểm trên máy;
 các tuỳ chọn ray tracing của game, để chỉnh hoặc tắt.
@@ -277,8 +286,10 @@ phải do game render:
 - **Trang Upscaling:** FSR4-SOLIZ và FSR 4.1.2 nằm ở dòng Upscaler; Output 1440P / 4K và Render 1440p / 1080p /
   720p đổi ngay khi đang chơi, còn các profile khởi chạy PERF 1080P / PERF 720P mở game ngay ở độ phân giải render đó.
 - **Frame generation:** MOTION hoặc FSR3 chạy song song với FSR4, mỗi khung hình thật được theo sau bởi một khung hình tạo thêm ở **UNLOCK FG 120HZ**
-  hoặc **30→60** (block FSR3 ~1.9–2.4 ms). Với Frame gen **ON**, 40 LOCK 120HZ không tạo khung hình nào: hai khung tạo thêm không
-  vừa bộ nhớ của PS5 thường khi đã có các cặp 4K của FSR4. **ON X3** và **ON X4** dọn chỗ cho chúng ở Output 1440P
+  hoặc **30→60** (block FSR3 ~1.9–2.4 ms). Mode **40→120** cần hai khung tạo thêm (x3), không vừa bộ nhớ
+  của PS5 thường khi đã có các cặp 4K của FSR4: mở game sẵn ở Mode này với FSR3 hoặc LSFG và Output 1440P thì tự có x3.
+  Chọn giữa lúc chơi thì dòng này hiện `40→120: RESTART`; với MOTION hoặc Output 4K thì hiện `40 LOCK, NO FG` (40 khung
+  thật, không tạo thêm). **ON X3** và **ON X4** dọn chỗ đó cho mọi Mode, ở Output 1440P
   ([xem bên dưới](#tạo-nhiều-khung-hình-on-x3--on-x4)).
 - **Sharpness và Color & contrast** chạy ở bước cuối của pass FSR4, trước phần hậu kỳ (post) và tonemap của game, nên
   HUD giữ nguyên màu: RCAS 0.30 ms, phần màu cộng thêm +0.05 ms.
@@ -443,7 +454,7 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 
 <p align="center"><img src="docs/readme/trainer-pages.png" alt="Năm trang của trainer, vẽ bằng chính code menu của máy (native/tools/readme_pictures.py) từ một trạng thái mẫu: TRAINER với các hàng PLAYER, WEAPONS, VEHICLE và WORLD, rồi bốn trang đó" width="88%"></p>
 
-Chỉ trong chế độ cốt truyện, cho game bản 01.002.001 và 01.003.001 (chưa thử trên 01.003.001). Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
+Chỉ trong chế độ cốt truyện, cho game bản 01.002.001 và 01.003.001 (ở 01.003.001 dòng Wanted level tạm thời còn mờ). Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
 lại). Bốn hàng đầu mở các trang **PLAYER**, **WEAPONS**, **VEHICLE** và **WORLD** (Cross để mở, Circle để quay về);
 bên dưới là **To map waypoint** và bốn **vị trí đã lưu** (Slot, Go to slot, Save here).
 
@@ -596,7 +607,7 @@ của menu ViceFX, trong cùng các file.
 **Cài đặt:**
 
 1. Tải **[bản phát hành](https://github.com/Swordpdf/ps5-mvfg/releases/latest)** mới nhất. Ghi chú phát hành sẽ nói cần gửi file
-   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.1.0.elf` (1.1.0) từ
+   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.1.1.elf` (1.1.1) từ
    **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
    Để có ống kính (WINDYLIGHTING > Lens, bokeh theo ống kính và ảnh ống kính), tải thêm `ps5-vicefx-1.0.0-lenses.zip`
    trong cùng release, giải nén rồi chép thư mục `ps5-fg-lens` qua FTP vào `/data/` trên PS5, để các file nằm trong

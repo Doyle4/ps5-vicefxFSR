@@ -7,7 +7,8 @@
 * On a base PS5, FW 10.40, with 01.003.001 (23 December 2026):
   * PPSA01547, in the open world: frame generation MOTION x2 and FSR3 x2, FSR4-SOLIZ 1080p → 1440p, FSR4 FULL at 1440p, WINDY NATURAL lighting on and off live, films, one ViceTuner look, Field of view
   * PPSA38500, in the opening of the story: frame generation MOTION x2, WINDY NATURAL lighting on and off live, a film, the menu pages. The two titles have the same game code in 01.003.001
-* Not run on 01.003.001 yet: LSFG, x3 / x4, Output 4K, the Trainer's rows (back up your save first), a PS5 Pro
+* LSFG x2, x3 and x4 on 01.003.001: run in game on both titles, up to 120 fps with UNLOCK FG 120HZ (`Lossless.dll` 3.2.2.0 and 3.3)
+* Not run on 01.003.001 yet: FSR3 x3 / x4, a PS5 Pro. Output 4K and about half of the Trainer's rows were run later, see [1.1.1](CHANGELOG-1.1.1.md)
 * 01.002.001: this build was checked on PC only (its addresses are the ones 1.0.0 used). If something is worse there than with 1.0.0, tell us; [1.0.0](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.0.0) stays available
 
 **New ✨**

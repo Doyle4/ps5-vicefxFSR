@@ -333,6 +333,9 @@ static volatile bool g_f5_x4_ready = false;
 /* F5d S7: /data/viceFx/ps5-fg-f4-x4 was there at module start and tried (f4q_diet_decide) - with g_f5_x4 false the x4 layout
  * did not fit (the FSR4 log's "F5: x4 asked" line says why): the menu's Frame gen row at ON X4 says so (menu.inc) */
 static bool g_f5_x4_asked = false;
+/* the same for x3 - its switch, x4's, or Mode 40->120 at launch (f5_pick.h f5_mode_asks_x3): with g_f5_x3 false it did
+ * not fit, and the Mode row's 40->120 must not promise it at the next launch */
+static bool g_f5_x3_asked = false;
 /* F4o (fsr4/f5_pick.h f5_tier_one): the Generator row was LSFG at launch and its layout fit - FSR4 with its 1440p pairs
  * only beside the x2 diet store (g_f4q_diet true with it), Output held at 1440P as on the x3 layout */
 static bool g_f4o_lsfg = false;

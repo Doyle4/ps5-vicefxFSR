@@ -4931,7 +4931,15 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
     const char *const live_why = f4o_live_why();
     g_f4o_live = live_why != nullptr;
     g_f4o_gen = gen;
-    const bool x4_flag = !off && sw_on(F5_X4_FLAG), x3_flag = !off && sw_on(F5_X3_FLAG);
+    /* Mode 40->120 at launch asks for the x3 layout itself (f5_pick.h f5_mode_asks_x3) */
+    const bool x3_mode = !off && !sw_on(F5_X3_FLAG) && !sw_on(F5_X4_FLAG) &&
+                         f5_mode_asks_x3(sw_on("/data/viceFx/ps5-fg-patch-120hz"), sw_on("/data/viceFx/ps5-fg-gens0"),
+                                         sw_on("/data/viceFx/ps5-fg-gens1"), sw_on("/data/viceFx/ps5-fg-patch-fps-unlock"),
+                                         sw_on("/data/viceFx/ps5-fg-patch-fps-40"), sw_on("/data/viceFx/ps5-fg-patch-fps-full"),
+                                         gen, sw_on("/data/viceFx/ps5-fg-output-4k"));
+    if (x3_mode)
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: Mode 40->120 at launch: the x3 layout asked for it\n");
+    const bool x4_flag = !off && sw_on(F5_X4_FLAG), x3_flag = x3_mode || (!off && sw_on(F5_X3_FLAG));
     const bool x4_asked = x4_flag && gen == F5_ONE_FSR3;
     const bool x3_asked = x3_flag && gen == F5_ONE_FSR3;
     const bool x3_try = x3_asked || x4_asked; /* ON X4 short falls to x3 */
@@ -4977,6 +4985,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
     g_f4o_nogen = lean && tier == F5_TIER_NONE;
     g_fg_nomotion = lean && f5_lsfg_tier(tier); /* mvfg.inc: mvfg_init makes LSFG's parts only */
     g_f5_x4_asked = x4_asked || (lean && x4_flag); /* F5d S7: the menu's ON X4 help (asked and short) */
+    g_f5_x3_asked = x3_try || (lean && (x3_flag || x4_flag));
     if (g_f4o_live)
     {
         F4L("F4o: one generator at a time - the Generator row at launch: %s; the layout is sized for it alone (MOTION: x2; "
@@ -5028,7 +5037,7 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
             said(s3, sizeof(s3), "x3", pool_l3);
             F4L("F5: LSFG x3 / x4 asked (%s): pools beside FSR4's 1440p pairs %.1f: %s%sof the kernel's %.1f (%.0f wanted) - "
                 "%s\n",
-                x4_flag ? F5_X4_FLAG : F5_X3_FLAG, (double)n1440 / 1048576.0, s4, s3, (double)sum / 1048576.0,
+                x4_flag ? F5_X4_FLAG : x3_mode ? "Mode 40->120" : F5_X3_FLAG, (double)n1440 / 1048576.0, s4, s3, (double)sum / 1048576.0,
                 (double)F4FG_HEADROOM / 1048576.0,
                 g_f5_x4              ? "X4: up to three generated frames a real one, Output held at 1440P"
                 : g_f5_x3 && x4_flag ? "x4 SHORT: X3, up to two generated frames a real one, Output held at 1440P"

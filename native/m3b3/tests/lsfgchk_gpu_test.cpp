@@ -3,7 +3,10 @@
 // that moves over the scene; "LSFG's" frame is the right one with what the owner's console showed in it - the money
 // dragged away with the scene, lines drawn twice. After the check: the HUD is where it was, the dragged copy and the
 // second lines are gone, the marker is untouched, and where the frame was right nothing changed.
-// usage: lsfgchk_gpu_test <pass14.spv>
+// 12-23, a turn too fast for LSFG (the console's frame: both real frames laid over each other): the check puts the whole
+// surface back, with the UI masks confirmed and while no HUD has been on screen (then only in fast blocks) - the compass
+// and the HUD left alone. And the LSFG Guard (PASS 9): the player close to a wall that slides past them.
+// usage: lsfgchk_gpu_test <pass14.spv> <pass9.spv>
 #include <vulkan/vulkan.h>
 #include <algorithm>
 #include <cmath>
@@ -195,6 +198,19 @@ static Pic frame(float t)
             p[(size_t)y * OW + x] = money(x, y) || marker(x, y, t) ? ui(x, y) : scene(x, y, t);
     return p;
 }
+static uint32_t mean(uint32_t a, uint32_t c) { return pack((ch(a, 0) + ch(c, 0)) * 0.5f, (ch(a, 1) + ch(c, 1)) * 0.5f, (ch(a, 2) + ch(c, 2)) * 0.5f); }
+/* the Guard's scene: a body 800 px wide before a wall a little further away; it moves by (0, BODYy), the wall by MBx, MBy */
+static const int BODY0 = 1500, BODY1 = 2300, BODYy = 120;
+static bool body(float x, float y, float t) { return x >= BODY0 && x < BODY1 && y >= 500 + BODYy * t; }
+static uint32_t guard_scene(int x, int y, float t)
+{
+    if (body((float)x, (float)y, t))
+    {
+        const uint32_t c = wall((float)x + 77, (float)y - BODYy * t + 91);
+        return pack((float)ch(c, 0) + 200, (float)ch(c, 1) * 0.6f, (float)ch(c, 2) * 0.5f);
+    }
+    return wall((float)x - MBx * t, (float)y - MBy * t);
+}
 static uint32_t half2(float a, float b)
 {
     auto h = [](float f) -> uint32_t {
@@ -209,7 +225,7 @@ static uint32_t half2(float a, float b)
 
 int main(int argc, char **argv)
 {
-    if (argc < 2)
+    if (argc < 3)
         return 2;
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_1;
@@ -252,24 +268,27 @@ int main(int argc, char **argv)
     pci.pPushConstantRanges = &pr;
     VkPipelineLayout pl;
     CK(vkCreatePipelineLayout(dev, &pci, nullptr, &pl));
-    std::vector<uint32_t> code(1 << 16);
-    FILE *f = fopen(argv[1], "rb");
-    if (!f)
-        return 1;
-    VkShaderModuleCreateInfo smi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-    smi.codeSize = fread(code.data(), 1, code.size() * 4, f);
-    fclose(f);
-    smi.pCode = code.data();
-    VkShaderModule sm;
-    CK(vkCreateShaderModule(dev, &smi, nullptr, &sm));
-    VkComputePipelineCreateInfo cci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
-    cci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-    cci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-    cci.stage.module = sm;
-    cci.stage.pName = "main";
-    cci.layout = pl;
-    VkPipeline pipe;
-    CK(vkCreateComputePipelines(dev, VK_NULL_HANDLE, 1, &cci, nullptr, &pipe));
+    VkPipeline pipes[2]; /* the check, the Guard */
+    for (int i = 0; i < 2; i++)
+    {
+        std::vector<uint32_t> code(1 << 16);
+        FILE *f = fopen(argv[1 + i], "rb");
+        if (!f)
+            return 1;
+        VkShaderModuleCreateInfo smi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        smi.codeSize = fread(code.data(), 1, code.size() * 4, f);
+        fclose(f);
+        smi.pCode = code.data();
+        VkShaderModule sm;
+        CK(vkCreateShaderModule(dev, &smi, nullptr, &sm));
+        VkComputePipelineCreateInfo cci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        cci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+        cci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        cci.stage.module = sm;
+        cci.stage.pName = "main";
+        cci.layout = pl;
+        CK(vkCreateComputePipelines(dev, VK_NULL_HANDLE, 1, &cci, nullptr, &pipes[i]));
+    }
 
     /* what the block has */
     const uint32_t seq = 1000, sb = seq % 3u, sa = (seq - 1u) % 3u;
@@ -336,7 +355,7 @@ int main(int argc, char **argv)
     auto check = [&](const Pic &in, float t, uint32_t hud) {
         up(in, G);
         run([&](VkCommandBuffer cb) {
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipes[0]);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
             for (uint32_t h = 0; h < 4; h++)
             {
@@ -356,7 +375,7 @@ int main(int argc, char **argv)
         memcpy(out.data(), io.p, out.size() * 4);
         return out;
     };
-    const uint32_t FULL = 2u | 2048u | 4096u | 8192u, UI_ONLY = 2u | 2048u | 4096u;
+    const uint32_t FULL = 2u | 2048u | 4096u | 8192u, UI_ONLY = 2u | 2048u | 4096u, NOHUD = FULL | 16384u;
     for (const float t : {0.25f, 0.5f, 0.75f})
     {
         printf("---- t %.2f\n", t);
@@ -416,10 +435,121 @@ int main(int argc, char **argv)
         CHECK(um == 0 && us == 0, "UI only: %ld money pixels wrong, %ld others touched", um, us);
         out = check(bad, t, FULL & ~4096u);
         CHECK(out == bad, "without the exact masks: untouched");
+        /* 4. a turn too fast for LSFG: a wall of 1500 x 1000 px made of both real frames, one over the other */
+        for (const uint32_t hud : {FULL, NOHUD})
+        {
+            const char *const who = hud == FULL ? "with the masks" : "no HUD yet";
+            Pic dbl = truth;
+            long n_dbl = 0, left_dbl = 0, soft = 0, hurt = 0, comp = 0, hudpx = 0;
+            for (int y = 0; y < OH; y++)
+                for (int x = 0; x < OW; x++)
+                {
+                    const size_t i = (size_t)y * OW + x;
+                    if (x >= 200 && x < 1700 && y >= 300 && y < 1300)
+                        dbl[i] = mean(fa[i], fb[i]), n_dbl += dist(dbl[i], truth[i]) > 60;
+                    else if (x >= 1320 && x < 2520 && y >= 30 && y < 170)
+                        dbl[i] = pack(700, 700, 700); /* the compass, somewhere between its two places */
+                }
+            out = check(dbl, t, hud);
+            for (int y = 0; y < OH; y++)
+                for (int x = 0; x < OW; x++)
+                {
+                    const size_t i = (size_t)y * OW + x;
+                    if (x >= 200 && x < 1700 && y >= 300 && y < 1300)
+                    {
+                        left_dbl += dist(dbl[i], truth[i]) > 60 && dist(out[i], truth[i]) > 60;
+                        soft += dist(out[i], truth[i]) > 20;
+                    }
+                    else if (x >= 1320 && x < 2520 && y >= 30 && y < 170)
+                        comp += out[i] != dbl[i];
+                    else if (money(x, y))
+                        hudpx += out[i] != truth[i];
+                    else
+                        hurt += dist(out[i], truth[i]) > 60;
+                }
+            CHECK(n_dbl > 50000 && left_dbl * 100 < n_dbl, "%s, both frames over each other: %ld of %ld wrong pixels left", who, left_dbl, n_dbl);
+            CHECK(soft < 15000, "%s, ...and no patches: %ld of 1500000 pixels more than 20 of 1023 off", who, soft);
+            CHECK(hudpx == 0, "%s, the money, which is right there: %ld pixels changed", who, hudpx);
+            CHECK(hurt < 300, "%s, everywhere else: %ld pixels made worse", who, hurt);
+            if (hud != FULL)
+                CHECK(comp == 0, "%s, the compass: %ld pixels changed", who, comp);
+        }
     }
+    /* before a HUD only a fast turn is touched: the same pictures, the game says 20 px */
+    const std::vector<uint32_t> snap_was(snap.p, snap.p + (size_t)RN * 6);
+    for (size_t i = 0; i < (size_t)RN * 3; i++)
+        snap.p[2 * i] = half2(-10, 0);
+    Pic slow = fa;
+    for (int y = 800; y < 1200; y++)
+        for (int x = 500; x < 900; x++)
+            slow[(size_t)y * OW + x] = pack(1000, 100, 1000);
+    CHECK(check(slow, 0.5f, NOHUD) == slow, "no HUD yet, 20 px a real frame: untouched");
+    CHECK(check(slow, 0.5f, FULL) != slow, "...with the masks the wrong pixels go");
+    memcpy(snap.p, snap_was.data(), snap_was.size() * 4);
     tags.p[sb] = seq | 0x80000000u; /* a menu's frame */
     const Pic menu = check(fa, 0.5f, FULL);
     CHECK(menu == fa, "a menu's left-over motion: untouched");
+    CHECK(check(slow, 0.5f, NOHUD) == slow, "...before a HUD too");
+    tags.p[sb] = seq;
+
+    /* 5. the Guard: the body, its two real places over each other, before a wall at 0.85 of its depth */
+    memset(masks.p, 0, (size_t)MN * 24);
+    Pic ga((size_t)OW * OH), gb(ga), gt(ga), gin(ga);
+    const float gtime = 0.5f;
+    for (int same = 0; same < 2; same++) /* 1: the wall moves as the body does - nothing tells them apart */
+    {
+        for (int y = 0; y < OH; y++)
+            for (int x = 0; x < OW; x++)
+            {
+                const size_t i = (size_t)y * OW + x;
+                ga[i] = guard_scene(x, y, 0.0f), gb[i] = guard_scene(x, y, 1.0f), gt[i] = guard_scene(x, y, gtime);
+                gin[i] = body((float)x, (float)y, gtime) ? mean(ga[i], gb[i]) : gt[i];
+                for (int k = 0; k < 2 && (x & 1) == 0 && (y & 1) == 0; k++)
+                {
+                    const bool bo = body((float)x + 0.5f, (float)y + 0.5f, (float)k);
+                    const float d = bo ? 0.1f : 0.085f;
+                    uint32_t *const px = &snap.p[2 * ((k ? sb : sa) * RN + (y / 2) * RW + x / 2)];
+                    px[0] = bo || same ? half2(0, -BODYy / 2) : half2(-MBx / 2, -MBy / 2);
+                    memcpy(&px[1], &d, 4);
+                }
+            }
+        up(ga, A), up(gb, B), up(gin, G);
+        memset(keys.p, 0, (size_t)RN * 8);
+        run([&](VkCommandBuffer cb) {
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipes[1]);
+            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
+            for (const uint32_t h : {0u, 1u, 2u, 4u, 3u})
+            {
+                const Push p = {seq, 1, gtime, 0, gtime, h, 2u | 2048u, 0, (uint32_t)RW, (uint32_t)RH, 2.0f, 0, 0};
+                vkCmdPushConstants(cb, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+                barrier(cb);
+                if (h == 3u)
+                    vkCmdDispatch(cb, OW / 8, OH / 8, 1);
+                else
+                    vkCmdDispatch(cb, h == 0u ? 1 : h == 4u ? RW / 8 : (RW / 8 + 7) / 8, h == 0u ? 1 : h == 4u ? RH / 8 : (RH / 8 + 7) / 8, 1);
+            }
+            barrier(cb);
+            const VkBufferImageCopy c = whole();
+            vkCmdCopyImageToBuffer(cb, G.i, VK_IMAGE_LAYOUT_GENERAL, io.b, 1, &c);
+        });
+        long rim = 0, rim_left = 0, out_bad = 0;
+        for (int y = 0; y < OH; y++)
+            for (int x = 0; x < OW; x++)
+            {
+                const size_t i = (size_t)y * OW + x;
+                if (!body((float)x, (float)y, gtime))
+                    out_bad += dist(io.p[i], gt[i]) > 60;
+                else if (x >= BODY0 + 8 && x < BODY0 + 60 && y >= 700 && y < 1900 && dist(gin[i], gt[i]) > 60) /* its rim, down to the legs */
+                    rim++, rim_left += dist(io.p[i], gt[i]) > 60;
+            }
+        if (!same)
+        {
+            CHECK(rim > 1000 && rim_left * 20 < rim, "the Guard, a wall close behind that slides past: %ld of %ld wrong pixels of the body's rim left", rim_left, rim);
+            CHECK(out_bad < 6000, "...and beside the body: %ld pixels made worse", out_bad);
+        }
+        else
+            CHECK(rim_left == rim, "...a wall that moves with the body: left to LSFG (%ld of %ld)", rim_left, rim);
+    }
     printf("lsfgchk_gpu_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }

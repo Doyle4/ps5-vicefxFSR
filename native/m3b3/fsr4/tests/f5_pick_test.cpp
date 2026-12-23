@@ -582,6 +582,22 @@ int main(void)
 
     /* (3) the generated frames a real one may carry. Arguments: fg_on, x3_ready, x4_ready, fsr3_live, mode_40_120,
      * mode_unlock_120, out_4k, x3cap (F5d S6 added x4_ready, out_4k, x3cap: false here is F5c's case) */
+    /* Mode 40->120 at launch asks for the x3 layout (owner, 12-23), and nothing else does: all switches x generator */
+    for (unsigned k = 0; k < 128u; k++)
+        for (int g = F5_ONE_MOTION; g <= F5_ONE_LSFG; g++)
+        {
+            const bool hz = k & 1u, g0 = k & 2u, g1 = k & 4u, un = k & 8u, f40 = k & 16u, full = k & 32u, k4 = k & 64u;
+            /* menu.inc menu_mode_from_switches: gens0 off, 30->60 or unlocked modes; gens1 / full: 60->120 */
+            bool want = hz && g != F5_ONE_MOTION && !k4;
+            if (g0 || g1 || un)
+                want = false;
+            if (full && !f40)
+                want = false;
+            CHECK(f5_mode_asks_x3(hz, g0, g1, un, f40, full, g, k4) == want, "f5_mode_asks_x3, every case");
+        }
+    CHECK(f5_mode_asks_x3(true, false, false, false, false, false, F5_ONE_LSFG, false), "40->120 + LSFG asks for x3");
+    CHECK(f5_mode_asks_x3(true, false, false, false, false, false, F5_ONE_FSR3, false), "40->120 + FSR3 asks for x3");
+    CHECK(!f5_mode_asks_x3(true, false, true, false, false, true, F5_ONE_LSFG, false), "UNLOCK FG 120HZ does not");
     CHECK(f5_gens_max(false, true, false, true, true, false, false, false) == 0u, "no Frame gen: none");
     CHECK(f5_gens_max(false, false, false, false, false, true, false, false) == 0u, "no Frame gen: none (any mode)");
     CHECK(f5_gens_max(true, true, false, true, true, false, false, false) == 2u, "x3 + FSR3 in 40->120: two");

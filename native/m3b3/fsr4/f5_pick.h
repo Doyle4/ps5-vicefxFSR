@@ -337,6 +337,17 @@ static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout 
     return f5_fg_pool_parts(r, gran, lay, F5_PARTS_MOTION, margin, store, motion);
 }
 
+/* Does the launch's Mode ask for the x3 layout itself? 40->120 is 40 real + 2 generated frames, and only that layout has
+ * two: launched without it, the Mode had none at all while the banner said FRAME GEN STARTING (owner, 12-23). The switches
+ * are the ones menu.inc menu_mode_from_switches reads as 40->120. FSR3 or LSFG picked (MOTION has no second frame); not
+ * with 4K output asked: x3 holds the output at 1440P, and that row is the player's own pick */
+static inline bool f5_mode_asks_x3(bool hz120, bool gens0, bool gens1, bool fps_unlock, bool fps_40, bool fps_full, int gen,
+                                   bool out_4k)
+{
+    return hz120 && !gens0 && !gens1 && !fps_unlock && (fps_40 || !fps_full) && !out_4k &&
+           (gen == F5_ONE_FSR3 || gen == F5_ONE_LSFG);
+}
+
 /* How many generated frames a real frame may carry in an FSR4 build. fg_on: Frame gen was built this session.
  * x3_ready: the x3 layout is up and FSR3 has its second generation's sets. fsr3_live: the Generator row is FSR3 and it
  * is built (issue 29: or this session's generator is LSFG and it is built, x3_ready / x4_ready being LSFG's outputs

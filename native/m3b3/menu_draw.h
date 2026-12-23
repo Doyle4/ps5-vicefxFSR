@@ -522,10 +522,10 @@ static const char *const MD_F4FG_SIZE_HELP[3] = {
     "No generated frames: the render is above 1080P.\nLaunch resolution: PERF 1080P or PERF 720P, next launch."};
 /* F4j: slot 1 (MODE_60_120) is UNLOCK FG 120HZ - no cap, 1 generated after each real frame, its phase following the
  * real frame rate (loop_label_inline.inc f4j_sample, mvfg.inc pc.t0) */
-static const char *const MD_MODE_FG_NAMES[6] = {"40 LOCK 120HZ", "UNLOCK FG 120HZ", "30→60", "UNLOCK 60HZ", "OFF (30)",
+static const char *const MD_MODE_FG_NAMES[6] = {"40 LOCK, NO FG", "UNLOCK FG 120HZ", "30→60", "UNLOCK 60HZ", "OFF (30)",
                                                 "OTHER"};
 static const char *const MD_MODE_FG_HELP[6] = {
-    "No generated frames: two do not fit beside FSR4.\n40 real fps; 120 Hz at once where the screen offers it.",
+    "No generated frames: 40→120 needs Frame gen ON with\nGenerator FSR3 or LSFG. Or pick Mode UNLOCK FG 120HZ.",
     "No cap, up to 60 real fps, 1 generated after each.\nThe generated frame is timed to the real frame rate.",
     "30 real fps, 1 generated after each: 60 on screen.\nThe pair for FSR4. Applies at once.",
     "No generated frames at a 60 Hz output. With Frame gen:\nMode UNLOCK FG 120HZ. No 30 fps cap, at once.",
@@ -533,7 +533,30 @@ static const char *const MD_MODE_FG_HELP[6] = {
     "Your /data switches make a mix no mode stands for.\nLeft / right picks a mode."};
 /* F5 (THIET-KE-F5-X3-FSR3.md S6): the Frame gen row at ON X3 (/data/viceFx/ps5-fg-f4-x3, next launch) - [the x3 layout runs
  * this session] - and, while it runs, the Mode row's first slot: upstream's 40→120 (40 real + 2 generated), by FSR3.
- * Without x3 that slot keeps its name 40 LOCK 120HZ: the lock at 40 on a 120 Hz screen, no generated frames */
+ * Without x3 the slot says what it does (owner 12-23: "40 LOCK 120HZ" and a banner to wait for frames that never came
+ * misled): FSR3 or LSFG picked - 40→120: RESTART, for the launch in that Mode takes the x3 layout itself (f5_pick.h
+ * f5_mode_asks_x3); Output 4K picked, no room for x3 at this launch, or MOTION - 40 LOCK, NO FG: the lock at 40, no
+ * generated frames */
+static const char *const MD_F5_MODE_NEXT_NAME = "40→120: RESTART";
+static const char *const MD_F5_MODE_NEXT_HELP[3] = {
+    "At the next launch: 40 real fps, 2 generated after each\n(x3). Until then 40 real fps, none generated.",
+    "No generated frames: Output 4K is x2 only. For 40→120\npick Output 1440P and restart; or UNLOCK FG 120HZ.",
+    "No generated frames: x3 did not fit in memory this\nlaunch. Pick Mode UNLOCK FG 120HZ, or try a restart."};
+/* what the slot says there: 0 MOTION (or Frame gen OFF), 1 x3 at the next launch, 2 Output 4K keeps it out, 3 it did not
+ * fit at this launch. two_gens: the Generator row's pick has two generated frames (FSR3, LSFG) */
+static inline int md_mode40_next(bool fg_on, bool two_gens, bool out_4k, bool x3_short)
+{
+    return !fg_on || !two_gens ? 0 : out_4k ? 2 : x3_short ? 3 : 1;
+}
+/* the banner at a session's start: 0 none, 1 FRAME GEN STARTING / PLEASE WAIT, 2 this Mode has no generated frames.
+ * fg_on: Frame gen is ON at launch; x3: two frames a real one - 1 yes, 0 no, -1 not known yet (Frame gen not built) */
+static inline int md_start_note(bool fg_on, int mode, int x3)
+{
+    if (!fg_on || mode == MODE_UNLOCKED || mode == MODE_OFF)
+        return 0;
+    return mode == MODE_40_120 && x3 == 0 ? 2 : 1;
+}
+static const char *const MD_NOTE_NOFG[2] = {"NO FRAME GEN IN THIS MODE", "PICK UNLOCK FG 120HZ"};
 static const char *const MD_F5_X3_HELP[2] = {
     "x3 at the next launch: UNLOCK 120HZ picks x2 or x3 by the\nframe rate (FSR3, LSFG), 40→120 is x3. Output is 1440P.",
     "x3 runs: UNLOCK 120HZ picks x2 or x3 by the frame rate,\n40→120 is x3. Output stays 1440P."};
@@ -653,6 +676,9 @@ static const char *const MD_OUT_NOLIVE_HELP =
  * is x2 only: Frame gen ON (x2) opens it again at the next launch, OFF is not needed (MD_OUT_NOLIVE_HELP's way) */
 static const char *const MD_OUT_X34_HELP =
     "Frame gen x3 / x4 runs: Output stays 1440P. 4K is\nx2 only: Frame gen ON (main page), then restart.";
+/* ... with Frame gen ON it is Mode 40→120 that has the x3 layout: a restart alone would bring it back */
+static const char *const MD_OUT_X3_MODE_HELP =
+    "40→120 runs x3: Output stays 1440P. 4K is x2 only:\npick another Mode (main page), then restart.";
 /* ... PSSR runs */
 static const char *const MD_OUT_PSSR_HELP = "PSSR upscales to the game’s own output.\nShown only.";
 /* F4n (THIET-KE-F4N-4K-FG.md): the Output row while Frame gen asked at launch can give way to 4K - [0] at 1440P (MOTION
@@ -688,6 +714,7 @@ struct md_state
     /* when set (menu.inc, with what runs now): the Upscaler and Render rows' help, the greyed Output row's help */
     const char *ups_help = nullptr, *render_help = nullptr, *out_off_help = nullptr;
     bool f4fg_now = false; /* F4i: MOTION runs beside FSR4 this session (menu.inc: g_f4fg_on) */
+    int mode40_next = 0;   /* 40→120 without the x3 layout: md_mode40_next */
     bool f5_x3 = false;    /* F5: and on the x3 layout (menu.inc: g_f5_x3) - the Mode row's first slot is 40→120 */
     bool f5_x4 = false;    /* F5d: and on the x4 layout (menu.inc: g_f5_x4; f5_x3 is true with it) */
     bool f5_x4_short = false; /* F5d: ON X4 was there at this launch and did not fit (menu.inc: g_f5_x4_asked) */
@@ -796,6 +823,13 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
                     if (v == MODE_40_120)
                         it.help = MD_F5_MODE_HELP;
                 }
+                else if (s.mode40_next)
+                {
+                    if (s.mode40_next == 1)
+                        it.vals[MODE_40_120] = MD_F5_MODE_NEXT_NAME;
+                    if (v == MODE_40_120)
+                        it.help = MD_F5_MODE_NEXT_HELP[s.mode40_next - 1];
+                }
                 if (s.f5_x4 && v == MODE_60_120) /* F5d: UNLOCK picks x2 / x3 / x4 */
                     it.help = MD_F5_X4_UNLOCK_HELP;
             }
@@ -812,6 +846,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
                                                    : s.out_now == OUT_4K ? 3 /* ...Output 4K: x2 only */
                                                                           : 0]
                       : v == 2 ? MD_F5_X3_HELP[s.f5_x3 && !s.f5_x4 ? 1 : 0] /* F5: ON X3 (x4 runs: the next launch's) */
+                      : v == 1 && s.f5_x3 && !s.f5_x4 && s.v[IT_MODE] == MODE_40_120 ? MD_F5_X3_HELP[1] /* by the Mode */
                                : MD_F4FG_HELP[v == 1 ? 1 : 0][s.f4fg_now ? 1 : 0];
         }
         else if (id == IT_F4K_CMP && s.f4k_help)
@@ -886,7 +921,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             const int o = v == OUT_4K ? OUT_4K : OUT_1440;
             it.help = MD_OUT_HELP[o][s.out_now >= 0 && s.out_now != o];
             if (s.f5_x3 && s.out_off_help != MD_OUT_PSSR_HELP) /* F5 / F5d: x3 / x4 run with Output 1440P only */
-                it.greyed = true, it.help = MD_OUT_X34_HELP;
+                it.greyed = true, it.help = s.v[IT_F4FG] == 1 && s.v[IT_MODE] == MODE_40_120 ? MD_OUT_X3_MODE_HELP : MD_OUT_X34_HELP;
             else if (s.out_off)
                 it.greyed = true, it.help = s.out_off_help ? s.out_off_help : MD_OUT_OFF_HELP;
             else if (o == OUT_4K && (s.out_gate == 2 || s.out_yield == 4)) /* F4q: waits for the kernel */
