@@ -18,12 +18,15 @@
 #include <string.h>
 
 #include "menu_font.h"
+#include "menu_lang.h" /* the menu in Simplified Chinese (the Language row): the words and glyphs from a file; English without */
 /* F4z2 part B: the Series S rows (seriess_rows.h) and the own-choices file's reader / writer, shared with the payload.
  * The same path as gfxset.inc's "../one/seriess_build.h" (one copy of the rows in a build); a flat copy beside this
  * file is the fallback */
 #if __has_include("../one/gamegfx_file.h")
+#include "../one/game_build.h" /* g_gb: the running game build */
 #include "../one/gamegfx_file.h"
 #else
+#include "game_build.h"
 #include "gamegfx_file.h"
 #endif
 /* F5f: the Fan row's values and switches, shared with the payload's rewrite loop (native/one/sensors.inc) */
@@ -136,6 +139,7 @@ enum
                    * under Overlay, when Tuning has no room (md_build_pages) */
     IT_ORIGGAME,  /* upscaling (DESIGN-GAMEBLOOM-1219 commit 3): an action row -> ORIGINAL GAME SETTINGS (MD_LK), in the
                    * place of IT_GAMEGFX; Game graphics is back there instead with /data/viceFx/ps5-fg-menu-gamegfx */
+    IT_LANG,      /* main, the last row: the menu's language, ENGLISH / CHINESE (/data/viceFx/ps5-fg-lang-zh, live; menu_lang.h) */
     IT_COUNT
 };
 /* IT_OVLPOS's values (the last one shown only) */
@@ -446,6 +450,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Overlay position", 3, {"TOP", "BOTTOM", "AUTO", "CORNER"},
      "Where the STATS bar sits (Overlay row). At once. AUTO:\nthe bottom while OnionHEN Mod’s bar is set to the top."},
     {"◈", "Original game", 0, {}, "The game's own colour, bloom, grain and lens, and the\ntwo quality locks. From ViceTuner by HSgod."},
+    {"◈", "Language", 2, {"ENGLISH", "CHINESE"}, MD_LANG_HELP[0]},
 };
 static_assert(FAN_NVALS == 6, "the Fan row's values are k_fan_names");
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
@@ -489,12 +494,12 @@ static inline int md_f4fg_press(int cur, int last_on)
     return cur >= 1 ? 0 : last_on >= 1 && last_on <= 3 ? last_on : 1;
 }
 /* the layout the Multiplier row asks for (menu.inc menu_write_switches, the next launch): with Frame gen ON (f4fg 1..3)
- * and Generator FSR3 - X4 (mult 3) ON X4; X3 (2) at least ON X3 (ON X4 can run x3); F6g: X2 (1) plain ON (the x2
+ * and Generator FSR3 (issue 29: or LSFG) - X4 (mult 3) ON X4; X3 (2) at least ON X3 (ON X4 can run x3); F6g: X2 (1) plain ON (the x2
  * layout: Output 4K's pairs back) unless Mode 40->120, which runs on the x3 layout; DYNAMIC (0) leaves it. MOTION
  * (the row greyed at X2) and OFF leave it too */
-static inline int md_f4fg_layout(int f4fg, bool fsr3, int mult, bool mode_40_120)
+static inline int md_f4fg_layout(int f4fg, bool mult_gen, int mult, bool mode_40_120)
 {
-    if (f4fg < 1 || f4fg > 3 || !fsr3)
+    if (f4fg < 1 || f4fg > 3 || !mult_gen)
         return f4fg;
     if (mult == 3)
         return 3;
@@ -530,11 +535,11 @@ static const char *const MD_MODE_FG_HELP[6] = {
  * this session] - and, while it runs, the Mode row's first slot: upstream's 40→120 (40 real + 2 generated), by FSR3.
  * Without x3 that slot keeps its name 40 LOCK 120HZ: the lock at 40 on a 120 Hz screen, no generated frames */
 static const char *const MD_F5_X3_HELP[2] = {
-    "x3 at the next launch: UNLOCK 120HZ picks x2 or x3 by the\nframe rate (FSR3), 40→120 is x3. Output stays 1440P.",
-    "x3 runs (Generator FSR3): UNLOCK 120HZ picks x2 or x3 by\nthe frame rate, 40→120 is x3. Output stays 1440P."};
+    "x3 at the next launch: UNLOCK 120HZ picks x2 or x3 by the\nframe rate (FSR3, LSFG), 40→120 is x3. Output is 1440P.",
+    "x3 runs: UNLOCK 120HZ picks x2 or x3 by the frame rate,\n40→120 is x3. Output stays 1440P."};
 static const char *const MD_F5_MODE_NAME = "40→120";
 static const char *const MD_F5_MODE_HELP =
-    "40 real fps, 2 generated after each (Generator FSR3):\n120 Hz output. With MOTION: 40 real fps, none generated.";
+    "40 real fps, 2 generated after each (FSR3, LSFG): 120 Hz\noutput. With MOTION: 40 real fps, none generated.";
 /* F5d (THIET-KE-F5D-X4.md S7): the Frame gen row at ON X4 (/data/viceFx/ps5-fg-f4-x4, next launch; it clears ON X3's switch
  * and ON X3 clears it) - [0] at the next launch; [1] the x4 layout runs this session; [2] ON X4 was there at this
  * launch and did not fit in memory (x3, else x2 runs: the FSR4 log's "F5: x4 asked" line says how much was missing);
@@ -542,12 +547,12 @@ static const char *const MD_F5_MODE_HELP =
  * While x4 runs, the Mode row's UNLOCK slot: x2, x3 or x4 by the frame rate (f5_dyn_step with n_max 4, FSR3); its
  * 40→120 slot stays x3 */
 static const char *const MD_F5_X4_HELP[4] = {
-    "x4 at the next launch: UNLOCK 120HZ picks x2, x3 or\nx4 by the frame rate (FSR3). Output stays 1440P.",
-    "x4 runs (Generator FSR3): UNLOCK 120HZ picks x2, x3\nor x4 by the frame rate, 40→120 is x3. Output 1440P.",
+    "x4 at the next launch: UNLOCK 120HZ picks x2, x3 or\nx4 by the frame rate (FSR3, LSFG). Output stays 1440P.",
+    "x4 runs: UNLOCK 120HZ picks x2, x3 or x4 by the frame\nrate, 40→120 is x3. Output stays 1440P.",
     "x4 did not fit in memory this launch: x3 or x2 runs\n(the FSR4 log says why). It tries again next launch.",
     "Output 4K is x2 only. ON X4 holds Output at 1440P\nfrom the next launch: then x2, x3 or x4 (UNLOCK 120HZ)."};
 static const char *const MD_F5_X4_UNLOCK_HELP =
-    "x2, x3 or x4 by the frame rate (Generator FSR3): 60,\n40 or 30 real fps + 1, 2 or 3; 30 + 1 if x4 is late.";
+    "x2, x3 or x4 by the frame rate (FSR3, LSFG): 60, 40\nor 30 real fps + 1, 2 or 3; 30 + 1 if x4 is late.";
 static const char *const MD_GEN_HELP[3] = {
     "The game’s own motion vectors: the sharpest picture.\nThe character guard (Tuning) keeps the player clean.",
     "Lossless Scaling’s frame generation: the cleanest HUD\nand menus. Its flow scale (Tuning) sets its cost.",
@@ -607,6 +612,12 @@ static const char *const MD_GEN_NONE_HELP[3] = {
 /* F6f: the Multiplier row while the Generator row is on MOTION (x2 only) */
 static const char *const MD_FGMULT_X2_HELP =
     "MOTION is x2 only: 1 generated after each real frame.\nPick Generator FSR3 for DYNAMIC / X3 / X4.";
+/* issue 29: the same while LSFG has its x3 / x4 (md_state.f4t_mult) */
+static const char *const MD_FGMULT_X2_LSFG_HELP =
+    "MOTION is x2 only: 1 generated after each real frame.\nPick Generator FSR3 or LSFG for DYNAMIC / X3 / X4.";
+/* ... and the row's own help on LSFG (MD_IT's names FSR3) */
+static const char *const MD_FGMULT_LSFG_HELP =
+    "UNLOCK FG 120HZ, LSFG. DYNAMIC (beta): by frame rate.\nX3: 40 real fps, X4: 30. X2 / X3 / X4: its layout next launch.";
 #endif
 static const char *const MD_HUD_HELP[4] = {
     "The minimap and HUD from the real frame while they\nare seen, their rectangles kept sharp.",
@@ -694,7 +705,11 @@ struct md_state
     /* F4W S2: the generator this session runs (GEN_*), -1: none this session; MD_GEN_RUN_PICK: the row's pick (no
      * one-generator rule - the help and the Multiplier row as before F4W) */
     int gen_run = MD_GEN_RUN_PICK;
+    /* issue 29: LSFG is offered and carries DYNAMIC / X3 / X4 as FSR3 does - with one generator a session only (the
+     * legacy layout, where the Generator row switches live, sizes LSFG at x2) */
+    bool f4t_mult = false;
     bool gen_lean = false; /* F4W S3: an LSFG session without MOTION - LSFG's helps say real frames, not MOTION */
+    bool f4t_guard = false; /* issue 29: that session has the character Guard (menu.inc: g_fg_lguard) - its row shows */
     /* the VI-Patch page's cross-check (md_vp_builtin_set): the Game patches row (IT_FOV, IT_WSTORY, IT_OVERLAY) whose
      * change switched a VI-Patch pick off, and that row's help saying so; -1 none */
     int vp_note_item = -1;
@@ -844,13 +859,15 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
         }
         /* F6f (owner 12-12): DYNAMIC / X3 / X4 are FSR3's, so every value reads X2, greyed, while the Generator row is
          * on MOTION - a pick for the next launch too. F4W S2: while the generator this session runs is not FSR3 (with
-         * none running, the pick's) */
+         * none running, the pick's). Issue 29: LSFG's too (md_state.f4t_mult) */
+        else if (id == IT_FGMULT && md_gen_mult(s) == GEN_LSFG && s.f4t_mult)
+            it.help = MD_FGMULT_LSFG_HELP;
         else if (id == IT_FGMULT && md_gen_mult(s) != GEN_FSR3)
         {
             it.greyed = true;
             for (int j = 0; j < it.nvals && j < MD_MAX_VALS; j++)
                 it.vals[j] = "X2";
-            it.help = MD_FGMULT_X2_HELP;
+            it.help = s.f4t_mult ? MD_FGMULT_X2_LSFG_HELP : MD_FGMULT_X2_HELP;
         }
 #else
         else if (id == IT_GEN)
@@ -860,6 +877,8 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             it.help = MD_HUD_HELP[v >= 0 && v <= HUD_OTHER ? v : 0];
         else if (id == IT_MENUKEY) /* what the pick does and how to open the menu with it */
             it.help = MK_HELP[mk_valid(v)];
+        else if (id == IT_LANG)
+            it.help = MD_LANG_HELP[v == 1 && g_lang_bad ? 1 : 0];
         else if (id == IT_SAVE)
             it.help = s.save_help ? s.save_help : "";
         else if (id == IT_OUTPUT)
@@ -929,13 +948,13 @@ static void md_build_pages(const md_state &s)
     /* F5g: the Multiplier row under Frame gen - ten rows (MD_MAX_ITEMS) */
     /* WMENU3 L1 (owner 12-17: two colour rows confused players): no Color & contrast row - the
      * WindyFilm pages (Square) do the colour now. IT_COLOR stays an id (g_ival), on no page, its switches cleared */
-    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_F4FG, IT_FGMULT, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES};
+    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_F4FG, IT_FGMULT, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES, IT_LANG};
     /* F4 builds keep the Launch resolution row and its launch upscale (F4g) under it - v0.9's main dropped the row
      * (below); FSR4's launch pairs need it until a live render switch is known clean (F4r). Ten rows (MD_MAX_ITEMS) */
     static const int PATCHES[] = {IT_RES,     IT_F4LUP,  IT_OVERLAY, IT_BLUR, IT_SKIPINTRO,
                                   IT_WEATHER, IT_WSTORY, IT_FOV,     IT_AUTO, IT_XML};
 #else
-    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES}; /* WMENU3 L1 */
+    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES, IT_LANG}; /* WMENU3 L1 */
     /* no Launch resolution row (2026-12-04): the game launches at its own size and RENDER RESOLUTION (Upscaling)
      * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
      * away. /data/viceFx/ps5-fg-profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
@@ -950,8 +969,8 @@ static void md_build_pages(const md_state &s)
     if (gen != GEN_LSFG || s.hdr) /* MOTION, FSR3 and LSFG in HDR read the exact UI masks */
         tuning[n++] = IT_UIMASK;
     tuning[n++] = IT_SCENE;
-    if (gen == GEN_LSFG || (gen == GEN_MOTION && !s.hdr))
-        tuning[n++] = IT_GUARD;
+    if (gen == GEN_LSFG || (gen == GEN_MOTION && !s.hdr) || s.f4t_guard)
+        tuning[n++] = IT_GUARD; /* issue 29: beside FSR4 too, in SDR and HDR, while LSFG runs with it */
     if (gen == GEN_LSFG)
         tuning[n++] = IT_FLOW;
     if (gen == GEN_LSFG && s.hdr)
@@ -1802,24 +1821,44 @@ static const mf_glyph *md_glyph(int font, uint32_t cp)
             return &g_mf_glyphs[i];
     return nullptr;
 }
-/* a string's width: advances plus the letter spacing between them (one line) */
-static float md_text_w(int font, const char *s, float sp)
+/* a character of a line: the menu's own glyph, or the language pack's (menu_lang.h), whose size may be another one: *dy
+ * puts it on the font's baseline (DejaVu's ascender, 0.928 of its size) */
+static const mf_glyph *md_glyph_any(int font, uint32_t cp, float *dy)
 {
-    float w = 0.f;
+    *dy = 0.f;
+    const mf_glyph *g = md_glyph(font, cp);
+    int px = 0;
+    if (!g && (g = lang_glyph(g_mf_fonts[font].px, cp, &px)) != nullptr)
+        *dy = 0.928f * (float)(g_mf_fonts[font].px - px);
+    return g;
+}
+/* a line's width as it is written: advances plus the letter spacing between them */
+static float md_line_w(int font, const char *s, float sp)
+{
+    float w = 0.f, dy;
     int n = 0;
     while (*s && *s != '\n')
     {
-        const mf_glyph *g = md_glyph(font, md_utf8(s));
+        const mf_glyph *g = md_glyph_any(font, md_utf8(s), &dy);
         if (g)
             w += g->adv, n++;
     }
     return w + (n > 1 ? sp * (float)(n - 1) : 0.f);
 }
-/* s if it fits w px (one line, no letter spacing), else its start with "..." in out (cut between characters) */
+/* a string's width in the menu's language (one line) */
+static float md_text_w(int font, const char *s, float sp)
+{
+    char line[LANG_LINE];
+    return md_line_w(font, md_tr(s, line, sizeof(line)), sp);
+}
+/* s in the menu's language if it fits w px (one line, no letter spacing), else its start with "..." in out (cut between
+ * characters) */
 static const char *md_fit(int font, const char *s, float w, char *out, size_t cap)
 {
+    char line[LANG_LINE];
     if (md_text_w(font, s, 0.f) <= w)
-        return s;
+        return s; /* md_text puts it in the language again */
+    s = md_tr(s, line, sizeof(line));
     size_t n = strlen(s);
     while (n > 0)
     {
@@ -1830,7 +1869,7 @@ static const char *md_fit(int font, const char *s, float w, char *out, size_t ca
             continue;
         memcpy(out, s, n);
         memcpy(out + n, "...", 4);
-        if (md_text_w(font, out, 0.f) <= w)
+        if (md_line_w(font, out, 0.f) <= w)
             return out;
     }
     return "...";
@@ -1854,6 +1893,7 @@ enum
 static float g_md_text_a = 1.f; /* text opacity (md_stext's shadow) */
 static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rgb k, int style)
 {
+    const uint8_t *const bits = lang_bits(g, g_mf_bits);
     for (int j = 0; j < g->h; j++)
     {
         const int y = oy + g->yoff + j;
@@ -1869,23 +1909,28 @@ static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rg
             if (x < 0 || x >= g_md_cw)
                 continue;
             const uint32_t n = (uint32_t)(j * g->w + i);
-            const uint32_t v = (g_mf_bits[g->off + (n >> 1)] >> ((n & 1u) * 4u)) & 15u;
+            const uint32_t v = (bits[n >> 1] >> ((n & 1u) * 4u)) & 15u;
             if (v)
                 md_over(md_px(cv, x, y), kk, (float)v * (g_md_text_a / 15.f));
         }
     }
 }
-/* one line of text with its pen at (x, y) (left, ascender); returns the pen's end */
+/* one line of text, in the menu's language, with its pen at (x, y) (left, ascender); returns the pen's end */
 static float md_text(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, float sp, int style = MD_PLAIN)
 {
-    float pen = x;
+    char line[LANG_LINE];
+    const char *const from = s;
+    s = md_tr(s, line, sizeof(line));
+    LANG_DRAWN(from, s);
+    (void)from;
+    float pen = x, dy;
     while (*s && *s != '\n')
     {
-        const mf_glyph *g = md_glyph(font, md_utf8(s));
+        const mf_glyph *g = md_glyph_any(font, md_utf8(s), &dy);
         if (!g)
             continue;
         if (g->w)
-            md_glyph_blit(cv, g, (int)(pen + 0.5f), (int)(y + 0.5f), k, style);
+            md_glyph_blit(cv, g, (int)(pen + 0.5f), (int)(y + dy + 0.5f), k, style);
         pen += g->adv + sp;
     }
     return pen;
@@ -2260,7 +2305,7 @@ static void md_render(uint16_t *cv, const md_view &v)
 
     /* help (up to two lines), footer: credit with the X logo, what Circle does */
     {
-        const char *h = (v.sel >= 0 && v.sel < count && items[v.sel].help) ? items[v.sel].help : "";
+        const char *h = md_tr_help((v.sel >= 0 && v.sel < count && items[v.sel].help) ? items[v.sel].help : "");
         float y = MD_Y0 + (float)count * row_h + (count > 8 ? 14.f : 26.f); /* F4r: nine rows - clear of the footer */
         for (int line = 0; line < 2 && *h; line++, y += 36.f)
         {
@@ -2410,6 +2455,13 @@ static const char *const MD_VP_GROUP_ICON[VP_G_N] = {"◈", "◉", "✂", "▣",
 /* the help texts (each line within MD_W - 2 * MD_L = 848 px of MF_HELP: menu_test.cpp checks them) */
 static const char *const MD_VP_NOTFOUND_HELP =
     "Put VI-Patch's PPSA38500.xml in /data/viceFx/ps5-fg-patches/\nand launch the game again. github.com/ZiZc3/VI-Patch";
+/* on another game build its file for that version is needed (its entries are for one version each) */
+static const char *const MD_VP_NOTFOUND_HELP_0103 =
+    "Put VI-Patch's file for game version 01.003.001 in\n/data/viceFx/ps5-fg-patches/ and launch the game again.";
+static const char *md_vp_notfound_help(void)
+{
+    return g_gb == GB_0102 ? MD_VP_NOTFOUND_HELP : MD_VP_NOTFOUND_HELP_0103;
+}
 static const char *const MD_VP_ABOUT_HELP = /* the README has the whole credit line (THIET-KE-VIPATCH-MENU.md 5) */
     "With Criminal, HSgod, OverkillLabs3, Eizovoid, TaPiOn-,\nidarius, Kemerd, SoftCastleCode, Raul. This mod runs it.";
 static const char *const MD_VP_UNTESTED_HELP =
@@ -2867,7 +2919,7 @@ static const char *md_vp_entry_help(const md_vp &vp)
     static char h[2][224];
     static int set = 0;
     if (!vp.found)
-        return MD_VP_NOTFOUND_HELP;
+        return md_vp_notfound_help();
     int shown = 0;
     for (int i = 0; i < vp.n; i++)
         shown += !vp.e[i].hidden;
@@ -2928,7 +2980,7 @@ static void md_vp_build(md_vp &vp, int page)
         if (!vp.found)
         {
             md_item &it = row(MD_VPR_INFO, 0, "◈", "VI-Patch not found", 0, nullptr, 0, false);
-            it.info = true, it.help = MD_VP_NOTFOUND_HELP;
+            it.info = true, it.help = md_vp_notfound_help();
             g_md_xcount = n;
             return;
         }

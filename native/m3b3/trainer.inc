@@ -59,7 +59,7 @@ extern "C" void tr_ggt_c(void *ctx);
 extern "C" __attribute__((visibility("hidden"))) void tr_scriptcall_thunk(void);
 extern "C" __attribute__((visibility("hidden"))) void tr_ggt_entry(void);
 /* where the trampoline goes back to: script_call after the 17 bytes it ran */
-extern "C" __attribute__((used)) uint64_t tr_scriptcall_resume = GAME_BASE + TR_VA_SCRIPT_CALL + TR_SC_LEN;
+extern "C" __attribute__((used)) uint64_t tr_scriptcall_resume = GAME_BASE + GB(TR_VA_SCRIPT_CALL) + TR_SC_LEN;
 __asm__(".text\n"
         ".p2align 4\n"
         ".quad 0x314B4E5548545254\n" /* TR_THUNK_MAGIC */
@@ -116,7 +116,7 @@ static void tr_native(int n, uint64_t *args, uint64_t ret[2])
 {
     ret[0] = ret[1] = 0;
     tr_nctx c = {args, ret, TR_NATIVES[n].argc, TR_NATIVES[n].retc};
-    ((void (*)(tr_nctx *))(uintptr_t)(GAME_BASE + TR_NATIVES[n].va))(&c);
+    ((void (*)(tr_nctx *))(uintptr_t)(GAME_BASE + GB(TR_NATIVES[n].va)))(&c);
     g_tr_ncalls[n]++;
 }
 static inline uint64_t tr_f(float f) /* a float in a cell's low 32 bits */
@@ -377,7 +377,7 @@ static bool tr_player_pos(const uint64_t ped[2], float *x, float *y, float *z, f
 static volatile int32_t g_tr_wx_ours = -1;
 static inline volatile int32_t *tr_wx_word(void)
 {
-    return (volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_SCRIPT);
+    return (volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_SCRIPT));
 }
 /* let our own persist type go: -1 in the word, under the weather lock, only while it is still ours. What the game's
  * release does (0x14f2b0a) when the forecast has the type; a transition CLEAR_WEATHER_TYPE_PERSIST started stays. The
@@ -386,12 +386,12 @@ static bool tr_wx_let_go(int32_t ours)
 {
     if (ours < 0 || !g_tr_shared.season_ok)
         return false;
-    void *const lock = (void *)(uintptr_t)(GAME_BASE + TR_VA_WX_LOCK);
-    ((void (*)(void *))(uintptr_t)(GAME_BASE + TR_VA_LOCK_FN))(lock);
+    void *const lock = (void *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_LOCK));
+    ((void (*)(void *))(uintptr_t)(GAME_BASE + GB(TR_VA_LOCK_FN)))(lock);
     const bool ok = *tr_wx_word() == ours;
     if (ok)
         *tr_wx_word() = -1;
-    ((void (*)(void *))(uintptr_t)(GAME_BASE + TR_VA_UNLOCK_FN))(lock);
+    ((void (*)(void *))(uintptr_t)(GAME_BASE + GB(TR_VA_UNLOCK_FN)))(lock);
     return ok;
 }
 
@@ -439,11 +439,11 @@ enum
 };
 static inline volatile uint32_t *tr_rain_amount_word(void)
 {
-    return (volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_RAIN_AMOUNT);
+    return (volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_RAIN_AMOUNT));
 }
 static inline volatile int32_t *tr_rain_force_word(void)
 {
-    return (volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_RAIN_MOD_FORCE);
+    return (volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_RAIN_MOD_FORCE));
 }
 static inline float tr_u2f(uint32_t u)
 {
@@ -463,7 +463,7 @@ static int tr_rain_put_back(float *amt_found, int32_t *mod_found)
     const bool aok = __atomic_compare_exchange_n(tr_rain_amount_word(), &a, (uint32_t)tr_f(g_tr_rain_amt_was), false,
                                                  __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     uint32_t f = (uint32_t)tr_f(g_tr_rain_amt);
-    __atomic_compare_exchange_n((volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_RAIN_FREEZE), &f,
+    __atomic_compare_exchange_n((volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_RAIN_FREEZE)), &f,
                                 (uint32_t)tr_f(g_tr_rain_amt_was), false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     *amt_found = tr_u2f(a), *mod_found = m;
     return (mok ? 1 : 0) + (aok ? 2 : 0);
@@ -496,12 +496,12 @@ static int tr_rain_why_now(int32_t *mod)
     const int32_t idx = __atomic_load_n(&g_tr_rmod_idx, __ATOMIC_ACQUIRE);
     if (idx < 0)
         return TR_RAIN_NO_MOD;
-    const uint64_t list = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_MODS);
-    const uint32_t n = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_MODS_N);
+    const uint64_t list = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_MODS));
+    const uint32_t n = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_MODS_N));
     if (list != g_tr_rmod_list || n != g_tr_rmod_n || (uint32_t)idx >= n ||
         *(volatile uint32_t *)(uintptr_t)(list + (uint64_t)idx * TR_TC_MOD_STRIDE) != TR_TC_MOD_RAIN)
         return TR_RAIN_NO_MOD;
-    const uint64_t sp = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_STATE_PTR);
+    const uint64_t sp = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_STATE_PTR));
     if (!sp || sp != g_tr_state_ptr)
         return TR_RAIN_NO_STATE;
     *mod = idx;
@@ -532,8 +532,8 @@ static int tr_rain_write(int32_t mod, float amount)
 /* the type table, read on the tick under the weather lock (the native reads the same): a hash's index, -1 none */
 static int32_t tr_wx_find(uint32_t h, float *rain)
 {
-    const uint32_t nt = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_NTYPES);
-    const uint64_t tab = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_TYPES);
+    const uint32_t nt = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_NTYPES));
+    const uint64_t tab = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_TYPES));
     if (!tab || nt > 1024u)
         return -1;
     for (uint32_t i = 0; i < nt; i++)
@@ -613,8 +613,8 @@ static void tr_run(const tr_cmd &c, const uint64_t ped[2], uint64_t t0)
     {
     case TR_OP_HOUR:
     {
-        const int h = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_HOUR);
-        const int m = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_MINUTE);
+        const int h = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_HOUR));
+        const int m = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_MINUTE));
         const int nh = tr_hour_step(h, c.a);
         a[0] = (uint32_t)nh, a[1] = (uint32_t)(m >= 0 && m < 60 ? m : 0), a[2] = 0, a[3] = 0; /* SET_CLOCK_TIME(h, m, 0, 0) */
         tr_native(TR_N_SET_CLOCK_TIME, a, r);
@@ -646,8 +646,8 @@ static void tr_run(const tr_cmd &c, const uint64_t ped[2], uint64_t t0)
         bool direct = false;
         if (g_tr_shared.season_ok)
         {
-            void *const lock = (void *)(uintptr_t)(GAME_BASE + TR_VA_WX_LOCK);
-            ((void (*)(void *))(uintptr_t)(GAME_BASE + TR_VA_LOCK_FN))(lock);
+            void *const lock = (void *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_LOCK));
+            ((void (*)(void *))(uintptr_t)(GAME_BASE + GB(TR_VA_LOCK_FN)))(lock);
             {
                 tr_rain_guard g;
                 tr_rain_restore_ev(TR_RAIN_BY_ROW);
@@ -666,9 +666,9 @@ static void tr_run(const tr_cmd &c, const uint64_t ped[2], uint64_t t0)
                     h = plan == TR_RAIN_PLAN_OWN ? TR_WEATHER_HASH[as] : tr_joaat(TR_WX_FALLBACK[c.a]);
                 }
             }
-            volatile uint32_t *const pn = (volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_REMAP_N);
+            volatile uint32_t *const pn = (volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_REMAP_N));
             const uint32_t n = *pn;
-            const uint32_t *const pairs = (const uint32_t *)(uintptr_t)*(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_REMAP);
+            const uint32_t *const pairs = (const uint32_t *)(uintptr_t)*(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_REMAP));
             if (n <= TR_WX_REMAP_MAX)
             {
                 named = tr_wx_find(h, &named_rain);
@@ -704,7 +704,7 @@ static void tr_run(const tr_cmd &c, const uint64_t ped[2], uint64_t t0)
                     wrote = false;
                 }
             }
-            ((void (*)(void *))(uintptr_t)(GAME_BASE + TR_VA_UNLOCK_FN))(lock);
+            ((void (*)(void *))(uintptr_t)(GAME_BASE + GB(TR_VA_UNLOCK_FN)))(lock);
         }
         else
         {
@@ -777,8 +777,8 @@ static void tr_run(const tr_cmd &c, const uint64_t ped[2], uint64_t t0)
     {
         if (c.a <= TR_SEASON_GAME || c.a >= TR_NSEASON || !g_tr_shared.season_ok)
             break;
-        const uint8_t ovr = *(volatile uint8_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_OVR);
-        const int32_t force = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_FORCE);
+        const uint8_t ovr = *(volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_OVR));
+        const int32_t force = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_FORCE));
         const int32_t script = *tr_wx_word();
         /* ViceTuner's three words, except the persist type our own Weather left: the season is set under it and our
          * weather stays on top (tr4run2: letting it go turned the sky sunny at once - the season's cycle walks its
@@ -789,10 +789,10 @@ static void tr_run(const tr_cmd &c, const uint64_t ped[2], uint64_t t0)
             tr_ev_push(TR_EV_SEASON, c.a, 0, script, (float)ovr, (float)force);
             break;
         }
-        void *const lock = (void *)(uintptr_t)(GAME_BASE + TR_VA_WX_LOCK);
-        ((void (*)(void *))(uintptr_t)(GAME_BASE + TR_VA_LOCK_FN))(lock);
-        ((void (*)(uint32_t, uint32_t))(uintptr_t)(GAME_BASE + TR_VA_SEASON_SET))(TR_SEASON_SET[c.a], TR_SEASON_CYC[c.a]);
-        ((void (*)(void *))(uintptr_t)(GAME_BASE + TR_VA_UNLOCK_FN))(lock);
+        void *const lock = (void *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_LOCK));
+        ((void (*)(void *))(uintptr_t)(GAME_BASE + GB(TR_VA_LOCK_FN)))(lock);
+        ((void (*)(uint32_t, uint32_t))(uintptr_t)(GAME_BASE + GB(TR_VA_SEASON_SET)))(TR_SEASON_SET[c.a], TR_SEASON_CYC[c.a]);
+        ((void (*)(void *))(uintptr_t)(GAME_BASE + GB(TR_VA_UNLOCK_FN)))(lock);
         tr_ev_push(TR_EV_SEASON, c.a, hold == TR_HOLD_OURS ? 2 : 1, script);
         break;
     }
@@ -877,9 +877,9 @@ static void tr_spawn_caller(void)
     if (!__atomic_compare_exchange_n(&g_tr_spawn_go, &k, TR_SPAWN_TAKEN, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
         return; /* another pad-read thread, or the tick's take-back, was first */
     if (g_tr_spawn_keep)
-        __atomic_or_fetch((volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_SPAWN_WORD), TR_SPAWN_NONE, __ATOMIC_SEQ_CST);
+        __atomic_or_fetch((volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_SPAWN_WORD)), TR_SPAWN_NONE, __ATOMIC_SEQ_CST);
     const uint64_t t0 = tsc();
-    ((void (*)(uint64_t))(uintptr_t)(GAME_BASE + TR_VA_SPAWN_FN))(k);
+    ((void (*)(uint64_t))(uintptr_t)(GAME_BASE + GB(TR_VA_SPAWN_FN)))(k);
     g_tr_spawn_call_ns = TSC_NS(t0, tsc());
     __atomic_store_n(&g_tr_spawn_go, TR_SPAWN_DONE, __ATOMIC_RELEASE);
 }
@@ -1126,7 +1126,7 @@ static void tr_holds_tick(const uint64_t ped[2])
 static void tr_tick_body(uint64_t t0)
 {
     /* (3) the story guard: the object the worker checked, its words read again now */
-    const uint64_t obj = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_MODE_PTR);
+    const uint64_t obj = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_MODE_PTR));
     if (!obj || obj != g_tr_obj_ok || g_tr_latched)
         return;
     const uint32_t cur = *(volatile uint32_t *)(uintptr_t)(obj + TR_MODE_CUR_OFF);
@@ -1192,7 +1192,7 @@ static void tr_tick_body(uint64_t t0)
 /* (1) once a game frame (the frame counter moved), (2) on one thread at a time */
 extern "C" __attribute__((used)) void tr_tick(void)
 {
-    const int32_t fc = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_FRAME);
+    const int32_t fc = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_FRAME));
     if (fc == g_tr_frame)
         return;
     if (__atomic_exchange_n(&g_tr_busy, 1, __ATOMIC_ACQUIRE))
@@ -1217,7 +1217,7 @@ extern "C" __attribute__((used)) void tr_ggt_c(void *ctx)
     tr_nctx *c = (tr_nctx *)ctx;
     if (c->argc < 0)
         *c->args = TR_GGT_ID;
-    *c->ret = (uint64_t)(int64_t) * (volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_TIMER);
+    *c->ret = (uint64_t)(int64_t) * (volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TIMER));
     tr_tick();
 }
 
@@ -1332,8 +1332,8 @@ static void tr_guard(uint64_t now)
     uint64_t obj = 0;
     uint32_t cur = 0, req = 0;
     int m = TR_MODE_NOOBJ;
-    if (mgg_readable(GAME_BASE + TR_VA_MODE_PTR, 8))
-        obj = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_MODE_PTR);
+    if (mgg_readable(GAME_BASE + GB(TR_VA_MODE_PTR), 8))
+        obj = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_MODE_PTR));
     if (obj && mgg_readable(obj + TR_MODE_CUR_OFF, 12))
     {
         cur = *(volatile uint32_t *)(uintptr_t)(obj + TR_MODE_CUR_OFF);
@@ -1352,7 +1352,7 @@ static void tr_guard(uint64_t now)
     g_tr_story = m == TR_MODE_STORY && !g_tr_latched;
     static int32_t fc_seen = 0;
     static uint64_t fc_t = 0;
-    const int32_t fc = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_FRAME);
+    const int32_t fc = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_FRAME));
     if (fc != fc_seen || !fc_t)
         fc_seen = fc, fc_t = now;
     g_tr_running = TSC_NS(fc_t, now) < 1000000000ull;
@@ -1377,11 +1377,11 @@ static bool tr_wx_words(void)
     if (!checked)
     {
         checked = 1;
-        g_tr_wx_ok = mgg_readable(GAME_BASE + TR_VA_WX_NTYPES, 0x40) && mgg_readable(GAME_BASE + TR_VA_WX_PREV, 0x80) &&
-                     mgg_readable(GAME_BASE + TR_VA_TC_RAIN_MOD, 4) &&
-                     mgg_readable(GAME_BASE + TR_VA_TC_FRAME, TR_TC_NVARS * 4u) &&
-                     mgg_readable(GAME_BASE + TR_VA_TC_RAIN_STR, TR_VA_RAIN_MOD_FORCE + 4u - TR_VA_TC_RAIN_STR) &&
-                     mgg_readable(GAME_BASE + TR_VA_TC_STATE_PTR, 8);
+        g_tr_wx_ok = mgg_readable(GAME_BASE + GB(TR_VA_WX_NTYPES), 0x40) && mgg_readable(GAME_BASE + GB(TR_VA_WX_PREV), 0x80) &&
+                     mgg_readable(GAME_BASE + GB(TR_VA_TC_RAIN_MOD), 4) &&
+                     mgg_readable(GAME_BASE + GB(TR_VA_TC_FRAME), (tc_lay_now()->vars + 1u) * 4u) &&
+                     mgg_readable(GAME_BASE + GB(TR_VA_TC_RAIN_STR), TR_VA_RAIN_MOD_FORCE + 4u - TR_VA_TC_RAIN_STR) &&
+                     mgg_readable(GAME_BASE + GB(TR_VA_TC_STATE_PTR), 8);
         if (!g_tr_wx_ok)
             flog(TR_LOG, "trainer: the weather words are not readable: no weather report\n");
     }
@@ -1402,10 +1402,10 @@ static const char *tr_wx_name(uint32_t h)
 /* a type's hash and its own rain value (-1 when not readable); false when the index is not a type */
 static bool tr_wx_type(int32_t idx, uint32_t *hash, float *rain)
 {
-    const uint32_t nt = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_NTYPES);
+    const uint32_t nt = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_NTYPES));
     if (idx < 0 || (uint32_t)idx >= nt || nt > 1024u)
         return false;
-    const uint64_t tab = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_TYPES);
+    const uint64_t tab = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_TYPES));
     const uint64_t e = tab + (uint64_t)idx * TR_WX_TYPE_STRIDE;
     if (!tab || !mgg_readable(e, TR_WX_TYPE_STRIDE))
         return false;
@@ -1445,13 +1445,13 @@ static void tr_wx_report(int secs)
 {
     if (!tr_wx_words())
         return;
-    const int32_t prev = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_PREV);
-    const int32_t next = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_NEXT);
-    const float interp = *(volatile float *)(uintptr_t)(GAME_BASE + TR_VA_WX_INTERP);
-    const float rain = *(volatile float *)(uintptr_t)(GAME_BASE + TR_VA_WX_RAIN);
-    const int32_t mod = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_RAIN_MOD);
-    const uint8_t ovr = *(volatile uint8_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_OVR);
-    const int32_t force = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_FORCE);
+    const int32_t prev = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_PREV));
+    const int32_t next = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_NEXT));
+    const float interp = *(volatile float *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_INTERP));
+    const float rain = *(volatile float *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_RAIN));
+    const int32_t mod = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_RAIN_MOD));
+    const uint8_t ovr = *(volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_OVR));
+    const int32_t force = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_FORCE));
     const int32_t script = *tr_wx_word();
     const int32_t ours = g_tr_wx_ours;
     uint32_t cyc = 0;
@@ -1462,8 +1462,8 @@ static void tr_wx_report(int secs)
             season = k;
     static const char *const HOLD[3] = {"none: the season's cycle runs", "OURS (the Weather row's)",
                                         "THE GAME'S (a mission or story script)"};
-    const volatile float *const fr = (const volatile float *)(uintptr_t)(GAME_BASE + TR_VA_TC_FRAME);
-    const float slot = *(volatile float *)(uintptr_t)(GAME_BASE + TR_VA_TC_RAIN_STR);
+    const volatile float *const fr = (const volatile float *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_FRAME));
+    const float slot = *(volatile float *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_RAIN_STR));
     const float amt = tr_u2f(*tr_rain_amount_word());
     const int32_t fmod = *tr_rain_force_word();
     const bool rain_ours = __atomic_load_n(&g_tr_rain_on, __ATOMIC_ACQUIRE) != 0;
@@ -1473,9 +1473,9 @@ static void tr_wx_report(int secs)
                  "%.2f; rain slot %.2f (weight x amount); rain words: amount %.2f, forced index %d (%s); hold %s (persist "
                  "%d, ours %d, override %u, forced %d); cycle %s%#x%s%s\n",
          secs, g_tr_wx_rep_what, tr_wx_type_txt(prev, pa, sizeof(pa)), tr_wx_type_txt(next, pb, sizeof(pb)),
-         (double)interp, (double)rain, (int)mod, (double)fr[TR_TC_VAR_RAIN], (double)fr[TR_TC_VAR_FLOOR],
-         (double)fr[TR_TC_VAR_BLOCK_A], (double)fr[TR_TC_VAR_BLOCK_B], (double)fr[TR_TC_VAR_PLACE],
-         (double)fr[TR_TC_VAR_WEIGHT], (double)fr[TR_TC_VAR_LANE_Y], (double)slot, (double)amt, (int)fmod,
+         (double)interp, (double)rain, (int)mod, (double)fr[tc_var_now(TR_TC_VAR_RAIN)], (double)fr[tc_var_now(TR_TC_VAR_FLOOR)],
+         (double)fr[tc_var_now(TR_TC_VAR_BLOCK_A)], (double)fr[tc_var_now(TR_TC_VAR_BLOCK_B)], (double)fr[tc_var_now(TR_TC_VAR_PLACE)],
+         (double)fr[tc_var_now(TR_TC_VAR_WEIGHT)], (double)fr[tc_var_now(TR_TC_VAR_LANE_Y)], (double)slot, (double)amt, (int)fmod,
          rain_ours ? "ours" : amt < 0.f && fmod < 0 ? "the game's own, none" : "NOT ours: the game's",
          HOLD[tr_wx_hold(ovr, force, script, ours)], (int)script, (int)ours, (unsigned)ovr, (int)force,
          known ? "" : "(not readable) ", (unsigned)cyc, season ? " = season " : "", season ? TR_SEASON_NAMES[season] : "");
@@ -1489,7 +1489,7 @@ static void tr_wx_report(int secs)
         const bool q = tr_queue(tr_cmd{TR_OP_WEATHER, row, 1.f, 0, 0, 0, 0});
         flog(TR_LOG, "trainer: %s's own entry stays dry with the rain words set (rain slot %.2f = weight %.2f x amount "
                      "%.2f; level %.2f): from now on %s goes to %s with the same words%s\n",
-             TR_WEATHER_NAMES[row], (double)slot, (double)fr[TR_TC_VAR_WEIGHT], (double)amt, (double)rain,
+             TR_WEATHER_NAMES[row], (double)slot, (double)fr[tc_var_now(TR_TC_VAR_WEIGHT)], (double)amt, (double)rain,
              TR_WEATHER_NAMES[row], TR_WX_FALLBACK[row], q ? "; pressed again for you now" : "; the queue is full: press it again");
     }
 }
@@ -1501,7 +1501,7 @@ static void tr_wx_types_line(void)
         return;
     static uint32_t hs[1024];
     static float rs[1024];
-    const uint32_t nt0 = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_NTYPES);
+    const uint32_t nt0 = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_NTYPES));
     const uint32_t nt = nt0 < 1024u ? nt0 : 1024u;
     for (uint32_t i = 0; i < nt; i++)
         if (!tr_wx_type((int32_t)i, &hs[i], &rs[i]))
@@ -1512,8 +1512,8 @@ static void tr_wx_types_line(void)
                 return (int32_t)i;
         return (int32_t)-1;
     };
-    const uint32_t np = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_REMAP_N);
-    const uint64_t pp = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_REMAP);
+    const uint32_t np = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_REMAP_N));
+    const uint64_t pp = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_REMAP));
     const bool pairs_ok = np <= TR_WX_REMAP_MAX && (np == 0 || (pp && mgg_readable(pp, (uint64_t)np * 8u)));
     char buf[900];
     int n = snprintf(buf, sizeof(buf), "trainer: weather types %u, the game's pairs %u%s; each row: its own entry -> "
@@ -1595,9 +1595,9 @@ static void tr_rain_log(int kind, int b, int32_t c, float x, float y, float z, f
  * With ready_line: the line READY logs (the index, the words, whether the rain rows may write them). */
 static void tr_rain_scan(bool ready_line)
 {
-    const uint32_t n = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_MODS_N);
-    const uint64_t list = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_MODS);
-    const uint64_t sp = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_TC_STATE_PTR);
+    const uint32_t n = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_MODS_N));
+    const uint64_t list = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_MODS));
+    const uint64_t sp = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_TC_STATE_PTR));
     static uint64_t seen_list = 1, seen_sp = 1;
     static uint32_t seen_n = 0xFFFFFFFFu;
     static int moves = 0;
@@ -1617,7 +1617,7 @@ static void tr_rain_scan(bool ready_line)
         const int32_t state = g_tr_state_ptr ? *(volatile int32_t *)(uintptr_t)g_tr_state_ptr : 0;
         const float amt = tr_u2f(*tr_rain_amount_word());
         const int32_t force = *tr_rain_force_word();
-        const float fz = *(volatile float *)(uintptr_t)(GAME_BASE + TR_VA_RAIN_FREEZE);
+        const float fz = *(volatile float *)(uintptr_t)(GAME_BASE + GB(TR_VA_RAIN_FREEZE));
         const int why = g_tr_state_ptr ? tr_rain_free(idx, amt, force, state) : TR_RAIN_NO_STATE;
         flog(TR_LOG, "trainer: rain: the time-cycle modifier list has %u entries at %#llx; the rain modifier %#x is entry "
                      "%d (the reports' \"time-cycle rain modifier\": one index for the whole game, not a field of the "
@@ -1974,12 +1974,12 @@ static void tr_drain(void)
 /* the active weather cycle's hash (ViceTuner's walk, every step's memory checked first); false when not readable */
 static bool tr_season_cycle(uint32_t *cyc)
 {
-    if (!mgg_readable(GAME_BASE + TR_VA_CYC_ARR0, 0x18))
+    if (!mgg_readable(GAME_BASE + GB(TR_VA_CYC_ARR0), 0x18))
         return false;
-    const uint64_t arr0 = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TR_VA_CYC_ARR0);
-    const uint16_t cnt0 = *(volatile uint16_t *)(uintptr_t)(GAME_BASE + TR_VA_CYC_CNT0);
-    const uint32_t idx0 = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_CYC_IDX0);
-    const uint32_t idx1 = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + TR_VA_CYC_IDX1);
+    const uint64_t arr0 = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_CYC_ARR0));
+    const uint16_t cnt0 = *(volatile uint16_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_CYC_CNT0));
+    const uint32_t idx0 = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_CYC_IDX0));
+    const uint32_t idx1 = *(volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_CYC_IDX1));
     const uint64_t e0 = tr_cycle_elem0(arr0, idx0, cnt0);
     if (!e0 || !mgg_readable(e0, 24))
         return false;
@@ -2040,15 +2040,15 @@ static void tr_poll(void)
     if (first)
     {
         first = false;
-        g_tr_words_ok = mgg_readable(GAME_BASE + TR_VA_HOUR, 16) && mgg_readable(GAME_BASE + TR_VA_PAUSE, 1) &&
-                        mgg_readable(GAME_BASE + TR_VA_FRAME, 4);
+        g_tr_words_ok = mgg_readable(GAME_BASE + GB(TR_VA_HOUR), 16) && mgg_readable(GAME_BASE + GB(TR_VA_PAUSE), 1) &&
+                        mgg_readable(GAME_BASE + GB(TR_VA_FRAME), 4);
     }
     if (!words_logged && g_tr_words_ok)
     {
         words_logged = true;
         flog(TR_LOG, "trainer: the clock words are readable (%02d:%02d:%02d, pause byte %u)\n",
-             *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_HOUR), *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_MINUTE),
-             *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_SECOND), *(volatile uint8_t *)(uintptr_t)(GAME_BASE + TR_VA_PAUSE));
+             *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_HOUR)), *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_MINUTE)),
+             *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_SECOND)), *(volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_PAUSE)));
     }
     if (g_tr_words_ok)
         tr_guard(now);
@@ -2136,8 +2136,8 @@ static void tr_poll(void)
             types_logged = true, tr_rain_scan(true), tr_wx_types_line();
         else
             tr_rain_scan(false);
-        const uint8_t ovr = *(volatile uint8_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_OVR);
-        const int32_t force = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_WX_FORCE);
+        const uint8_t ovr = *(volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_OVR));
+        const int32_t force = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_WX_FORCE));
         const int32_t word = *tr_wx_word();
         /* our rain words follow the persist type they were written for */
         if (__atomic_load_n(&g_tr_rain_on, __ATOMIC_ACQUIRE) && word != g_tr_rain_for)
@@ -2173,7 +2173,7 @@ static void tr_poll(void)
     const int dh = __atomic_exchange_n(&g_tr_req_hour, 0, __ATOMIC_ACQ_REL);
     if (dh)
     {
-        volatile int32_t *const hw = (volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_HOUR);
+        volatile int32_t *const hw = (volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_HOUR));
         const int h = hw[0], m = hw[1];
         if (!step1)
             flog(TR_LOG, "clock: not changed (%s)\n", !g_tr_story ? "not story mode" : "the game is paused or loading");
@@ -2183,7 +2183,7 @@ static void tr_poll(void)
             if (!tr_queue(c))
                 flog(TR_LOG, "clock: the command queue is full\n");
         }
-        else if (!tr_writable(GAME_BASE + TR_VA_HOUR, 4) || h < 0 || h > 23)
+        else if (!tr_writable(GAME_BASE + GB(TR_VA_HOUR), 4) || h < 0 || h > 23)
             flog(TR_LOG, "clock: the hour word is not writable or not an hour (%d): not changed\n", h);
         else
         {
@@ -2196,8 +2196,8 @@ static void tr_poll(void)
     const int fw = g_tr_freeze_want;
     if (fw != g_tr_freeze_applied)
     {
-        volatile uint8_t *const pb = (volatile uint8_t *)(uintptr_t)(GAME_BASE + TR_VA_PAUSE);
-        if (fw && (!step1 || !tr_writable(GAME_BASE + TR_VA_PAUSE, 1)))
+        volatile uint8_t *const pb = (volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_PAUSE));
+        if (fw && (!step1 || !tr_writable(GAME_BASE + GB(TR_VA_PAUSE), 1)))
         {
             flog(TR_LOG, "freeze: not now (%s)\n", !g_tr_story ? "not story mode" : !g_tr_running ? "the game is paused or loading" : "the byte is not writable");
             g_tr_freeze_want = 0, g_menu_change++;
@@ -2212,7 +2212,7 @@ static void tr_poll(void)
         else
         {
             const unsigned was = *pb;
-            if (tr_writable(GAME_BASE + TR_VA_PAUSE, 1))
+            if (tr_writable(GAME_BASE + GB(TR_VA_PAUSE), 1))
                 *pb = (uint8_t)g_tr_freeze_saved;
             g_tr_freeze_applied = 0;
             flog(TR_LOG, "freeze: byte %u -> %u\n", was, (unsigned)g_tr_freeze_saved);
@@ -2427,8 +2427,8 @@ static void tr_poll(void)
     s.in_veh = g_tr_in_veh;
     s.light_shown = tc_row_shown() ? 1 : 0, s.light_val = tc_row_val(), s.light_rs = tc_row_rs(); /* tclight.inc */
     {
-        const int h = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_HOUR);
-        const int m = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TR_VA_MINUTE);
+        const int h = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_HOUR));
+        const int m = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TR_VA_MINUTE));
         char t[8];
         if (h >= 0 && h < 24 && m >= 0 && m < 60)
             snprintf(t, sizeof(t), "%02d.%02d", h, m);

@@ -50,7 +50,7 @@ static void wf_cg_take(int rows[5], uint32_t *ask, int *base, uint32_t *boot)
 /* the car gloss rows file as last written (wf_poll): the five, the mode, Car preset's base; -2 never (one write) */
 static int g_cg_written[7] = {-2, -2, -2, -2, -2, -2, -2};
 
-#define MENU_PAD_GOT (GAME_BASE + 0xa3ea780ull) /* scePadReadState */
+#define MENU_PAD_GOT (GAME_BASE + GB(0xa3ea780ull)) /* scePadReadState */
 #define MB_OPTIONS 0x8u
 #define MB_UP 0x10u
 #define MB_RIGHT 0x20u
@@ -1245,11 +1245,11 @@ static bool mgg_readable(uint64_t p, uint64_t n)
 /* the page tail after the image's bss: mapped while the game runs */
 static uint32_t mgg_word(uint32_t va)
 {
-    return *(const volatile uint32_t *)(uintptr_t)(GAME_BASE + va);
+    return *(const volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(va));
 }
 static uint64_t mgg_qword(uint32_t va)
 {
-    return *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + va);
+    return *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(va));
 }
 /* /data/viceFx/ps5-fg-seriess-skip.txt as seriess.inc reads it: one member name a line (the next launch's plan uses it) */
 static ss_bits mgg_skip_read(void)
@@ -1328,12 +1328,12 @@ static void mgg_read_live(md_gg_live &l)
     else
         l.mask = ss_bits_from_u64(mgg_qword(SS_SLOT_MASK));
     const uint32_t tva = mgg_word(SS_SLOT_TAB);
-    if (tva >= SS_TAB_LO && (uint64_t)tva + tlen <= SS_TAB_HI && mgg_readable(GAME_BASE + tva, tlen))
+    if (tva >= SS_TAB_LO && (uint64_t)tva + tlen <= SS_TAB_HI && mgg_readable(GAME_BASE + GB(tva), tlen))
     {
         l.tab_ok = true;
         for (uint32_t i = 0; i < nrows; i++)
         {
-            const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)(GAME_BASE + tva + i * SS_ROW_LEN);
+            const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(tva) + i * SS_ROW_LEN);
             const uint8_t bit = p[3];
             if (bit < nrows)
                 l.tab_kind[bit] = p[2],
@@ -1508,6 +1508,8 @@ static void menu_refresh(void)
     s.f4t_gen = f4t_menu_gen();   /* F4t */
     s.gen_run = f4o_menu_run();   /* F4W S2: one generator a session - the row's pick != this: at the next launch */
     s.gen_lean = f4o_menu_lean(); /* F4W S3: LSFG's helps without MOTION */
+    s.f4t_guard = g_fg_lguard;    /* issue 29: LSFG's Guard is built this session (mvfg.inc) */
+    s.f4t_mult = s.f4t_gen >= 0 && !g_f4o_live; /* issue 29: LSFG has x3 / x4 (f5_pick.h f5_tier_w: not the legacy layout) */
 #endif
     /* the VI-Patch page: the built-in rows' code on now (its room), a Game patches row whose change switched a pick
      * off (its help says so), R7 on the Game graphics page */
@@ -1843,7 +1845,7 @@ static void fov_live(void)
     /* live + 8 only once the lens's own view set it or puts it back: with the row OFF the word is never touched */
     const bool fp_write = wfp != 0u || g_lv_said_fp != 0;
     g_lv_said = (int)want, g_lv_said_fp = (int)wfp;
-    const uint64_t at_launch = GAME_BASE + MD_FOV_VA_LAUNCH, at_live = GAME_BASE + MD_FOV_VA_LIVE;
+    const uint64_t at_launch = GAME_BASE + GB(MD_FOV_VA_LAUNCH), at_live = GAME_BASE + GB(MD_FOV_VA_LIVE);
     const uint32_t launch = mgg_readable(at_launch, 4) ? *(const volatile uint32_t *)(uintptr_t)at_launch : 0u;
     char what[112];
     if (wlv_applies(row, cine, lpct))
@@ -1882,7 +1884,7 @@ static void fov_live(void)
  * view code went in at launch (md_fov_live), else 100 - for the FSR4 block (g_wf_live_fovpct); the worker, each poll */
 static void wfx_fov_publish(void)
 {
-    const uint64_t at_launch = GAME_BASE + MD_FOV_VA_LAUNCH;
+    const uint64_t at_launch = GAME_BASE + GB(MD_FOV_VA_LAUNCH);
     const uint32_t launch = mgg_readable(at_launch, 4) ? *(const volatile uint32_t *)(uintptr_t)at_launch : 0u;
     uint32_t word = 100u;
     if (!md_fov_live(g_ival[IT_FOV], launch, &word))
@@ -1922,6 +1924,7 @@ static void menu_read_values(void)
     /* the Menu button (menu_key.h): one switch a value; none, or a mix set by hand, is L1+R1+TOUCH */
     g_ival[IT_MENUKEY] = mk_from_switches([](const char *name, void *) { return flag_on(name) ? 1 : 0; }, nullptr,
                                           &g_mk_mixed);
+    g_ival[IT_LANG] = flag_on("lang-zh") ? 1 : 0; /* ENGLISH unless picked; lang_step follows it */
     /* F5f: the custom fan (fan_switch.h: the lowest threshold there wins; none = AUTO) */
     g_ival[IT_FAN] = fan_from_switches([](const char *name, void *) { return flag_on(name) ? 1 : 0; }, nullptr);
 #if G6_FSR4_F4
@@ -2059,6 +2062,7 @@ static void menu_write_switches(void)
             flag_set(MK_SWITCHES[k], mk == k);
         g_mk_mixed = false;
     }
+    flag_set("lang-zh", g_ival[IT_LANG] == 1);
     for (int i = 1; i < FAN_NVALS; i++) /* F5f: one at a time; the payload / launcher reads them every 2 s */
     {
         char fsw[16];
@@ -2145,11 +2149,14 @@ static void menu_write_switches(void)
     flag_set("launch-upscale", g_ival[IT_F4LUP] == 1);
     /* F6f (owner 12-12: Frame gen ON X3 and Multiplier X3 were two rows for one wish): Multiplier X3 / X4 with Frame
      * gen ON asks for the x3 / x4 layout itself - the Frame gen row raised to ON X3 / ON X4, at the next launch as
-     * that row always was. FSR3 only (the Multiplier row is greyed at X2 on MOTION). F6g (the row reads OFF / ON
+     * that row always was. FSR3 (the Multiplier row is greyed at X2 on MOTION) and, issue 29, LSFG where it is a session's
+     * one generator (md_state.f4t_mult's rule). F6g (the row reads OFF / ON
      * now, so nothing else takes the layout down): X2 asks for the x2 layout, unless Mode 40->120 (x3); DYNAMIC leaves
      * it - md_f4fg_layout (menu_draw.h, host-tested) */
-    g_ival[IT_F4FG] = md_f4fg_layout(g_ival[IT_F4FG], g_ival[IT_GEN] == GEN_FSR3, g_ival[IT_FGMULT],
-                                     g_ival[IT_MODE] == MODE_40_120);
+    g_ival[IT_F4FG] = md_f4fg_layout(g_ival[IT_F4FG],
+                                     g_ival[IT_GEN] == GEN_FSR3 || (g_ival[IT_GEN] == GEN_LSFG && f4t_offered() &&
+                                                                    !g_f4o_live),
+                                     g_ival[IT_FGMULT], g_ival[IT_MODE] == MODE_40_120);
     flag_set("f4-fg", g_ival[IT_F4FG] >= 1); /* F4i: read at module start (fsr4/fsr4_f4.inc f4_defer) */
     flag_set("f4-x3", g_ival[IT_F4FG] == 2); /* F5: the x3 layout, read there too (f4q_diet_decide) */
     flag_set("f4-x4", g_ival[IT_F4FG] == 3); /* F5d: the x4 layout (ON X4 clears f4-x3, ON X3 clears f4-x4) */
@@ -3281,6 +3288,33 @@ static void card_step(bool open, bool hdr)
 }
 #endif
 
+/* the Language row's pick (menu_lang.h). The menu's thread: it is the one that draws the texts, and it may wait on /data
+ * (the pack is read once a session, at the first CHINESE; a failed read is tried again at the next pick) */
+#define LANG_FILE "/data/viceFx/ps5-fg-lang/zh-Hans.bin"
+static void lang_step(void)
+{
+    static int applied = 0;
+    const int want = g_ival[IT_LANG] == 1 ? 1 : 0;
+    if (want == applied)
+        return;
+    applied = want;
+    const char *bad = nullptr;
+    if (want && !g_lang.h)
+    {
+        const int fd = open(LANG_FILE, O_RDONLY);
+        bad = fd < 0 ? "not there" : lang_read(fd, g_lang);
+        if (fd >= 0)
+            close(fd);
+    }
+    __atomic_store_n(&g_lang_on, want && !bad ? 1 : 0, __ATOMIC_RELEASE);
+    g_lang_bad = bad ? 1 : 0;
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "menu: language %s%s%s\n", want ? "Chinese (" LANG_FILE ")" : "English",
+         bad ? " NOT used, the menu stays English: " : "", bad ? bad : "");
+    mpad_lock();
+    menu_refresh(); /* the row's help, and the picture drawn again */
+    mpad_unlock();
+}
+
 static void *menu_thread(void *arg)
 {
     (void)arg;
@@ -3289,6 +3323,7 @@ static void *menu_thread(void *arg)
     uint64_t s_drawn_t = 0;
     for (;;)
     {
+        lang_step();
         mgg_write_pending(); /* F4z2 part B: the Game graphics own choices -> their file (here: off the frame path) */
         /* the status banner: what to say now */
         {
@@ -3644,7 +3679,7 @@ static void menu_install(void)
     md_init_tiling();
     g_menu_install_t = tsc();
     const uint64_t cur = *(volatile uint64_t *)(uintptr_t)MENU_PAD_GOT;
-    if (!cur || (cur >= GAME_BASE && cur < GAME_BASE + 0xe7c8000ull))
+    if (!cur || (cur >= GAME_BASE && cur < GAME_BASE + GB(0xe7c8000ull)))
     {
         g_menu_hook_rc = 1; /* not a library address: leave it */
     }

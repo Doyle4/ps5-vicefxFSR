@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile mvfg.comp once per pass (-DPASS=0..13) and write mvfg_spv.h (g_mvfg_spv[pass] / g_mvfg_spv_words[pass]).
+# Compile mvfg.comp once per pass (-DPASS=0..14) and write mvfg_spv.h (g_mvfg_spv[pass] / g_mvfg_spv_words[pass]).
 # F4i: MVFG_RW=1920 MVFG_RH=1080 MVFG_OUT=mvfg_spv_f4i.h -> the same passes at a 1920x1080 ring (MOTION beside FSR4).
 # The header names its ring (MVFG_SPV_RW / MVFG_SPV_RH); mvfg.inc sizes its buffers and images from that.
 # F5h: and FSR3's vector field PASS 13 (UI motion) reads (MVFG_SPV_UIMO_DMW / _DMH): 960x540 with the 1920x1080 ring (the
@@ -26,7 +26,7 @@ trap 'rm -rf "$work_dir"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13; do # 10: the hole check (#164), 11: the UI mask (#138), 12 / 13: UI motion (#163)
+for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do # 10: the hole check (#164), 11: the UI mask (#138), 12 / 13: UI motion (#163), 14: the LSFG check
   output="$work_dir/mvfg$p.spv"
   log="$work_dir/mvfg$p.log"
   glslangValidator -V --target-env vulkan1.1 -DPASS=$p -DMVFG_RW=${RW}u -DMVFG_RH=${RH}u $UIMO_DEFS ${MVFG_DEFS:-} -o "$output.raw" "$HERE/mvfg.comp" > "$log" || { cat "$log"; exit 1; }
@@ -54,7 +54,7 @@ with (work_dir / 'mvfg_spv.h').open('w') as f:
     f.write(f'#define MVFG_SPV_UIMO_DMH {int(sys.argv[6])}u\n')
     f.write(f'#define MVFG_SPV_DOWNSNAP {int(sys.argv[7])} /* PASS 0 takes a larger source down to the ring (pc.half_, option C) */\n')
     sizes = []
-    for p in range(14):
+    for p in range(15):
         b = (work_dir / f"mvfg{p}.spv").read_bytes()
         w = struct.unpack('<%dI' % (len(b) // 4), b)
         sizes.append(len(w))
@@ -62,8 +62,8 @@ with (work_dir / 'mvfg_spv.h').open('w') as f:
         for i in range(0, len(w), 8):
             f.write("  " + ", ".join(f"0x{x:08x}" for x in w[i:i+8]) + ",\n")
         f.write("};\n")
-    f.write("static const uint32_t *const g_mvfg_spv[14] = {" + ", ".join(f"g_mvfg_spv{p}" for p in range(14)) + "};\n")
-    f.write("static const uint32_t g_mvfg_spv_words[14] = {" + ", ".join(str(s) for s in sizes) + "};\n")
+    f.write("static const uint32_t *const g_mvfg_spv[15] = {" + ", ".join(f"g_mvfg_spv{p}" for p in range(15)) + "};\n")
+    f.write("static const uint32_t g_mvfg_spv_words[15] = {" + ", ".join(str(s) for s in sizes) + "};\n")
     print("mvfg passes (words):", sizes)
 EOF
 mv -f "$work_dir/mvfg_spv.h" "$HERE/$OUT"

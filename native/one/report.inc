@@ -29,7 +29,7 @@
 #define RP_XML_DIR "/data/viceFx/ps5-fg-patches" /* the players' XML patch files (user_patches.inc) */
 #endif
 #ifndef RP_PSP_XML
-#define RP_PSP_XML "/data/user/patches/xml_prospero/" TITLE_ID ".xml" /* the PS Patch System's file */
+#define RP_PSP_XML up_title_file("/data/user/patches/xml_prospero/") /* the PS Patch System's file */
 #endif
 #define RP_MAX_FILES 64             /* in the zip, report.txt and settings.txt included */
 #define RP_MAX_FILE (2u << 20)      /* one file */

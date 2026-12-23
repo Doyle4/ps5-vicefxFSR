@@ -29,7 +29,7 @@ extern "C" __attribute__((used)) void lk_apply(void)
     __atomic_add_fetch(&g_lk_readers, 1u, __ATOMIC_SEQ_CST);
     const lk_table *t = &g_lk_tab[__atomic_load_n(&g_lk_pub, __ATOMIC_SEQ_CST) & 1u];
     const uint32_t n = t->count;
-    const uint32_t done = n ? lk_apply_entries((float *)(uintptr_t)(GAME_BASE + LK_VA_UPD), t->e, n) : 0u;
+    const uint32_t done = n ? lk_apply_entries((float *)(uintptr_t)(GAME_BASE + GB(LK_VA_UPD)), t->e, n) : 0u;
     __atomic_sub_fetch(&g_lk_readers, 1u, __ATOMIC_SEQ_CST);
     g_lk_applied = done;
     __atomic_add_fetch(&g_lk_ticks, 1ull, __ATOMIC_RELAXED);
@@ -38,8 +38,9 @@ extern "C" __attribute__((used)) void lk_apply(void)
 /* ---- the thunk: the payload checks the 8-byte mark before it and its first 10 bytes (look_rows.h lk_thunk_head) ---- */
 extern "C" __attribute__((visibility("hidden"))) void lk_thunk(void);
 /* where it goes back to: the game's next instruction after the 18 bytes */
-extern "C" __attribute__((used)) uint64_t lk_resume = GAME_BASE + LK_VA_RESUME;
-static_assert(GAME_BASE + LK_VA_GUARD == 0xA7E9FA8ull, "the replayed load's address in the asm below");
+extern "C" __attribute__((used)) uint64_t lk_resume = GAME_BASE + GB(LK_VA_SITE) + LK_SITE_LEN;
+/* what the replayed load reads: its place is another in each game build, so the thunk takes it from here */
+extern "C" __attribute__((used)) uint64_t lk_guard = GAME_BASE + GB(LK_VA_GUARD);
 static_assert(LK_THUNK_MAGIC == 0x314B4E4854544B4Cull, "the mark in the asm below is look_rows.h's");
 static_assert(LK_I1_LEN + LK_I2_LEN + LK_I3_LEN == LK_SITE_LEN && LK_I2_OFF == LK_I1_OFF + LK_I1_LEN &&
                   LK_I3_OFF == LK_I2_OFF + LK_I2_LEN,
@@ -51,8 +52,8 @@ __asm__(".text\n"
         ".hidden lk_thunk\n"
         ".type lk_thunk, @function\n"
         "lk_thunk:\n"                    /* reached by jmp: rsp as the game left it (32-aligned there), r11 = us */
-        "  movabsq $0xA7E9FA8, %rax\n"   /* 1. mov rax, [rip + 0x3f36039]: its absolute form (48 B8 imm64) ... */
-        "  mov (%rax), %rax\n"           /*    ... the stack guard's address */
+        "  mov lk_guard(%rip), %rax\n"   /* 1. mov rax, [rip + 0x3f36039]: the slot's address (48 8B 05 rel32) ... */
+        "  mov (%rax), %rax\n"           /*    ... and the stack guard's address in it */
         "  mov (%rax), %rax\n"           /* 2. mov rax, [rax] */
         "  mov %rax, 0x9ac0(%rsp)\n"     /* 3. mov [rsp + 0x9ac0], rax */
         "  lea -768(%rsp), %rsp\n"       /* clear of anything near rsp; still 32-aligned; the flags untouched */

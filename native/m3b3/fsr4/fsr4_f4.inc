@@ -1122,7 +1122,7 @@ static uint64_t g_wd_ped_seen = 0, g_wd_ped_t = 0;
 static bool g_wd_ped_ok = false;
 static bool f4_subject_rd(uint64_t a, void *d, size_t n)
 {
-    if (a >= GAME_BASE + WLS_VA_DATA_LO && a + n <= GAME_BASE + WLS_VA_DATA_HI)
+    if (a >= GAME_BASE + GB(WLS_VA_DATA_LO) && a + n <= GAME_BASE + GB(WLS_VA_DATA_HI))
     {
         memcpy(d, (const void *)(uintptr_t)a, n);
         return true;
@@ -4870,6 +4870,7 @@ static int f4o_launch_gen(void);
 static const char *f4o_live_why(void); /* F4W S2: the legacy layout's switch at module start, or nullptr */
 /* F4W S3: LSFG picked, its 4K layout asked - F8: unless /data/viceFx/ps5-fg-f4t-no4k (fsr4_f4t.inc; false without LSFG) */
 static bool f4t_4k_asked(void);
+static bool f4t_guard_asked(void); /* issue 29: the Guard over LSFG's frames - unless its launch switch is there */
 /* F4W S3: an LSFG session's tier - FSR4's 4K pairs kept beside LSFG's store (F5_TIER_LSFG_4K: the Output row open;
  * g_f4o_lsfg stays false, the diet store's BOTH paths as MOTION's), or no layout fits the pick (F5_TIER_NONE: no frame
  * gen this session, never another generator's layout - f4fg_build refuses, f4n_after_fg (b) gives FSR4 its 4K pairs) */
@@ -4950,23 +4951,32 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
     const uint64_t pool_l = lean && !off && pool ? f5_fg_pool_parts(&g_f4w_q, g_f4w_gran, f5_fg_layout(true, false, false),
                                                                    F5_PARTS_LSFG, F4FG_MARGIN, &store_l, &tags_l)
                                                  : 0;
+    /* issue 29: ON X3 / ON X4 with LSFG picked - the same with two / three outputs, tried first (f5_tier_w) */
+    uint64_t store_l3 = 0, store_l4 = 0;
+    const uint64_t pool_l3 = pool_l && (x3_flag || x4_flag)
+                                 ? f5_fg_pool_parts(&g_f4w_q, g_f4w_gran, f5_fg_layout(true, true, false), F5_PARTS_LSFG,
+                                                    F4FG_MARGIN, &store_l3, &tags_l)
+                                 : 0;
+    const uint64_t pool_l4 = pool_l && x4_flag ? f5_fg_pool_parts(&g_f4w_q, g_f4w_gran, lay4, F5_PARTS_LSFG, F4FG_MARGIN,
+                                                                  &store_l4, &tags_l)
+                                               : 0;
     const bool l4k_asked = lean && f4t_4k_asked();
     int tier = F5_TIER_F4N;
     if (lean)
     {
-        const f5_pools pp = {off ? 0 : pool, pool3, pool4, pool_l};
+        const f5_pools pp = {off ? 0 : pool, pool3, pool4, pool_l, pool_l3, pool_l4};
         const f5_asks aa = {x3_flag, x4_flag, l4k_asked};
         tier = f5_tier_w(sum, big, all, n1440, pp, aa, gen, &passed, take);
     }
     else
         tier = f5_tier_one(sum, big, all, n1440, off ? 0 : pool, pool3, pool4, x3_flag, x4_flag, gen, &passed, take);
-    g_f5_x4 = tier == F5_TIER_X4;
-    g_f5_x3 = tier == F5_TIER_X3 || g_f5_x4;
+    g_f5_x4 = f5_tier_outs(tier) == 3u; /* FSR3's, or LSFG's (issue 29) */
+    g_f5_x3 = f5_tier_outs(tier) >= 2u;
     g_f4o_lsfg = tier == F5_TIER_LSFG;
     g_f4o_lsfg4k = tier == F5_TIER_LSFG_4K;
     g_f4o_nogen = lean && tier == F5_TIER_NONE;
-    g_fg_nomotion = lean && (g_f4o_lsfg || g_f4o_lsfg4k); /* mvfg.inc: mvfg_init makes LSFG's parts only */
-    g_f5_x4_asked = x4_asked; /* F5d S7: the menu's ON X4 help (asked and short) */
+    g_fg_nomotion = lean && f5_lsfg_tier(tier); /* mvfg.inc: mvfg_init makes LSFG's parts only */
+    g_f5_x4_asked = x4_asked || (lean && x4_flag); /* F5d S7: the menu's ON X4 help (asked and short) */
     if (g_f4o_live)
     {
         F4L("F4o: one generator at a time - the Generator row at launch: %s; the layout is sized for it alone (MOTION: x2; "
@@ -5002,7 +5012,31 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
          * 1440p pairs only + the store alone - or no frame gen this session */
         const bool k4 = tier == F5_TIER_LSFG_4K;
         const uint64_t fsr4 = k4 ? all : n1440;
-        const int64_t keptl = (int64_t)sum - (int64_t)fsr4 - (int64_t)pool_l;
+        /* issue 29: the layout picked - its pool, store and outputs */
+        const uint64_t pool_t = g_f5_x4 ? pool_l4 : g_f5_x3 ? pool_l3 : pool_l;
+        const uint64_t store_t = g_f5_x4 ? store_l4 : g_f5_x3 ? store_l3 : store_l;
+        const int64_t keptl = (int64_t)sum - (int64_t)fsr4 - (int64_t)pool_t;
+        if (x3_flag || x4_flag)
+        {
+            char s4[64] = "", s3[64] = "";
+            const auto said = [&](char *at, size_t n, const char *name, uint64_t p) {
+                const int64_t kept = (int64_t)sum - (int64_t)n1440 - (int64_t)p;
+                snprintf(at, n, "%s %.1f, kept %.1f; ", name, (double)p / 1048576.0, kept > 0 ? (double)kept / 1048576.0 : 0.0);
+            };
+            if (x4_flag)
+                said(s4, sizeof(s4), "x4", pool_l4);
+            said(s3, sizeof(s3), "x3", pool_l3);
+            F4L("F5: LSFG x3 / x4 asked (%s): pools beside FSR4's 1440p pairs %.1f: %s%sof the kernel's %.1f (%.0f wanted) - "
+                "%s\n",
+                x4_flag ? F5_X4_FLAG : F5_X3_FLAG, (double)n1440 / 1048576.0, s4, s3, (double)sum / 1048576.0,
+                (double)F4FG_HEADROOM / 1048576.0,
+                g_f5_x4              ? "X4: up to three generated frames a real one, Output held at 1440P"
+                : g_f5_x3 && x4_flag ? "x4 SHORT: X3, up to two generated frames a real one, Output held at 1440P"
+                : g_f5_x3            ? "X3: up to two generated frames a real one, Output held at 1440P"
+                                     : "SHORT: LSFG x2");
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "fsr4 F5: LSFG x3 / x4 asked: %s\n",
+                 g_f5_x4 ? "X4 layout" : g_f5_x3 && x4_flag ? "x4 SHORT, X3 layout" : g_f5_x3 ? "X3 layout" : "SHORT: x2");
+        }
         const int64_t kept4 = (int64_t)sum - (int64_t)all - (int64_t)pool_l;
         if (g_f4o_nogen)
         {
@@ -5026,6 +5060,8 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
         char why[160];
         if (k4)
             snprintf(why, sizeof(why), "LSFG: Output 4K open");
+        else if (g_f5_x3)
+            snprintf(why, sizeof(why), "LSFG x%d: Output held at 1440P (Frame gen ON for Output 4K, x2 there)", g_f5_x4 ? 4 : 3);
         else if (l4k_asked)
             snprintf(why, sizeof(why), "LSFG: Output held at 1440P (with the 4K pairs the game would keep %.1f)",
                      kept4 > 0 ? (double)kept4 / 1048576.0 : 0.0);
@@ -5035,14 +5071,31 @@ static bool f4q_diet_decide(VkDevice device, VmaAllocator allocator, uint64_t al
                      all > n1440 ? (double)(all - n1440) / 1048576.0 : 0.0);
         F4L("F4o: LSFG at launch: FSR4 %.1f + pool %.1f (store %.1f, no mvfg block: tags %.2f) of the kernel's %.1f "
             "(largest block %.1f): the game keeps %.1f (%.0f wanted) - %s\n",
-            (double)fsr4 / 1048576.0, (double)pool_l / 1048576.0, (double)store_l / 1048576.0,
+            (double)fsr4 / 1048576.0, (double)pool_t / 1048576.0, (double)store_t / 1048576.0,
             (double)tags_l / 1048576.0, (double)sum / 1048576.0, (double)big / 1048576.0,
             keptl > 0 ? (double)keptl / 1048576.0 : 0.0, (double)F4FG_HEADROOM / 1048576.0, why);
+        {
+            /* issue 29: the character Guard over LSFG's frames - its snapshot and keys in the same pool when the game
+             * keeps enough with them (f5_pick.h f5_lsfg_guard), after the layout was picked: it never changes that */
+            uint64_t store_g = 0, parts_g = 0;
+            const bool asked = f4t_guard_asked();
+            const uint64_t pool_g = asked ? f5_fg_pool_parts(&g_f4w_q, g_f4w_gran, f5_fg_layout(true, g_f5_x3, g_f5_x4),
+                                                             F5_PARTS_LSFG_GUARD, F4FG_MARGIN, &store_g, &parts_g)
+                                          : 0;
+            const int64_t keptg = (int64_t)sum - (int64_t)fsr4 - (int64_t)pool_g;
+            g_fg_lguard_want = f5_lsfg_guard(sum, big, tier, fsr4, pool_g);
+            F4L("F4o: LSFG's Guard (issue 29): %s - pool %.1f -> %.1f MiB (snapshot %.1f, keys %.1f, UI masks %.1f), the game would keep "
+                "%.1f (%.0f wanted)\n",
+                g_fg_lguard_want ? "YES" : asked ? "NO, not enough memory: LSFG without it" : "OFF by its switch",
+                (double)pool_t / 1048576.0, (double)(asked ? pool_g : pool_t) / 1048576.0,
+                (double)g_f4w_q.snap.size / 1048576.0, (double)g_f4w_q.keys.size / 1048576.0,
+                (double)g_f4w_q.masks.size / 1048576.0, keptg > 0 ? (double)keptg / 1048576.0 : 0.0, (double)F5_GUARD_KEEP / 1048576.0);
+        }
         flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4o: LSFG at launch: FSR4 %.1f + pool %.1f (store %.1f, no mvfg block): the game keeps %.1f - %s\n",
-             (double)fsr4 / 1048576.0, (double)pool_l / 1048576.0, (double)store_l / 1048576.0,
+             (double)fsr4 / 1048576.0, (double)pool_t / 1048576.0, (double)store_t / 1048576.0,
              keptl > 0 ? (double)keptl / 1048576.0 : 0.0, k4 ? "Output 4K open" : "Output held at 1440P");
-        return true; /* the diet store's paths: P and one output, LSFG's store alone */
+        return true; /* the diet store's paths: P and one output (x3 / x4: two / three), LSFG's store alone */
     }
     if (g_f4o_lsfg)
     {
@@ -5179,8 +5232,24 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     const bool x4 = g_f5_x4; /* F5d: and a third output (g_f5_x3 is true with it) */
     const f5_layout lay = f5_fg_layout(diet, x3, x4);
     const bool lean = g_fg_nomotion; /* F4W S3: an LSFG session - LSFG's store alone, mvfg's tags (mvfg_init_store) */
-    const uint64_t need =
-        f4fg_size(device, allocator, lay, &store_bytes, &motion_bytes, lean ? (uint32_t)F5_PARTS_LSFG : F5_PARTS_MOTION);
+    uint64_t need = 0;
+    if (lean && g_fg_lguard_want)
+    {
+        /* issue 29: with the Guard's parts - looked at again now that FSR4 has its block; short, LSFG's store alone */
+        uint64_t b1 = 0, s1 = 0;
+        need = f4fg_size(device, allocator, lay, &store_bytes, &motion_bytes, F5_PARTS_LSFG_GUARD);
+        f4fg_free(&b1, &s1);
+        if (!f5_lsfg_guard(s1, b1, F5_TIER_LSFG, 0, need))
+        {
+            F4L("F4i: LSFG's Guard left out: its pool of %.1f MiB no longer fits (%.1f MiB free, largest block %.1f)\n",
+                (double)need / 1048576.0, (double)s1 / 1048576.0, (double)b1 / 1048576.0);
+            g_fg_lguard_want = false;
+            need = 0;
+        }
+    }
+    if (!need)
+        need = f4fg_size(device, allocator, lay, &store_bytes, &motion_bytes,
+                         lean ? (uint32_t)F5_PARTS_LSFG : F5_PARTS_MOTION);
     if (!need)
     {
         f4fg_refuse("the driver refused a throw-away image or buffer while sizing the pool");
@@ -5193,7 +5262,8 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     f4fg_free(&big, &sum);
     char pyr[80];
     if (lean)
-        snprintf(pyr, sizeof(pyr), ", tags only: no MOTION this session (F4W, LSFG picked at launch)");
+        snprintf(pyr, sizeof(pyr), ", %s: no MOTION this session (F4W, LSFG picked at launch)",
+                 g_fg_lguard_want ? "tags + the Guard's" : "tags only");
     else if (x4)
         snprintf(pyr, sizeof(pyr), ", %u pyramids%s (F5d x4 on the diet store)", lay.pyramids,
                  lay.share_l0 ? ", level 0 shared" : "");
@@ -5249,6 +5319,20 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     VmaPool pool = VK_NULL_HANDLE;
     if (r == VK_SUCCESS)
         r = vmaCreatePool(allocator, &pci, &pool);
+    if (r != VK_SUCCESS && lean && g_fg_lguard_want)
+    {
+        /* issue 29: the block with the Guard's parts was refused - LSFG's store alone, as without the Guard */
+        const uint64_t was = need;
+        g_fg_lguard_want = false;
+        need = f4fg_size(device, allocator, lay, &store_bytes, &motion_bytes, F5_PARTS_LSFG);
+        F4L("F4i: LSFG's Guard left out: its pool of %.1f MiB was refused (%d) - %.1f MiB, LSFG alone\n",
+            (double)was / 1048576.0, (int)r, (double)need / 1048576.0);
+        g_f4fg_store_bytes = store_bytes;
+        g_f4fg_need = need;
+        pci.blockSize = need;
+        pool = VK_NULL_HANDLE;
+        r = need ? vmaCreatePool(allocator, &pci, &pool) : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
     if (r != VK_SUCCESS || pool == VK_NULL_HANDLE)
     {
         f4fg_refuse("the pool of %.1f MiB could not be made (%d)", (double)need / 1048576.0, (int)r);
@@ -5359,10 +5443,28 @@ static void f4fg_build(VkDevice device, VmaAllocator allocator)
     if (lean)
     {
         F4L("F4i: Frame gen READY - LSFG's store beside FSR4 (no MOTION this session): pool %.1f MiB, %.1f MiB of it used "
-            "by %u allocations (the store, mvfg's tags); LSFG is built on the worker next, before Output 4K opens - real "
-            "frames only until then; one generated frame a real frame (Mode 30->60 / 60->120)%s\n",
+            "by %u allocations (the store, mvfg's tags%s); LSFG is built on the worker next, before Output 4K opens - real "
+            "frames only until then; %s%s\n",
             (double)need / 1048576.0, (double)st.statistics.allocationBytes / 1048576.0, st.statistics.allocationCount,
+            g_fg_lguard_uim ? ", the Guard's snapshot and keys, the UI masks" : g_fg_lguard ? ", the Guard's snapshot and keys" : "",
+            x4   ? "one, two or three generated frames a real frame (UNLOCK 120HZ; Mode 40->120: two)"
+            : x3 ? "one or two generated frames a real frame (UNLOCK 120HZ; Mode 40->120: two)"
+                 : "one generated frame a real frame (Mode 30->60 / 60->120)",
             g_f4o_lsfg4k ? "; FSR4 keeps its 4K pairs" : "; Output held at 1440P");
+        {
+            uint64_t b2 = 0, s2 = 0;
+            f4fg_free(&b2, &s2);
+            F4L("F4i: LSFG's Guard (issue 29) %s: snapshot %.1f + keys %.1f MiB, passes 0 and 9%s; free memory %.1f -> "
+                "%.1f MiB (before / after the pool)\n",
+                g_fg_lguard        ? "BUILT"
+                : g_fg_lguard_want ? "NOT built, LSFG runs without it (ps5-worker.txt says which part)"
+                                   : "not in this session (the lines above), LSFG runs without it",
+                g_fg_lguard ? (double)g_f4w_q.snap.size / 1048576.0 : 0.0,
+                g_fg_lguard ? (double)g_f4w_q.keys.size / 1048576.0 : 0.0,
+                g_fg_lcheck ? ", the exact UI masks and the LSFG check" : g_fg_lguard_uim ? ", the exact UI masks" : "",
+                (double)sum / 1048576.0,
+                (double)s2 / 1048576.0);
+        }
         flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
              "fsr4 F4i: Frame gen READY (LSFG's store beside FSR4, no MOTION, pool %.1f MiB)\n", (double)need / 1048576.0);
         f4_mem_report("after F4i's Frame gen pool", 0, true);
@@ -9016,7 +9118,7 @@ static void *f4_status_thread(void *)
                 {
                     /* the game's writable globals only (always mapped); never the render thread's ped cache */
                     const auto rd = [](uint64_t a, void *d, size_t n) -> bool {
-                        if (a < GAME_BASE + WLS_VA_DATA_LO || a + n > GAME_BASE + WLS_VA_DATA_HI)
+                        if (a < GAME_BASE + GB(WLS_VA_DATA_LO) || a + n > GAME_BASE + GB(WLS_VA_DATA_HI))
                             return false;
                         memcpy(d, (const void *)(uintptr_t)a, n);
                         return true;

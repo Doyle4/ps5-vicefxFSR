@@ -618,7 +618,7 @@ static void dcbp_log_agc_slots(void)
     int resolved = 0;
     for (uint64_t rva = 0xa3eb460ull; rva <= 0xa3eb6f8ull; rva += 8)
     {
-        const uint64_t v = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + rva);
+        const uint64_t v = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(0xa3eb460u) + (rva - 0xa3eb460ull));
         if (!v)
             continue;
         resolved++;
@@ -712,7 +712,7 @@ static void dcbp_apply_before(void)
     /* the segment hook: only on a writable struct with a callback, and only once per session's struct */
     const uint64_t cbf = *(const volatile uint64_t *)(uintptr_t)(cb + 0x20);
     const uint64_t ud = *(const volatile uint64_t *)(uintptr_t)(cb + 0x28);
-    const bool cbf_in_eboot = cbf >= GAME_BASE && cbf < GAME_BASE + 0xe7c8000ull;
+    const bool cbf_in_eboot = cbf >= GAME_BASE && cbf < GAME_BASE + GB(0xe7c8000ull);
     bool installed = false;
     if (cbf == (uint64_t)(uintptr_t)&dcbp_seg_hook)
         installed = g_dcbp_rcb == cb; /* still ours from an earlier dump */

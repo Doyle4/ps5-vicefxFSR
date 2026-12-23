@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "game_build.h" /* the addresses below are 01.002.001's: GB(x) is x in the running build */
 #include "trainer_rows.h" /* tr_detour_bytes, tr_detour_steps: the jump and its three writes */
 
 /* ---- the sites (eboot addresses, base 0) ---- */
@@ -334,7 +335,7 @@ static inline uint32_t stab_install_run(const struct stab_io *io, uint64_t base,
         if (h == STAB_H_TAB)
         {
             uint8_t t0[16], t1[16];
-            if (io->rd(io->ctx, base + STAB_VA_TAB0, t0, len) != 0 || io->rd(io->ctx, base + STAB_VA_TAB1, t1, len) != 0)
+            if (io->rd(io->ctx, base + GB(STAB_VA_TAB0), t0, len) != 0 || io->rd(io->ctx, base + GB(STAB_VA_TAB1), t1, len) != 0)
             {
                 stab_logf(io, "settings tab: the tab blocks could not be read: not installed\n");
                 stab_fail(io, a->shared, r, STAB_FAIL_BYTES, h);
@@ -365,7 +366,7 @@ static inline uint32_t stab_install_run(const struct stab_io *io, uint64_t base,
             continue;
         }
         const uint32_t va = stab_site_va(h, 0);
-        if (io->rd(io->ctx, base + va, cur[h], len) != 0)
+        if (io->rd(io->ctx, base + GB(va), cur[h], len) != 0)
         {
             stab_logf(io, "settings tab: %s at %#x could not be read: not installed\n", STAB_H_NAMES[h], va);
             stab_fail(io, a->shared, r, STAB_FAIL_BYTES, h);
@@ -385,18 +386,18 @@ static inline uint32_t stab_install_run(const struct stab_io *io, uint64_t base,
         uint8_t x[16];
         int ok = 1;
         if (h == STAB_H_COLLECT)
-            ok = io->rd(io->ctx, base + va + len, x, STAB_COL_SUB_LEN) == 0 && !memcmp(x, STAB_COL_SUB, STAB_COL_SUB_LEN);
+            ok = io->rd(io->ctx, base + GB(va) + len, x, STAB_COL_SUB_LEN) == 0 && !memcmp(x, STAB_COL_SUB, STAB_COL_SUB_LEN);
         else if (h == STAB_H_VISIT)
-            ok = io->rd(io->ctx, base + va + len, x, STAB_VIS_SUB_LEN) == 0 && !memcmp(x, STAB_VIS_SUB, STAB_VIS_SUB_LEN);
+            ok = io->rd(io->ctx, base + GB(va) + len, x, STAB_VIS_SUB_LEN) == 0 && !memcmp(x, STAB_VIS_SUB, STAB_VIS_SUB_LEN);
         else if (h == STAB_H_TEXT)
         {
             uint64_t vt[3];
-            ok = io->rd(io->ctx, base + STAB_VA_TEXT_FN, x, 8) == 0 &&
+            ok = io->rd(io->ctx, base + GB(STAB_VA_TEXT_FN), x, 8) == 0 &&
                  (!memcmp(x, STAB_TEXT_FN_ORIG, 8) || (x[0] == 0xE9 && x[5] == 0x90 && x[6] == 0x90 && x[7] == 0x90)) &&
-                 io->rd(io->ctx, base + va + len, x + 8, STAB_TXT_AFTER_LEN) == 0 &&
+                 io->rd(io->ctx, base + GB(va) + len, x + 8, STAB_TXT_AFTER_LEN) == 0 &&
                  !memcmp(x + 8, STAB_TXT_AFTER, STAB_TXT_AFTER_LEN) &&
-                 io->rd(io->ctx, base + STAB_VA_TEXT_VT, vt, sizeof(vt)) == 0 && vt[0] == base + STAB_VA_TEXT_VT0 &&
-                 vt[2] == base + STAB_VA_TEXT_VT2;
+                 io->rd(io->ctx, base + GB(STAB_VA_TEXT_VT), vt, sizeof(vt)) == 0 && vt[0] == base + GB(STAB_VA_TEXT_VT0) &&
+                 vt[2] == base + GB(STAB_VA_TEXT_VT2);
         }
         if (!ok)
         {
@@ -410,7 +411,7 @@ static inline uint32_t stab_install_run(const struct stab_io *io, uint64_t base,
     /* 3. the tab's way back, before its jump */
     if (want & (1u << STAB_H_TAB))
     {
-        const uint64_t resume = base + stab_site_va(STAB_H_TAB, tab_site) + STAB_TAB_LEN;
+        const uint64_t resume = base + GB(stab_site_va(STAB_H_TAB, tab_site)) + STAB_TAB_LEN;
         uint64_t back = 0;
         if (io->wr(io->ctx, a->shared + offsetof(struct stab_shared, tab_resume), &resume, 8) != 0 ||
             io->rd(io->ctx, a->shared + offsetof(struct stab_shared, tab_resume), &back, 8) != 0 || back != resume ||
@@ -430,7 +431,7 @@ static inline uint32_t stab_install_run(const struct stab_io *io, uint64_t base,
         const uint32_t len = stab_site_len(h), va = stab_site_va(h, tab_site);
         if (st[h] == STAB_SITE_ORIG)
         {
-            const int w = stab_write3(io, base + va, cur[h], jump[h], len);
+            const int w = stab_write3(io, base + GB(va), cur[h], jump[h], len);
             if (w != 0)
             {
                 int back_ok = w != -3;
@@ -438,7 +439,7 @@ static inline uint32_t stab_install_run(const struct stab_io *io, uint64_t base,
                     if (wrote & (1u << k))
                     {
                         const uint32_t kl = stab_site_len(k), kva = stab_site_va(k, tab_site);
-                        if (stab_write3(io, base + kva, jump[k], cur[k], kl) != 0)
+                        if (stab_write3(io, base + GB(kva), jump[k], cur[k], kl) != 0)
                             back_ok = 0;
                         else
                             r->in &= ~(1u << k);

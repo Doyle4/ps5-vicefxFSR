@@ -12,7 +12,7 @@ body:
     id: setup
     attributes:
       label: Console, firmware and game version
-      placeholder: "PS5 Pro, firmware 13.00, PPSA38500 01.002.001"
+      placeholder: "PS5 Pro, firmware 13.00, PPSA38500 01.003.001"
     validations:
       required: true
 

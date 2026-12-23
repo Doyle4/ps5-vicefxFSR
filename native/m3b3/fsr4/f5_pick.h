@@ -11,7 +11,8 @@
  *   F5_TIER_X4       F5d (THIET-KE-F5D-X4.md): the same with a third output (and a third pyramid, option B): up to three
  *                    generated frames a real one, Output held at 1440P - Output 4K is x2 only (the owner's rule, 12-11)
  * X3 is tried only when asked (/data/viceFx/ps5-fg-f4-x3); short of memory it falls to what the launch would have had. X4 is
- * tried only when asked (/data/viceFx/ps5-fg-f4-x4); short, it falls to X3, then to what the launch would have had. */
+ * tried only when asked (/data/viceFx/ps5-fg-f4-x4); short, it falls to X3, then to what the launch would have had.
+ * An LSFG session has the same two (F5_TIER_LSFG_X3 / _X4, f5_tier_w): the outputs only, no pyramids. */
 #pragma once
 #include <stdint.h>
 
@@ -29,8 +30,10 @@ enum
                        * game. F4W: beside LSFG's store alone (no mvfg block), f5_tier_w */
     F5_TIER_LSFG_4K = 6, /* F4W (THIET-KE-F4W-ONE-GEN.md 2.1): FSR4 with its 4K pairs + LSFG's store alone - LSFG picked at
                           * launch with /data/viceFx/ps5-fg-f4t-4k: the Output row open */
-    F5_TIER_NONE = 7     /* F4W: the pick fits no layout of its own - no frame gen this session (real frames only), FSR4
+    F5_TIER_NONE = 7,    /* F4W: the pick fits no layout of its own - no frame gen this session (real frames only), FSR4
                           * with all its pairs. Never falls back to another generator's layout */
+    F5_TIER_LSFG_X3 = 8, /* issue 29: LSFG's store with two / three outputs by generation, FSR4 with its 1440p pairs only */
+    F5_TIER_LSFG_X4 = 9  /* (Output held at 1440P, as FSR3's X3 / X4): ON X3 / ON X4 with LSFG picked at launch */
 };
 #define F5_HEADROOM (80ull << 20) /* left free for the game after both pools (fsr4_f4.inc F4FG_HEADROOM) */
 #define F5_M8 (8ull << 20)
@@ -107,11 +110,25 @@ static inline int f5_tier_one(uint64_t sum, uint64_t big, uint64_t need_all, uin
     }
     return f5_tier(sum, big, need_all, need_1440, pool1, pool2, pool3, fsr3 && x3_asked, fsr3 && x4_asked, take);
 }
-/* FSR4 holds its 1440p pairs only and Output stays 1440P this session: X3, X4 and F4o's LSFG layout (not F4W's
- * LSFG_4K, nor NONE: FSR4 holds its 4K pairs there) */
+/* FSR4 holds its 1440p pairs only and Output stays 1440P this session: X3, X4 (FSR3's and LSFG's) and F4o's LSFG layout
+ * (not F4W's LSFG_4K, nor NONE: FSR4 holds its 4K pairs there) */
 static inline bool f5_holds_1440(int tier)
 {
-    return tier == F5_TIER_X3 || tier == F5_TIER_X4 || tier == F5_TIER_LSFG;
+    return tier == F5_TIER_X3 || tier == F5_TIER_X4 || tier == F5_TIER_LSFG || tier == F5_TIER_LSFG_X3 ||
+           tier == F5_TIER_LSFG_X4;
+}
+/* the layouts of an LSFG session (f5_tier_w): LSFG's store alone, no MOTION */
+static inline bool f5_lsfg_tier(int tier)
+{
+    return tier == F5_TIER_LSFG || tier == F5_TIER_LSFG_4K || tier == F5_TIER_LSFG_X3 || tier == F5_TIER_LSFG_X4;
+}
+/* the most generated frames a real one that a layout has outputs for (0: no store of this rule's) */
+static inline uint32_t f5_tier_outs(int tier)
+{
+    return tier == F5_TIER_X4 || tier == F5_TIER_LSFG_X4   ? 3u
+           : tier == F5_TIER_X3 || tier == F5_TIER_LSFG_X3 ? 2u
+           : tier == F5_TIER_F4N || tier == F5_TIER_NONE   ? 0u
+                                                           : 1u;
 }
 
 /* ---- F4W (THIET-KE-F4W-ONE-GEN.md 2.1): one frame generator a session ----
@@ -122,15 +139,21 @@ static inline bool f5_holds_1440(int tier)
  *   FSR3    f5_tier with the asks (X4, X3, then the x2 rule) - today's rule to the byte;
  *   LSFG    F5_TIER_LSFG_4K (FSR4's 4K pairs + LSFG's pool; only when asked, /data/viceFx/ps5-fg-f4t-4k), F5_TIER_LSFG (the
  *           1440p pairs only + LSFG's pool), else F5_TIER_NONE: no frame gen this session (never MOTION's layout).
- * Every tier keeps F5_HEADROOM and the largest block holds each of the two. *passed: the x3 / x4 asks passed over */
+ *           Issue 29: with the x4 ask F5_TIER_LSFG_X4 first, with either ask F5_TIER_LSFG_X3 next (the 1440p pairs only +
+ *           LSFG's pool with three / two outputs) - as FSR3's: x3 / x4 run with Output 1440P only, short falls to the
+ *           next one down, then to the rule above. Without an ask: that rule, to the byte.
+ * Every tier keeps F5_HEADROOM and the largest block holds each of the two. *passed: the x3 / x4 asks passed over
+ * (MOTION carries one a block) */
 struct f5_pools
 {
     uint64_t x2, x3, x4; /* the store + the mvfg block, x2 / x3 / x4 (0: refused, or not asked) */
-    uint64_t lsfg;       /* LSFG's: the x2 store + the tags (F5_PARTS_LSFG; 0: refused) */
+    uint64_t lsfg;       /* LSFG's: the x2 store + the tags (F5_PARTS_LSFG; 0: refused). Never the Guard's parts: the
+                          * tier is picked without them (f5_lsfg_guard adds them after) */
+    uint64_t lsfg3 = 0, lsfg4 = 0; /* the same with two / three outputs (0: refused, or not asked) */
 };
 struct f5_asks
 {
-    bool x3, x4;   /* /data/viceFx/ps5-fg-f4-x3, -x4 (FSR3's) */
+    bool x3, x4;   /* /data/viceFx/ps5-fg-f4-x3, -x4 (FSR3's and LSFG's) */
     bool lsfg_4k;  /* /data/viceFx/ps5-fg-f4t-4k: LSFG tries FSR4's 4K pairs first */
 };
 /* FSR4 with its 4K pairs (need_all) beside `pool`: as f5_fits_1440 */
@@ -145,9 +168,19 @@ static inline int f5_tier_w(uint64_t sum, uint64_t big, uint64_t need_all, uint6
                             int gen, bool *passed, uint64_t *take)
 {
     const bool fsr3 = gen == F5_ONE_FSR3;
-    *passed = !fsr3 && (a.x3 || a.x4);
+    *passed = !fsr3 && gen != F5_ONE_LSFG && (a.x3 || a.x4);
     if (gen == F5_ONE_LSFG)
     {
+        if (a.x4 && f5_fits_1440(sum, big, need_1440, p.lsfg4))
+        {
+            *take = need_1440;
+            return F5_TIER_LSFG_X4;
+        }
+        if ((a.x3 || a.x4) && f5_fits_1440(sum, big, need_1440, p.lsfg3))
+        {
+            *take = need_1440;
+            return F5_TIER_LSFG_X3;
+        }
         if (a.lsfg_4k && f5_fits_all(sum, big, need_all, p.lsfg))
         {
             *take = need_all;
@@ -169,6 +202,8 @@ static inline uint64_t f5_tier_pool(int tier, f5_pools p)
     return tier == F5_TIER_X4                                 ? p.x4
            : tier == F5_TIER_X3                               ? p.x3
            : tier == F5_TIER_LSFG || tier == F5_TIER_LSFG_4K  ? p.lsfg
+           : tier == F5_TIER_LSFG_X3                          ? p.lsfg3
+           : tier == F5_TIER_LSFG_X4                          ? p.lsfg4
            : tier == F5_TIER_BOTH || tier == F5_TIER_BOTH_M8 ? p.x2
                                                               : 0u;
 }
@@ -245,6 +280,10 @@ enum
 #define F5_PARTS_MOTION (F5_P_SNAP | F5_P_KEYS | F5_P_TAGS | F5_P_MASKS | F5_P_DIL | F5_P_L0 | F5_P_L19)
 #define F5_PARTS_FSR3 (F5_P_SNAP | F5_P_KEYS_FSR3 | F5_P_TAGS | F5_P_MASKS | F5_P_L19)
 #define F5_PARTS_LSFG F5_P_TAGS
+/* issue 29: the character Guard over LSFG's frames (mvfg.comp passes 0 and 9): the motion snapshot (three frames of the
+ * game's motion and depth) and the keys buffer (its scratch) on top of the tags; and the exact UI masks (6.8 MiB: LSFG
+ * drags the HUD along in a fast turn without them) */
+#define F5_PARTS_LSFG_GUARD (F5_P_SNAP | F5_P_KEYS | F5_P_TAGS | F5_P_MASKS)
 /* the pool's bytes for these parts; *store / *motion: the placed end of the store, the rest (MOTION's parts) */
 static inline uint64_t f5_fg_pool_parts(const f5_fg_reqs *r, uint64_t gran, f5_layout lay, uint32_t parts,
                                         uint64_t margin, uint64_t *store, uint64_t *motion)
@@ -276,6 +315,21 @@ static inline uint64_t f5_fg_pool_parts(const f5_fg_reqs *r, uint64_t gran, f5_l
     *motion = at - s;
     return f5_align(at + margin, 2ull << 20);
 }
+/* issue 29: may an LSFG session's pool hold the Guard's parts too? Asked after the tier is picked by today's rule
+ * (f5_tier_w), so the Guard never costs the session LSFG, a layout, or Output 4K: the same FSR4 reservation (take) with
+ * the larger pool (pool_guard: F5_PARTS_LSFG_GUARD, 0 refused or switched off) must leave the game F5_GUARD_KEEP - the
+ * reserve every layout keeps and the 32 MiB LSFG's chain wants free when it is built, minutes later (f4t_pick.h
+ * F4T_KFREE_NEED) - and the largest block must hold each of the two. take 0: FSR4's block is made already
+ * (f4fg_build's second look). False: LSFG as before the Guard */
+#define F5_GUARD_BUILD_ROOM (32ull << 20)
+#define F5_GUARD_KEEP (F5_HEADROOM + F5_GUARD_BUILD_ROOM)
+static inline bool f5_lsfg_guard(uint64_t sum, uint64_t big, int tier, uint64_t take, uint64_t pool_guard)
+{
+    if (!f5_lsfg_tier(tier) || pool_guard == 0)
+        return false;
+    const int64_t keep = (int64_t)sum - (int64_t)take - (int64_t)pool_guard;
+    return keep >= (int64_t)F5_GUARD_KEEP && big >= take && big >= pool_guard;
+}
 /* the pool's bytes, everything placed (MOTION's whole block); *store / *motion: the placed end of the store, the rest */
 static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout lay, uint64_t margin, uint64_t *store,
                                   uint64_t *motion)
@@ -285,7 +339,8 @@ static inline uint64_t f5_fg_pool(const f5_fg_reqs *r, uint64_t gran, f5_layout 
 
 /* How many generated frames a real frame may carry in an FSR4 build. fg_on: Frame gen was built this session.
  * x3_ready: the x3 layout is up and FSR3 has its second generation's sets. fsr3_live: the Generator row is FSR3 and it
- * is built. mode_40_120: the Mode row's first slot - two there (F5.1): the limiter then holds 3 vblanks a real frame,
+ * is built (issue 29: or this session's generator is LSFG and it is built, x3_ready / x4_ready being LSFG's outputs
+ * then). mode_40_120: the Mode row's first slot - two there (F5.1): the limiter then holds 3 vblanks a real frame,
  * real + 2 generated = 120 Hz; without x3 that slot has none (two do not fit). mode_unlock_120 (F5c): UNLOCK 120HZ on
  * the x3 layout with FSR3 may carry two as well - f5_dyn_step picks one or two by the game's frame rate. Every other
  * case one.
@@ -326,7 +381,8 @@ static inline float f5_gen_t(uint32_t g, uint32_t gens)
  * fsr3_live_block: FSR3 records it live and has its second generation (g_f5_x3_ready). F5d S6: three only with the
  * third generation's sets too (x4_ready, g_f5_x4_ready) - else two, the outputs FSR3 writes then (fsr4_f4s.inc
  * f4s_fsr3_block): the present thread shows the block's count of outputs, and a third not written this block would be
- * an old picture. Up to two this is F5c's rule */
+ * an old picture. Up to two this is F5c's rule. Issue 29: a block LSFG records live is the same case (fsr4_f4t.inc
+ * f4t_lsfg_block writes exactly this many outputs) */
 static inline uint32_t f5_block_gens(uint32_t gens, bool fsr3_live_block, bool x4_ready)
 {
     if (gens > 1u && !fsr3_live_block)
@@ -334,6 +390,43 @@ static inline uint32_t f5_block_gens(uint32_t gens, bool fsr3_live_block, bool x
     if (gens > 2u && !x4_ready)
         return 2u;
     return gens;
+}
+
+/* ---- issue 29: a block too long for one NOP ----
+ * The hook makes room for a block in the game's command buffer with one sceAgcCbNop of its length and copies the block
+ * over it (loop_label_inline.inc inline_chain_into). The longest block run that way is LSFG's x2, 6824 words; LSFG's x3
+ * and x4 are about 11 500 and 16 000 (66 more dispatches a generated frame), and a type-3 packet spans 16385 at the
+ * most. So a block over F5_INLINE_ONE words goes in as several NOPs of at most F5_INLINE_PIECE each, cut between two
+ * packets (wherever the game's buffer goes on in a new chunk, no packet is torn); up to F5_INLINE_ONE, one NOP as
+ * always. f5_inline_cut: the pieces' lengths into len[max], their number returned; 0 when a word is not a type-3 (or a
+ * one-word type-2) packet's header, a packet runs past the end or is longer than a piece, or max is too few: the
+ * caller then keeps to one NOP */
+#define F5_INLINE_ONE 8192u
+#define F5_INLINE_PIECE 6800u
+#define F5_INLINE_PIECES_MAX 12u /* the 48 K words a block may have, in pieces cut early by up to a long packet */
+static inline uint32_t f5_inline_cut(const uint32_t *w, uint32_t n, uint32_t piece, uint32_t *len, uint32_t max)
+{
+    uint32_t k = 0, from = 0, at = 0;
+    while (at < n)
+    {
+        const uint32_t h = w[at], type = h >> 30;
+        /* 0xffff1000: the one-word type-3 NOP (its count field, 0x3fff, stands for -1) */
+        const uint32_t size = type == 2u || h == 0xffff1000u ? 1u : type == 3u ? ((h >> 16) & 0x3fffu) + 2u : 0u;
+        if (size == 0u || size > n - at || size > piece)
+            return 0u;
+        if (at + size - from > piece)
+        {
+            if (k == max)
+                return 0u;
+            len[k++] = at - from;
+            from = at;
+        }
+        at += size;
+    }
+    if (n == 0u || k == max)
+        return 0u;
+    len[k++] = n - from;
+    return k;
 }
 
 /* ---- F5c: dynamic frame generation (the owner, 12-11: UNLOCK 120HZ picks its multiplier by itself) ----

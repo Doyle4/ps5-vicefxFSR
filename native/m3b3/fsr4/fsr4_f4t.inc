@@ -18,6 +18,23 @@
  *     around the LSFG dispatches of a block; the two slots come from g_mv_views[0..1] (taken out of the driver's table,
  *     every user of theirs sets their words again before its own dispatches) and are given back before the copy into P.
  *     /data/viceFx/ps5-fg-f4t-rawcheck: the same path in SDR with word 56 (must look exactly as without it).
+ *   - the character Guard (issue 29, 12-23): the plain path runs it after LSFG's passes (mvfg.inc lsfg_guard_record), this
+ *     one did not, and her head and shoulders wobbled when the camera turned. An LSFG session now also builds the
+ *     motion snapshot, the keys buffer and passes 0 and 9 (70.1 MiB in the Frame gen pool with the UI masks, only when the game keeps
+ *     F5_GUARD_KEEP with them: f5_pick.h) and each block runs them between LSFG's passes and the copy into P (mvfg.inc
+ *     lsfg_guard_diet). Live: /data/viceFx/ps5-fg-noguard, /data/viceFx/ps5-fg-noheadfix, as on the plain path. The legacy
+ *     layout (MOTION built beside LSFG) has no Guard. /data/viceFx/ps5-fg-f4t-guard-off at launch: nothing of it is
+ *     built, LSFG as before.
+ *   - the exact UI masks and the LSFG check (12-23, mvfg.comp pass 14): in a fast turn LSFG carried the money away with
+ *     the wall and drew lines twice. An LSFG session builds MOTION's UI masks too (6.8 MiB, pass 11 and pass 7's
+ *     self-check), and after the Guard each generated frame gets its still UI back from the real frame, and the pixels
+ *     that fit neither real frame replaced. Live: /data/viceFx/ps5-fg-nouimask (all of it),
+ *     /data/viceFx/ps5-fg-nolsfgcheck (the scene's part), /data/viceFx/ps5-fg-uimaskdebug (what it changed, tinted).
+ *   - x3 / x4 (issue 29): an LSFG session asked for the x3 / x4 layout (Frame gen ON X3 / ON X4, the Multiplier row: FSR3's
+ *     switches) has two / three outputs by generation (f5_pick.h F5_TIER_LSFG_X3 / _X4; 32 MiB each, Output held at
+ *     1440P as FSR3's). A block runs LSFG's shared passes once and its generation passes once a generated frame, each at
+ *     its own time (thirds, quarters) into its own output, then the Guard on all of them. How many, and the pacing, are
+ *     FSR3's rules (f5_gens_cap, f5d_poll). The chain takes no more memory for it. The legacy layout stays x2.
  * Every line goes through f4s_log: the F4 log and the worker log (/data/viceFx/ps5-framegen-logs/ps5-worker.txt).
  * Included by loop_label_inline.inc after fsr4_f4s.inc. Everything here runs on the frame worker unless said otherwise. */
 
@@ -48,12 +65,14 @@ static_assert(F4T_SAME(F4T_MS_NONE, F4S_MS_NONE) && F4T_SAME(F4T_MS_WAIT, F4S_MS
 #define F4T_FLAG_NO4K "/data/viceFx/ps5-fg-f4t-no4k" /* F8: an LSFG session holds Output at 1440P (the old default) */
 #define F4T_FLAG_FLOW38 "/data/viceFx/ps5-fg-f4t-flow38"
 #define F4T_FLAG_RAWCHECK "/data/viceFx/ps5-fg-f4t-rawcheck"
+#define F4T_FLAG_GUARD_OFF "/data/viceFx/ps5-fg-f4t-guard-off" /* issue 29: the Guard's parts are not built (at launch) */
 #define F4T_BUILDING "/data/viceFx/ps5-fg-f4t-building"
 #define F4T_DRYRUN "/data/viceFx/ps5-fg-f4t-dryrun"
 #define F4T_LIVE "/data/viceFx/ps5-fg-f4t-live"
 #define F4T_LSFG_FLAG "/data/viceFx/ps5-fg-lsfg" /* the Generator row's LSFG (menu.inc flag "lsfg") */
 #define F4T_LIVE_BLOCKS 300u              /* -live goes once this many shown LSFG blocks have run */
 #define F4T_FIRST_MS 16u                  /* the first active blocks of a window / of LSFG ON, one line each */
+static_assert(F5_GUARD_BUILD_ROOM == F4T_KFREE_NEED, "f5_pick.h keeps LSFG's build its room beside the Guard");
 
 static struct
 {
@@ -76,15 +95,19 @@ static struct
     /* the build's placement (lsfg_alloc_typebits / lsfg_alloc_note: lsfg_vk.cpp's makers, while it runs) */
     uint32_t typebits, type, blocks0, ntypes, made_img, made_buf, refused;
     uint64_t made_bytes, largest, kfree0, unused0;
-    /* the views */
-    VkImageView pview, oview;
-    uintptr_t paddr, oaddr;
+    /* the views; the outputs by generation (one; x3 / x4: two / three) */
+    VkImageView pview, oview[3];
+    uintptr_t paddr, oaddr[3];
+    uint32_t outs;
     /* the blocks */
     uint64_t last_seq;
     uint32_t last_target;
     uint64_t calls_seen, cuts_seen;
     uint32_t zero_run;
-    uint64_t blocks, generated, resets, held_back, slot_errors;
+    f4t_scene scene;      /* a menu's end, a cut: held back, then the history starts again (f4t_pick.h) */
+    uint64_t scene_restarts;
+    uint64_t blocks, generated, resets, held_back, slot_errors, guarded;
+    uint64_t by_count[3]; /* the blocks that made one, two, three */
     uint32_t first_said, ms_said;
     bool slots_bad; /* a block did not give its raw-view slots back: LSFG off this session */
     bool no_room;   /* the build stopped at one of its memory budgets (g_f4t_bc): "no room", not "failed" */
@@ -264,6 +287,13 @@ static bool f4t_can_now(bool dry)
 {
     return f4t_can(f4t_can_state(), dry);
 }
+/* issue 29, x3 / x4: this session's generator is LSFG and it is built - g_f5_x3_ready / g_f5_x4_ready are then LSFG's
+ * (f4t_multi_ready). Not once the hook could not put a block of three or four times the generation in the game's stream
+ * (g_inline_cut_off). The legacy layout: never, they are FSR3's there */
+static bool f4t_multi(void)
+{
+    return g_fg_nomotion && f4t_want() && f4t_ok() && !g_inline_cut_off;
+}
 /* why LSFG cannot show this block (the "live: ... off" line, the help) */
 static const char *f4t_why_not(void)
 {
@@ -311,6 +341,11 @@ static bool f4t_build_open(void)
 static bool f4t_4k_asked(void)
 {
     return !sw_on(F4T_FLAG_NO4K);
+}
+/* issue 29 (fsr4_f4.inc f4q_diet_decide): the Guard's parts are wanted in an LSFG session, unless the launch switch */
+static bool f4t_guard_asked(void)
+{
+    return !sw_on(F4T_FLAG_GUARD_OFF);
 }
 /* F4W S3: what runs in LSFG's place when it cannot - MOTION, or real frames only in an LSFG session (no MOTION) */
 static const char *f4t_instead(void)
@@ -464,20 +499,41 @@ static bool f4t_place_after(bool made)
 static void f4t_views(void)
 {
     g_f4t.pview = g_backend->FrameView(0);
-    g_f4t.oview = g_backend->OutputView(0, 0);
     g_f4t.paddr = (uintptr_t)g_backend->FrameMappedAt(0);
-    g_f4t.oaddr = (uintptr_t)g_backend->OutputMapped(0, 0);
+    g_f4t.outs = g_backend->DietOuts();
     const auto good = [](VkImageView v, uintptr_t a) { return v != VK_NULL_HANDLE && a != 0 && (a & 0x1fffffu) == 0; };
-    g_f4t.views_ok = good(g_f4t.pview, g_f4t.paddr) && good(g_f4t.oview, g_f4t.oaddr) &&
-                     g_mv_views[0] != VK_NULL_HANDLE && g_mv_views[1] != VK_NULL_HANDLE;
+    g_f4t.views_ok = good(g_f4t.pview, g_f4t.paddr) && g_mv_views[0] != VK_NULL_HANDLE && g_mv_views[1] != VK_NULL_HANDLE;
+    for (uint32_t g = 0; g < 3u; g++)
+    {
+        g_f4t.oview[g] = g < g_f4t.outs ? g_backend->OutputView(g, 0) : VK_NULL_HANDLE;
+        g_f4t.oaddr[g] = g < g_f4t.outs ? (uintptr_t)g_backend->OutputMapped(g, 0) : 0u;
+        g_f4t.views_ok = g_f4t.views_ok && ((g > 0u && g >= g_f4t.outs) || good(g_f4t.oview[g], g_f4t.oaddr[g]));
+    }
     uint32_t pw[8], ow[8];
     lh_words(g_f4t.paddr, 50u, pw);
-    lh_words(g_f4t.oaddr, 50u, ow);
+    lh_words(g_f4t.oaddr[0], 50u, ow);
     f4s_log("F4t: 10-bit views: P %p at %#llx words %08x %08x %08x %08x, out %p at %#llx words %08x %08x %08x %08x: usable "
             "%s; two raw-view slots borrowed per block (g_mv_views[0..1])\n",
-            (void *)g_f4t.pview, (unsigned long long)g_f4t.paddr, pw[0], pw[1], pw[2], pw[3], (void *)g_f4t.oview,
-            (unsigned long long)g_f4t.oaddr, ow[0], ow[1], ow[2], ow[3],
+            (void *)g_f4t.pview, (unsigned long long)g_f4t.paddr, pw[0], pw[1], pw[2], pw[3], (void *)g_f4t.oview[0],
+            (unsigned long long)g_f4t.oaddr[0], ow[0], ow[1], ow[2], ow[3],
             g_f4t.views_ok ? "YES" : "NO (no view, no mapping, not 2 MiB aligned, or no mvview slots) - SDR only");
+}
+/* issue 29, x3 / x4: from here a shown LSFG block may carry two / three generated frames (f5_gens_cap, f5_block_gens) -
+ * the layout has the outputs, the chain writes each of them, and the 10-bit views of all are usable (without them LSFG
+ * is SDR only, and the 40 fps limit would hold a game that shows no generated frame in HDR). on false: one again */
+static void f4t_multi_ready(bool on)
+{
+    if (!g_fg_nomotion)
+        return; /* the legacy layout: the two are FSR3's (fsr3.inc) */
+    const bool ok = on && g_f4t.views_ok && !g_f4t.leak;
+    const bool x3 = ok && g_f5_x3 && g_f4t.outs >= 2u, x4 = x3 && g_f5_x4 && g_f4t.outs >= 3u;
+    __atomic_store_n(&g_f5_x4_ready, x4, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_f5_x3_ready, x3, __ATOMIC_RELEASE);
+    if (on && g_f5_x3)
+        f4s_log("F5: LSFG on the %s store: up to %u generated frames a real one (Mode 40->120 two, UNLOCK 120HZ by the frame "
+                "rate or the Multiplier row)%s\n",
+                g_f5_x4 ? "x4" : "x3", x4 ? 3u : x3 ? 2u : 1u,
+                x3 ? "" : " - x2 only: an output's 10-bit view is not usable, or the build leaked");
 }
 static void f4t_build(void)
 {
@@ -584,6 +640,7 @@ static void f4t_build(void)
     }
     f4t_views();
     g_f4t.build = 1;
+    f4t_multi_ready(true);
     g_f4o.used[1] = ~0ull; /* F4o: no LSFG block of this build yet */
     g_f4t.last_seq = ~0ull;
     g_f4t.first_said = 0;
@@ -634,6 +691,7 @@ static void f4t_free(void)
     f4_mem_report("F4o: before LSFG is freed - the Generator row left it", 0, true);
     f4t_heap_line("before LSFG is freed");
     g_f4t.build = 0; /* first: no block records it from here (this is the worker) */
+    f4t_multi_ready(false);
     g_backend->DetachDietChain();
     g_f4t.want0 = false;
     g_f4t.gate_gave_up = true; /* a build later in the session never holds the 4K gate */
@@ -702,6 +760,14 @@ static void f4t_poll(void)
     if (!__atomic_load_n(&g_f4t.started, __ATOMIC_ACQUIRE))
         return;
     f4t_live_marker_poll();
+    static bool cut_said = false;
+    if (g_inline_cut_off && !cut_said)
+    {
+        cut_said = true;
+        f4s_log("F5: LSFG back to x2 for this session - a block of x3 / x4 did not go into the game's command buffer "
+                "(%llu went in before; the last: %u words in %u NOPs, %u words left)\n",
+                (unsigned long long)g_inline_cuts, g_inline_cut_words, g_inline_cut_n, g_inline_cut_left);
+    }
     const bool want = f4t_want();
     /* F4o: LSFG's measure (f4t-ms) runs it whatever the row says: never freed then. F4W S2: freed on the legacy layout
      * only - one generator a session keeps its generator for the session */
@@ -775,28 +841,46 @@ static void f4t_slots_take(uint32_t fmt)
 {
     uint32_t pw[8], ow[8];
     lh_words(g_f4t.paddr, fmt, pw);
-    lh_words(g_f4t.oaddr, fmt, ow);
+    lh_words(g_f4t.oaddr[0], fmt, ow);
     ps5vk_ps5_set_raw_view(g_mv_views[0], nullptr); /* removals first: the table is full (8) */
     ps5vk_ps5_set_raw_view(g_mv_views[1], nullptr);
     ps5vk_ps5_set_raw_view(g_f4t.pview, pw);
-    ps5vk_ps5_set_raw_view(g_f4t.oview, ow);
+    ps5vk_ps5_set_raw_view(g_f4t.oview[0], ow);
     f4t_slots_held += 2;
 }
-static void f4t_slots_give(void)
+/* x3 / x4: the output's slot goes from one generated frame's image to the next's - a dispatch takes its views' words when
+ * it is recorded, so the frames before keep theirs */
+static void f4t_slot_next(uint32_t from, uint32_t to, uint32_t fmt)
+{
+    uint32_t ow[8];
+    lh_words(g_f4t.oaddr[to], fmt, ow);
+    ps5vk_ps5_set_raw_view(g_f4t.oview[from], nullptr);
+    ps5vk_ps5_set_raw_view(g_f4t.oview[to], ow);
+}
+static void f4t_slots_give(uint32_t at)
 {
     ps5vk_ps5_set_raw_view(g_f4t.pview, nullptr);
-    ps5vk_ps5_set_raw_view(g_f4t.oview, nullptr);
+    ps5vk_ps5_set_raw_view(g_f4t.oview[at], nullptr);
     f4t_slots_held -= 2; /* g_mv_views[0..1]: their users set their words again before their own dispatches */
 }
 /* F4S_GEN_LSFG (the measure's window: written, never shown) or F4S_GEN_LSFG_LIVE (the Generator row's, shown when a
  * frame was made): the diet store's head and tail around LSFG's shared passes and its generation (t 1/2, output
- * [0][0]). LSFG's history starts again after a gap (f4t_reset_due): two blocks without a generated frame */
-static bool f4t_lsfg_block(VkCommandBuffer cmd, uint64_t seq, int gen)
+ * [0][0]). LSFG's history starts again after a gap (f4t_reset_due): two blocks without a generated frame.
+ * gens: the block's count (f5_block_gens: 2 and 3 on the x3 / x4 layout only) - the generation passes once for each,
+ * frame g at (g + 1) / (gens + 1) into output [g][0]; shown only when every frame asked for was made */
+static bool f4t_lsfg_block(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, int gen)
 {
+    const uint32_t ready = gen != F4S_GEN_LSFG_LIVE || !f4t_multi()            ? 1u
+                           : __atomic_load_n(&g_f5_x4_ready, __ATOMIC_ACQUIRE) ? 3u
+                           : __atomic_load_n(&g_f5_x3_ready, __ATOMIC_ACQUIRE) ? 2u
+                                                                               : 1u;
+    const uint32_t asked = gens < 1u ? 1u : gens, count = asked > ready ? ready : asked;
     f4q_diet_begin(seq); /* the game's frame under g_f4q_gview, word 56 */
     const bool hdr = g_fg_hdr;
     const uint32_t target = f4t_target(hdr, g_f4t.views_ok, g_f4t.rawcheck);
-    const bool reset = f4t_reset_due(seq, g_f4t.last_seq, g_f4q_prev_ok, target, g_f4t.last_target);
+    const bool changed = f4t_scene_restart(&g_f4t.scene); /* the last block saw a menu's end or a cut */
+    g_f4t.scene_restarts += changed;
+    const bool reset = f4t_reset_due(seq, g_f4t.last_seq, g_f4q_prev_ok, target, g_f4t.last_target) || changed;
     if (reset)
     {
         g_backend->DietReset();
@@ -821,17 +905,46 @@ static bool f4t_lsfg_block(VkCommandBuffer cmd, uint64_t seq, int gen)
     const uint64_t cuts = g_mv_cuts;
     const bool cut = g_fg_cut_on && cuts != g_f4t.cuts_seen && new_calls != 0;
     g_f4t.cuts_seen = cuts;
+    const bool hold = f4t_scene_hold(&g_f4t.scene, stale, cut);
     const bool active = n >= 3u;
     f4s_mark(cmd, F4S_MARK_RES, active); /* F4s: shared = RES - 0, generation = COPY - RES */
-    const bool made = active && g_backend->RecordDietGeneration(cmd, n);
+    uint32_t n_made = 0, at = 0; /* at: the output that has the raw-view slot */
+    for (uint32_t g = 0; active && g < count; g++)
+    {
+        if (target == 1u && g != at)
+        {
+            f4t_slot_next(at, g, fmt);
+            at = g;
+        }
+        if (!g_backend->RecordDietGeneration(cmd, n, count, g))
+            break;
+        n_made++;
+    }
+    const bool made = n_made == count;
     if (target == 1u)
     {
-        f4t_slots_give();
+        f4t_slots_give(at);
         ps5vk_ps5_set_raw_view(g_f4q_gview, g_f4q_gw); /* word 56 again: the copy into P is byte for byte */
+    }
+    if (g_fg_lguard)
+    {
+        /* issue 29: every view 8-bit again, P still the previous frame */
+        f4s_mark(cmd, F4S_MARK_B, false); /* its share: snapshot + Guard = COPY - B, one block in four */
+        if (lsfg_guard_diet(cmd, seq, stale, cut, made && !hold ? count : 0u) == 2 && g_f4t.guarded++ == 0)
+            f4s_log("F4t: the Guard runs on LSFG's frames from frame %llu on (issue 29): head fix %s, motion %s, %s\n",
+                    (unsigned long long)seq, g_fg_headfix_on ? "on" : "off",
+                    es_early(seq) ? "from the early snapshot" : "read in the block",
+                    !hdr              ? "SDR"
+                    : g_fg_lguard_uim ? "HDR, the exact UI masks while their self-check agrees"
+                                      : "HDR without the exact UI masks: near geometry behind the HUD may be drawn over it "
+                                        "(/data/viceFx/ps5-fg-noguard: off, live)");
     }
     f4q_diet_end(cmd, seq);
     g_f4t.blocks++;
-    g_f4t.generated += made;
+    g_f4t.generated += n_made;
+    if (made && g_f4t.by_count[count - 1u]++ == 0 && count > 1u)
+        f4s_log("F5: live: LSFG x%u - frame %llu is the first block with %s\n", count + 1u, (unsigned long long)seq,
+                count == 3u ? "three generated frames (t 1/4, 2/4 and 3/4)" : "two generated frames (t 1/3 and 2/3)");
     if (f4t_slots_held != 0 && !g_f4t.slots_bad)
     {
         g_f4t.slots_bad = true;
@@ -848,8 +961,8 @@ static bool f4t_lsfg_block(VkCommandBuffer cmd, uint64_t seq, int gen)
                 n <= 1u ? "reset" : n == 2u ? "shared" : "shared + generation", target ? "10-bit raw" : "8-bit own",
                 reset ? ", history started again" : "");
     }
-    const bool shown = gen == F4S_GEN_LSFG_LIVE && made && !stale && !cut;
-    if (gen == F4S_GEN_LSFG_LIVE && made && (stale || cut))
+    const bool shown = gen == F4S_GEN_LSFG_LIVE && made && count == asked && !hold;
+    if (gen == F4S_GEN_LSFG_LIVE && made && hold)
         g_f4t.held_back++;
     if (shown && !g_f4t.live_done)
     {
@@ -888,8 +1001,9 @@ static void f4t_block_ms(uint64_t seq, int gen, double ms, double sh, double ge,
     if (g_f4t.ms_said >= F4T_FIRST_MS)
         return;
     g_f4t.ms_said++;
-    f4s_log("F4t: LSFG block %llu (%s): %.2f ms GPU (shared %.2f, generation %.2f, copy %.2f), %u words\n",
-            (unsigned long long)seq, gen == F4S_GEN_LSFG ? "dry" : "shown", ms, sh, ge, cp, words);
+    f4s_log("F4t: LSFG block %llu (%s): %.2f ms GPU (shared %.2f, generation%s %.2f, copy %.2f), %u words\n",
+            (unsigned long long)seq, gen == F4S_GEN_LSFG ? "dry" : "shown", ms, sh, g_fg_lguard ? " + Guard" : "", ge, cp,
+            words);
 }
 static void f4t_window_start(void)
 {
@@ -902,20 +1016,33 @@ static void f4t_minute(double secs)
         return;
     uint64_t unused[VK_MAX_MEMORY_TYPES] = {};
     (void)f4s_default_unused(unused);
+    char multi[200] = "";
+    if (g_f5_x3) /* the x3 / x4 layout: the counts, and how the hook put its longest blocks in (inline_chain_into) */
+        snprintf(multi, sizeof(multi), " | blocks at x2 %llu, x3 %llu, x4 %llu | blocks cut in several NOPs %llu (the last: "
+                 "%u words in %u, %u left in the game's buffer), refused %llu",
+                 (unsigned long long)g_f4t.by_count[0], (unsigned long long)g_f4t.by_count[1],
+                 (unsigned long long)g_f4t.by_count[2], (unsigned long long)g_inline_cuts, g_inline_cut_words,
+                 g_inline_cut_n, g_inline_cut_left, (unsigned long long)g_inline_cut_refused);
     f4s_log("F4t: memory (the last %.0f s): chain %u images + %u buffers %.1f MiB in type %u, its blocks %.1f MiB unused; "
-            "kernel free %.1f MiB | blocks %llu, generated %llu, resets %llu, held back (stale / cut) %llu%s\n",
+            "kernel free %.1f MiB | blocks %llu, generated %llu, guarded %llu, resets %llu (after a menu / cut %llu), held back %llu%s%s\n",
             secs, g_f4t.made_img, g_f4t.made_buf, f4s_mib(g_f4t.made_bytes), g_f4t.type,
             f4s_mib(g_f4t.type < VK_MAX_MEMORY_TYPES ? unused[g_f4t.type] : 0), f4s_mib(f4q_kfree()),
-            (unsigned long long)g_f4t.blocks, (unsigned long long)g_f4t.generated, (unsigned long long)g_f4t.resets,
-            (unsigned long long)g_f4t.held_back, g_f4t.slots_bad ? " | OFF: raw-view slots not given back" : "");
+            (unsigned long long)g_f4t.blocks, (unsigned long long)g_f4t.generated, (unsigned long long)g_f4t.guarded,
+            (unsigned long long)g_f4t.resets, (unsigned long long)g_f4t.scene_restarts,
+            (unsigned long long)g_f4t.held_back, multi,
+            g_f4t.slots_bad ? " | OFF: raw-view slots not given back" : "");
 }
 /* the shown LSFG blocks' ms of the last minute (f4s_bg_line) */
 static void f4t_bg_line(const f4s_bg &G, double secs)
 {
     const uint32_t n = G.n < 2048u ? G.n : 2048u;
+    char gd[80] = ""; /* issue 29: B (slot 5) - RES is LSFG's own generation, COPY (slot 2) - B the snapshot + Guard */
+    if (G.nseg[5] && G.nseg[2])
+        snprintf(gd, sizeof(gd), ": LSFG %.2f + Guard %.2f in %u blocks", f4s_avg(G.seg[5], G.nseg[5]),
+                 f4s_avg(G.seg[2], G.nseg[2]), G.nseg[2]);
     f4s_log("F4t: FG block ms (LSFG, the last %.0f s, %u active blocks): %.2f avg / %.2f min / %.2f p95 (shared %.2f, "
-            "generation %.2f, copy %.2f) | words avg %llu\n",
-            secs, G.n, f4s_avg(G.sum, G.n), G.minv, f4s_p95(G.v, n), f4s_avg(G.f, G.nsplit), f4s_avg(G.r, G.nsplit),
+            "generation %.2f%s, copy %.2f) | words avg %llu\n",
+            secs, G.n, f4s_avg(G.sum, G.n), G.minv, f4s_p95(G.v, n), f4s_avg(G.f, G.nsplit), f4s_avg(G.r, G.nsplit), gd,
             f4s_avg(G.c, G.ncopy), (unsigned long long)(G.n ? G.words / G.n : 0));
 }
 /* lsfg-ms.txt: the LSFG window's active blocks, one ms a line, beside the frozen frame (or in a folder of its own) */

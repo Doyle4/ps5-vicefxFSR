@@ -38,7 +38,10 @@ shown frame, as before.
 
 ## What is tied to the game
 
-Built and tested against one title so far (PPSA38500). Moving to another game means finding these again:
+Built and tested against one game so far: GTA VI 01.002.001 (PPSA38500) and 01.003.001 (PPSA38500 and PPSA01547, the same
+code). The sources name every place by its address on 01.002.001 and look the running version's up (`native/one/game_build.h`).
+The 01.003.001 tables (`game_build_0103.h`, `game_patches_0103.h`, `game_tc_0103.h`) are not in this repository: a build
+made from this source knows 01.002.001 only and refuses other versions. Moving to another game means finding these again:
 
 - **The hooks' addresses** - the display-buffer registration hook and its code cave (`native/m2r/m2inj.c`), the
   flip hook (`native/m3b3/m3b3c.c`), the upscaler call the motion vectors and depth are read from
@@ -127,7 +130,7 @@ format, from its own file `/data/user/patches/xml_prospero/PPSA38500.xml` and fr
 that list, and an entry switched on (`/data/viceFx/ps5-fg-xml-<id>`; the id is a hash of its name and lines, so an edited
 entry starts off again) is applied at the next launch, in the same stop as the built-in patches. An XML line carries
 no original bytes, so the payload is strict about where it writes:
-- only entries for this build (`AppVer` 01.002.001, `AppElf` eboot.bin), and only when the game's code is that build's;
+- only entries for the game version that runs (`AppVer`, `AppElf` eboot.bin), and only when the game's code is that build's;
 - an entry's `ImageBase` is honoured: its addresses are moved to the usual base (`0x400000`), so files written with
   `ImageBase="0x0"` and virtual addresses work too;
 - line types `bytes`, `bytes8/16/32/64`, `float32/64` and `utf8` (an entry with any other type is shown as unavailable);
@@ -156,7 +159,10 @@ more of the `/data/viceFx/ps5-fg-*` switches, written at once and kept for the n
 hand to a mix no value stands for shows OTHER / MIXED and leaves them alone until it is changed. Four pages, each
 showing only the rows that apply now (a row that cannot change anything at the moment is greyed, with the reason):
 - **Main:** Preset, Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`: frame generation, the frame-rate patch and
-  120 Hz output in one row; the frame rate applies at once, #167), Generator, Sharpness (RCAS), Color & contrast.
+  120 Hz output in one row; the frame rate applies at once, #167), Generator, Sharpness (RCAS), Color & contrast,
+  **Language** (`ENGLISH` / `CHINESE`: `/data/viceFx/ps5-fg-lang-zh`, live; `native/m3b3/menu_lang.h`. The words and glyphs
+  are not in the module: the payload writes `lang/zh-Hans.bin` to `/data/viceFx/ps5-fg-lang/`, and the menu's thread reads
+  it at the first pick; a file that is missing or damaged leaves the menu in English and the row says so).
 - **Tuning:** HUD (`DETECT` / `ALWAYS` / `SOFT`), UI masks (`ON` / `OFF` / `SHOW`: exact masks from the game's own UI
   layer in SDR and HDR, found at run time), Scene changes (menus, pauses and camera cuts: `REAL` / `BLEND`),
   Character guard (MOTION in SDR, and LSFG), LSFG flow scale and LSFG in HDR (with LSFG), **Anti-Lag** (`OFF` / `ON`,

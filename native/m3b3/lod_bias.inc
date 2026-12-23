@@ -16,7 +16,7 @@
 
 #define LB_LOG "/data/viceFx/ps5-framegen-logs/ps5-worker.txt"
 #define LB_FLAG "/data/viceFx/ps5-fg-lodbias-auto"
-#define LB_BIAS_NOW (GAME_BASE + 0xe392a48ull) /* float: the bias the samplers were last made with */
+#define LB_BIAS_NOW (GAME_BASE + GB(0xe392a48ull)) /* float: the bias the samplers were last made with */
 
 static volatile bool g_lb_want = false; /* worker -> hook */
 static volatile bool g_lb_refused = false;

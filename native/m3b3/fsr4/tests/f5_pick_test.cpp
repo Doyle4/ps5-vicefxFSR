@@ -24,7 +24,8 @@
  *     after two late spans at the run's 34.06 ms, a stall or a gap in the samples is no run, the try back after 60 s,
  *     the back-off 2 .. 16 min, the resume after a failed x3 try.
  * F4W (THIET-KE-F4W-ONE-GEN.md 6.3): (11) the part mask of f5_fg_pool_parts - the whole mask is f5_fg_pool, FSR3's
- *     lean pools are their parts (134.0 at x2), LSFG's the store and the tags (70.0), a part more never shrinks it. */
+ *     lean pools are their parts (134.0 at x2), LSFG's the store and the tags (70.0), a part more never shrinks it.
+ * Issue 29: LSFG's pools with the Guard and at x3 / x4 (in 11); (12) f5_inline_cut, a long block in several NOPs. */
 #include "../f5_pick.h"
 #include <cstdio>
 #include <cstdlib>
@@ -414,8 +415,85 @@ static void p5_compare(uint32_t n, int64_t gap, int64_t ivl, int64_t copy, int t
     *ok = good;
 }
 
+/* issue 29: f5_inline_cut - a block longer than one NOP may be, cut between packets */
+static uint32_t cut_hdr(uint32_t size) /* a type-3 packet of `size` words (1: the one-word NOP) */
+{
+    return size == 1u ? 0xffff1000u : 0xc0001000u | ((size - 2u) << 16);
+}
+static void test_inline_cut(void)
+{
+    const uint64_t seed = g_seed; /* the later tests keep their sequence */
+    uint32_t len[F5_INLINE_PIECES_MAX];
+    /* LSFG's block as it is made: dispatches of small packets. x2's 6824 words and x2 + Guard's go in as one NOP (the
+     * hook asks nothing then); x3's and x4's in two and three pieces */
+    CHECK(6824u <= F5_INLINE_ONE && 6824u + 1000u <= F5_INLINE_ONE, "x2, with the Guard: one NOP as always");
+    CHECK(F5_INLINE_PIECE <= 6824u && F5_INLINE_PIECE < F5_INLINE_ONE, "a piece is no longer than the block that has run");
+    CHECK((uint64_t)F5_INLINE_PIECE * (F5_INLINE_PIECES_MAX - 1u) >= 48u * 1024u, "the longest block fits the pieces");
+    std::vector<uint32_t> w;
+    const auto fill = [&](uint32_t n, uint32_t max_packet) {
+        w.clear();
+        while (w.size() < n)
+        {
+            uint32_t size = 1u + (uint32_t)(rnd() % max_packet);
+            if (size > n - w.size())
+                size = n - (uint32_t)w.size();
+            const bool t2 = size == 1u && (rnd() & 1u);
+            w.push_back(t2 ? 0x80000000u : cut_hdr(size));
+            for (uint32_t i = 1; i < size; i++)
+                w.push_back((uint32_t)rnd()); /* a body may look like anything */
+        }
+    };
+    for (int i = 0; i < 4000; i++)
+    {
+        const uint32_t n = 1u + (uint32_t)(rnd() % (48u * 1024u));
+        fill(n, i % 7 == 0 ? 300u : 12u);
+        const uint32_t k = f5_inline_cut(w.data(), n, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX);
+        bool ok = k >= 1u && k <= F5_INLINE_PIECES_MAX;
+        /* the packets' starts, walked again here */
+        std::vector<bool> start(n + 1u, false);
+        for (uint32_t at = 0; at < n;)
+        {
+            start[at] = true;
+            const uint32_t h = w[at];
+            at += h == 0x80000000u || h == 0xffff1000u ? 1u : ((h >> 16) & 0x3fffu) + 2u;
+        }
+        start[n] = true;
+        uint32_t at = 0;
+        for (uint32_t j = 0; ok && j < k; j++)
+        {
+            ok = len[j] >= 1u && len[j] <= F5_INLINE_PIECE && at + len[j] <= n && start[at + len[j]];
+            at += len[j];
+        }
+        CHECK(ok && at == n, "the pieces cover the block, each a run of whole packets of at most a piece");
+        CHECK(k == 1u || n > F5_INLINE_PIECE, "one piece when it fits one");
+    }
+    for (const uint32_t n : {11500u, 12100u, 16200u, 17000u})
+    {
+        fill(n, 12u);
+        const uint32_t k = f5_inline_cut(w.data(), n, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX);
+        CHECK(k == (n < 13000u ? 2u : 3u), "x3 in two pieces, x4 in three");
+    }
+    /* what it refuses: the caller keeps to one NOP */
+    fill(9000u, 12u);
+    const uint32_t w0 = w[0];
+    w[0] = 0x00000000u; /* type 0 */
+    CHECK(f5_inline_cut(w.data(), 9000u, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX) == 0u, "a type-0 header: no cut");
+    w[0] = 0x40000000u; /* type 1 */
+    CHECK(f5_inline_cut(w.data(), 9000u, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX) == 0u, "a type-1 header: no cut");
+    w[0] = cut_hdr(9001u);
+    CHECK(f5_inline_cut(w.data(), 9000u, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX) == 0u, "a packet past the end: no cut");
+    w[0] = cut_hdr(7000u);
+    CHECK(f5_inline_cut(w.data(), 7000u, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX) == 0u, "a packet over a piece: no cut");
+    w[0] = w0;
+    CHECK(f5_inline_cut(w.data(), 9000u, F5_INLINE_PIECE, len, 1u) == 0u, "too few pieces: no cut");
+    CHECK(f5_inline_cut(w.data(), 0u, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX) == 0u, "an empty block: no cut");
+    g_seed = seed;
+    printf("(12) f5_inline_cut (issue 29): 4000 random blocks up to 48 K words, x3 in 2 pieces, x4 in 3\n");
+}
+
 int main(void)
 {
+    test_inline_cut();
     /* the 12-10 run (run-f4z2-1210b): kernel 548.0 MiB free, FSR4 with its 4K pairs 286.0, with its 1440p pairs 168.0,
      * the diet pool 178.0; the x3 pool adds an output (31.7) and the second pyramid (21.1): ~231 */
     const uint64_t K = MIB(548.0), ALL = MIB(286.0), N1440 = MIB(168.0), P1 = MIB(178.0), P2 = MIB(232.0);
@@ -518,7 +596,7 @@ int main(void)
     CHECK(f5_gens_max(true, true, false, false, false, true, false, false) == 1u, "F5c: x3 + MOTION in UNLOCK 120HZ: one");
     CHECK(f5_gens_max(true, false, false, true, false, true, false, false) == 1u,
           "F5c: no x3 in UNLOCK 120HZ: one (as before)");
-    CHECK(f5_block_gens(2u, true, false) == 2u, "FSR3's live block keeps two");
+    CHECK(f5_block_gens(2u, true, false) == 2u, "FSR3's live block keeps two (LSFG's too, issue 29)");
     CHECK(f5_block_gens(2u, false, false) == 1u, "MOTION's block: one");
     CHECK(f5_block_gens(1u, false, false) == 1u && f5_block_gens(1u, true, false) == 1u, "one stays one");
     CHECK(f5_block_gens(0u, false, false) == 0u && f5_block_gens(0u, true, false) == 0u, "none stays none");
@@ -1023,6 +1101,24 @@ int main(void)
               "F4W: LSFG = the store + the tags + 4, rounded: 70.0 on the console table");
         const uint64_t f0 = f5_fg_pool_parts(&q, 1u, lays[0], 0u, 4ull << 20, &s, &m);
         CHECK(m == 0u && f0 == MIB(68.0), "F4W: no part at all = the store + margin, 68.0");
+        /* issue 29: LSFG with the Guard = its store and tags, the snapshot, the whole keys and the UI masks, nothing else */
+        const uint64_t fg = f5_fg_pool_parts(&q, 1u, lays[0], F5_PARTS_LSFG_GUARD, 4ull << 20, &s, &m);
+        CHECK(s == MIB(64.0) && m == q.snap.size + q.keys.size + q.tags.size + q.masks.size &&
+                  fg == f5_align(s + m + (4ull << 20), 2ull << 20) && fg > fl && fg - fl <= MIB(72.0),
+              "issue 29: LSFG + Guard = the store + snapshot, keys, tags, UI masks + 4");
+        printf("    issue 29: LSFG's pool %.1f MiB, with the Guard %.1f\n", (double)fl / 1048576.0,
+               (double)fg / 1048576.0);
+        /* its x3 / x4: one / two output images more, nothing else - with the Guard and without */
+        for (int k = 1; k <= 2; k++)
+        {
+            const uint64_t outs = (uint64_t)k * q.out.size;
+            const uint64_t a = f5_fg_pool_parts(&q, 1u, lays[k], F5_PARTS_LSFG, 4ull << 20, &s, &m);
+            CHECK(s == MIB(64.0) + outs && m == q.tags.size && a == fl + outs, "issue 29: LSFG x3 / x4 = x2 + the outputs");
+            const uint64_t b = f5_fg_pool_parts(&q, 1u, lays[k], F5_PARTS_LSFG_GUARD, 4ull << 20, &s, &m);
+            CHECK(s == MIB(64.0) + outs && b == fg + outs, "issue 29: LSFG x3 / x4 + Guard = x2 + Guard + the outputs");
+            printf("    issue 29: LSFG x%d's pool %.1f MiB, with the Guard %.1f\n", k + 2, (double)a / 1048576.0,
+                   (double)b / 1048576.0);
+        }
         /* random tables and masks: a part more never makes the pool smaller; the whole mask stays f5_fg_pool */
         bool mono = true, whole = true;
         uint64_t ws = 0x2545f4914f6cdd1dull; /* its own generator: the later tests keep their sequence */

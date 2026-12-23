@@ -10,7 +10,7 @@ static int gpb_wanted(void) { return gp_on("gfxprobe"); } /* /data/viceFx/ps5-fg
 static void gpb_apply(pid_t pid, uintptr_t base) {
     uint8_t site[6], cur[GPB_LEN], code[GPB_LEN], hook[6];
     uint64_t slots[2] = {1, 1};
-    if (rd(pid, base + GPB_SITE, site, sizeof(site)) != 0 || rd(pid, base + GPB_SLOT_PTR, slots, sizeof(slots)) != 0) {
+    if (rd(pid, base + GB(GPB_SITE), site, sizeof(site)) != 0 || rd(pid, base + GB(GPB_SLOT_PTR), slots, sizeof(slots)) != 0) {
         out("game patches: graphics settings probe: SKIPPED, the game's code cannot be read\n");
         return;
     }
@@ -35,7 +35,7 @@ static void gpb_apply(pid_t pid, uintptr_t base) {
             "them)\n", GPB_SLOT_PTR);
         return;
     }
-    if (rd(pid, base + g_gpb_va, cur, GPB_LEN) != 0)
+    if (rd(pid, base + GB(g_gpb_va), cur, GPB_LEN) != 0)
         return;
     for (uint32_t i = 0; i < GPB_LEN; i++)
         if (cur[i] != g_cl_pad) {
@@ -43,15 +43,15 @@ static void gpb_apply(pid_t pid, uintptr_t base) {
             return;
         }
     gpb_build(code, g_gpb_va, light);
-    if (up_write(pid, base + g_gpb_va, code, GPB_LEN) != 0) {
+    if (up_write(pid, base + GB(g_gpb_va), code, GPB_LEN) != 0) {
         memset(code, g_cl_pad, GPB_LEN);
-        const int back = up_write(pid, base + g_gpb_va, code, GPB_LEN) == 0;
+        const int back = up_write(pid, base + GB(g_gpb_va), code, GPB_LEN) == 0;
         out("game patches: graphics settings probe: FAILED to write its code%s\n",
             back ? " - put back as it was" : ", and putting it back FAILED - close the game");
         return;
     }
-    if (up_write(pid, base + GPB_SITE, hook, sizeof(hook)) != 0) {
-        const int back = up_write(pid, base + GPB_SITE, site, sizeof(site)) == 0;
+    if (up_write(pid, base + GB(GPB_SITE), hook, sizeof(hook)) != 0) {
+        const int back = up_write(pid, base + GB(GPB_SITE), site, sizeof(site)) == 0;
         out("game patches: graphics settings probe: FAILED to write its jump%s\n",
             back ? " - put back as it was" : ", and putting it back FAILED - close the game");
         return;

@@ -5,8 +5,8 @@
 </p>
 <p align="center"><sub>Tên cũ <code>ps5-mvfg-fsr4</code>: link cũ vẫn dùng được.</sub></p>
 
-> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.0.0** (20 tháng 12 năm 2026),
-> cho **GTA VI 01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak. Trên nền ps5-mvfg, bản này thêm:
+> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.1.0** (23 tháng 12 năm 2026),
+> cho **GTA VI 01.003.001** (PPSA38500, PPSA01547) và **01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak. Trên nền ps5-mvfg, bản này thêm:
 >
 > - **Upscale FSR4:** FSR4-SOLIZ và FSR4-SOLIZ LITE do windystrife train cho PS5 thường, và FSR 4.1.2 đầy đủ, từ 720p,
 >   1080p hoặc 1440p lên 1440p hoặc 4K ([FSR4 trong bản fork này](#fsr4-trong-bản-fork-này));
@@ -15,9 +15,10 @@
 >   112 ống kính với bokeh riêng, xoá phông (CINEMATICS ONLY / WHOLE GAME), ánh sáng WINDY NATURAL;
 > - **Xe bóng**, **Trainer**, các trang **ViceTuner** và **VI-Patch**, và các tab của ViceFX trong menu Settings của game.
 >
-> Tải: **[bản phát hành 1.0.0](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.0.0)** (ELF và gói ống kính),
+> Tải: **[bản phát hành 1.1.0](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.0)** (ELF và gói ống kính),
 > hoặc nguồn Payload Manager `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
-> Có gì mới: [Có gì mới trong 1.0.0](#có-gì-mới-trong-100-20-tháng-12-năm-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
+> Có gì mới: [Có gì mới trong 1.1.0](#có-gì-mới-trong-110-23-tháng-12-năm-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
+> [Có gì mới trong 1.0.0](#có-gì-mới-trong-100-20-tháng-12-năm-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 >
 > Bản fork được xây dựng trên **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) của [Swordpdf](https://github.com/Swordpdf)**
 > (GPL-3.0): phần payload, frame generation dựa trên motion vector, menu trong game (dòng chân trang ghi "MENU BY
@@ -70,11 +71,26 @@ khi FSR4 chạy). Mọi thứ khác của ps5-mvfg vẫn giữ nguyên, và đã
 <p align="center"><sub>F7 trên PS5 thường: FSR4-SOLIZ 1080p → 1440p với frame generation FSR3 x3, 33.3 fps thật + 66.6 tạo thêm
 = 99.9 trên màn hình. Một khung hình tạo thêm, chụp từ xa, kèm thanh thông số của payload như lúc hiển thị.</sub></p>
 
+### Có gì mới trong 1.1.0 (23 tháng 12 năm 2026)
+
+**Hỗ trợ:** GTA VI **01.003.001** (PPSA38500 và PPSA01547) và **01.002.001** (PPSA38500), chung một file, trên PS5 hoặc
+PS5 Pro đã jailbreak, firmware nào cũng được (ELF loader ở cổng 9021, kstuff đang chạy). Các phiên bản game khác không
+được hỗ trợ: ViceFX nhận phiên bản qua chính code của game và không sửa gì ở bản nó không biết. Đã kiểm những gì, ở đâu:
+**[CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md)** (tiếng Anh).
+
+- **Game bản 01.003.001**, đã kiểm trên PS5 thường, FW 10.40. Chưa chạy thử ở bản này: LSFG, x3 / x4, Output 4K, các
+  dòng của Trainer. Với 01.002.001, bản build này mới chỉ kiểm trên PC.
+- **LSFG x3 / x4** cạnh FSR4, có Character guard trên các frame của nó, và không sinh frame vắt qua lúc đóng menu hay
+  lúc chuyển cảnh.
+- **PS5 Pro:** FSR3 và FSR4 không còn làm game tự đóng khi được dựng.
+- **`module.img: open-failed`** ở máy mà game không thấy `/data`: payload tự đưa `/data/viceFx` vào cho game (mới kiểm
+  trên PC).
+- Dòng **Language**: menu tiếng Anh hoặc tiếng Trung giản thể.
+- **VI-Patch** cần file làm cho đúng phiên bản game đang chạy; file đã phát hành (1.9.5) là cho 01.002.001.
+
 ### Có gì mới trong 1.0.0 (20 tháng 12 năm 2026)
 
-**Hỗ trợ:** GTA VI **01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak, firmware nào cũng được (ELF loader
-ở cổng 9021, kstuff đang chạy). Đã kiểm trên PS5 thường, FW 10.40. Các phiên bản game khác không được hỗ trợ. Toàn bộ
-thay đổi từ F7c: **[CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md)** (tiếng Anh).
+Toàn bộ thay đổi từ F7c: **[CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md)** (tiếng Anh).
 
 <p align="center"><img src="docs/readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI ban đêm trên PS5 thường với ViceFX 1.0.0: Jason cởi trần đứng trên vỉa hè, nét, trước con phố bị làm mờ; đèn đường và đèn xe phía sau thành các đốm bokeh mềm, có vệt lens flare mảnh màu xanh vắt ngang khung hình. Thanh thông số ghi REAL 23.6, UPS FSR4-SOLIZ 1440p to 2160p, OUT HDR 10-BIT" width="100%"></p>
 <p align="center"><sub>1.0.0 trên PS5 thường ban đêm: FSR4-SOLIZ 1440p → 4K, xoá phông của WINDYLIGHTING với bokeh của ống
@@ -128,10 +144,10 @@ mỗi frame sinh ra ở 4K trên PS5 thường. Không file ViceFX nào chứa D
  áp dụng lần mở game sau), **LSFG in HDR** (thử nghiệm, mới kiểm trên PS5 thường) và **Character guard**, giữ
  nhân vật lấy từ frame thật cả khi dùng LSFG. `/data/viceFx/ps5-fg-f4t-no4k` giữ phiên LSFG ở Output 1440p.
 
-Không có DLL thì phiên LSFG chỉ hiện frame thật, và dòng trợ giúp của Generator sẽ nhắc. LSFG sinh một frame cho mỗi
-frame thật (x2), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn chút so với MOTION hay FSR3.
+Không có DLL thì phiên LSFG chỉ hiện frame thật, và dòng trợ giúp của Generator sẽ nhắc. LSFG sinh một tới ba frame
+cho mỗi frame thật (x2; từ 1.1.0 có thêm x3 / x4, ở Output 1440p), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn chút so với MOTION hay FSR3.
 
-**Sắp tới** (dự định, chưa có trong 1.0.0): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
+**Sắp tới** (dự định, chưa có trong 1.1.0): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
 cho 1440p → 4K để vẫn bật các hiệu ứng film mà giữ 30 fps; viết lại shader sơn xe như ENB và NVE làm trên PC, nhẹ
 hơn và ít nhiễu hơn mà vẫn giữ phản chiếu; hạ cài đặt đồ hoạ của game về Series S / Series S low, có kiểm trên máy;
 các tuỳ chọn ray tracing của game, để chỉnh hoặc tắt.
@@ -384,7 +400,7 @@ cho lần mở game sau.
 
 | Trang | Các dòng |
 |---|---|
-| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / preset của bạn), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` khi frame generation đang chạy -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
+| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / preset của bạn), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` khi frame generation đang chạy -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast, Language (`ENGLISH` / `CHINESE`) |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (các dòng riêng của mỗi generator chỉ hiện khi generator đó đang được chọn), Original game (mở trang ORIGINAL GAME SETTINGS) |
 | **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/viceFx/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** (bản vá game) | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches (trang của [VI-Patch](#vi-patch-trong-menu) trước, rồi đến bản vá của bạn) |
@@ -405,6 +421,11 @@ thì không mở gì - nên khi chọn L3 + R3 thì game không còn nhận L3 +
 game. Nút Circle vẫn đóng menu từ trang chính. Công tắc: `/data/viceFx/ps5-fg-menukey-hold`, `/data/viceFx/ps5-fg-menukey-l3r3`,
 `/data/viceFx/ps5-fg-menukey-l3r3-hold`; không có cái nào, hoặc có nhiều hơn một, là giá trị mặc định.
 
+**Language** (Main, dòng cuối): menu và thanh thông số bằng tiếng Anh (`ENGLISH`, mặc định) hoặc
+tiếng Trung giản thể (`CHINESE`). Đổi là có hiệu lực ngay và được lưu lại (`/data/viceFx/ps5-fg-lang-zh`). Tên riêng - phim,
+ống kính, xe, FSR3 - giữ nguyên. Chữ và font nằm trong một file, `/data/viceFx/ps5-fg-lang/zh-Hans.bin`, do payload tự ghi;
+muốn sửa bản dịch thì sửa `native/m3b3/lang/zh-Hans.json`.
+
 **Thanh thông số** (Game patches > Overlay > `STATS`): thanh theo dõi game của [OnionHEN Mod](#nên-dùng-kèm-onionhen-mod), giữ nguyên
 màu và bố cục của nó: fps FRAME / REAL / GEN, nhiệt độ và mức dùng CPU, nhiệt độ, xung và tỉ lệ bận của GPU, mức quạt, độ phân giải
 render, số draw và primitive mỗi khung hình, upscaler, công suất APU và định dạng đầu ra, nằm giữa phía trên. Tuning > Overlay
@@ -422,7 +443,7 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 
 <p align="center"><img src="docs/readme/trainer-pages.png" alt="Năm trang của trainer, vẽ bằng chính code menu của máy (native/tools/readme_pictures.py) từ một trạng thái mẫu: TRAINER với các hàng PLAYER, WEAPONS, VEHICLE và WORLD, rồi bốn trang đó" width="88%"></p>
 
-Chỉ trong chế độ cốt truyện, cho game bản 01.002.001. Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
+Chỉ trong chế độ cốt truyện, cho game bản 01.002.001 và 01.003.001 (chưa thử trên 01.003.001). Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
 lại). Bốn hàng đầu mở các trang **PLAYER**, **WEAPONS**, **VEHICLE** và **WORLD** (Cross để mở, Circle để quay về);
 bên dưới là **To map waypoint** và bốn **vị trí đã lưu** (Slot, Go to slot, Save here).
 
@@ -567,14 +588,15 @@ của menu ViceFX, trong cùng các file.
 **Bạn cần:**
 
 - một máy PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff);
-- game ở phiên bản 01.002.001 (các phiên bản khác không được hỗ trợ); firmware nào cũng được;
+- game ở phiên bản 01.003.001 (PPSA38500 hoặc PPSA01547) hoặc 01.002.001 (PPSA38500); các phiên bản khác không được hỗ
+  trợ. Firmware nào cũng được;
 - nếu sau khi mở game mà không thấy log nào trong `/data/viceFx/ps5-framegen-logs/`, nghĩa là với cấu hình của bạn game không truy cập được `/data`: hãy chạy
   ShadowMount+ trước.
 
 **Cài đặt:**
 
 1. Tải **[bản phát hành](https://github.com/Swordpdf/ps5-mvfg/releases/latest)** mới nhất. Ghi chú phát hành sẽ nói cần gửi file
-   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.0.0.elf` (1.0.0) từ
+   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.1.0.elf` (1.1.0) từ
    **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
    Để có ống kính (WINDYLIGHTING > Lens, bokeh theo ống kính và ảnh ống kính), tải thêm `ps5-vicefx-1.0.0-lenses.zip`
    trong cùng release, giải nén rồi chép thư mục `ps5-fg-lens` qua FTP vào `/data/` trên PS5, để các file nằm trong
@@ -675,7 +697,8 @@ VI-Patch.
 
 - **Lấy file:** `PPSA38500.xml` của VI-Patch từ [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (bản
   release hoặc thư mục `src/`). Đặt nó ở `/data/viceFx/ps5-fg-patches/VI-Patch.xml` (qua FTP), mở game, rồi vào Game patches >
-  **VI-Patch & XML patches** > **VI-Patch**.
+  **VI-Patch & XML patches** > **VI-Patch**. File phải làm cho đúng phiên bản game đang chạy: 1.9.5 là cho 01.002.001, còn
+  trên 01.003.001 các mục của nó để tắt.
 - **Lựa chọn áp dụng ở lần mở game sau**, và vẫn giữ nguyên khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn
   vừa đổi được chạy thử một lần trước: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (`Held`) và áp
   dụng phần còn lại.
@@ -850,6 +873,7 @@ Dự án này được xây dựng từ công sức của những người đón
   thông số đọc cảm biến của máy (không kèm code).
 - **[OnionHEN Mod](https://github.com/windystrife/onionhen-mod)** (GPL-3.0): các trường của thanh thông số, màu theo nhóm,
   định dạng giá trị và cách xếp hàng, port từ thanh theo dõi game của nó.
+- **[@lzq960605](https://github.com/lzq960605)** (pull request 25): bản dịch menu sang tiếng Trung giản thể.
 - **Tombons** (Discord): các phát hiện về L3 + R3 trên PS5 thường, là cơ sở cho bản sửa tự động ở đó.
 - Mọi người đang test trong Discord: log và ảnh chụp của các bạn đã giúp mỗi bản phát hành tốt hơn.
 
@@ -862,7 +886,8 @@ Các network FSR4 được train và test trên máy tính và máy PS5 riêng c
 
 **GPL-3.0-or-later** (xem [LICENSE](LICENSE)). Payload có link tới driver Vulkan PS5 GPL-3.0 trong `driver/`
 (Copyright (C) 2026 Mihawk-99), nên toàn bộ tác phẩm là GPL-3.0. Font chữ của menu: DejaVu Sans
-([giấy phép](third_party/dejavu-fonts/LICENSE)). Trainer: GTA VI NativeDB from ScriptHook VI
+([giấy phép](third_party/dejavu-fonts/LICENSE)); chữ Trung: Droid Sans Fallback, Apache License 2.0
+([giấy phép](third_party/droid-sans-fallback/LICENSE)). Trainer: GTA VI NativeDB from ScriptHook VI
 (github.com/modpapi/scripthook-vi), CC BY 4.0. Changed: reduced to the natives this mod calls. Native call forms and
 game-mode check after ScriptHook VI (modpapi, GPL-3.0-or-later). Script tick point on PS5 after Chiev VI / ScriptHook VI
 PS5 (GPL-3.0-or-later).

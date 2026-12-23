@@ -17,7 +17,8 @@
 #ifndef GT_SHOWN
 #define GT_SHOWN 0
 #endif
-static int gt_wanted(void) { return GT_SHOWN && gp_on("gfxtab"); } /* /data/viceFx/ps5-fg-patch-gfxtab (patches.inc) */
+/* (only on 01.002.001: the hidden tab's title sites and rows are not proven on another build) */
+static int gt_wanted(void) { return GT_SHOWN && g_gb == GB_0102 && gp_on("gfxtab"); } /* /data/viceFx/ps5-fg-patch-gfxtab (patches.inc) */
 
 /* where the tab's text went at this launch (0: none): the Series S table (seriess.inc) goes clear of it. gx_find takes
  * zero bytes for free, and the text can end in zeros (F4z2 critique N2) */
@@ -47,11 +48,18 @@ static int gt_write(pid_t pid, uintptr_t at, const uint8_t *src, uint32_t n) {
     return 0;
 }
 
+/* the data padding's bytes, area[0] at GX_LO; what this build does not have of it reads as taken. 0 = read */
+static int gx_read_area(pid_t pid, uintptr_t base, uint8_t area[GX_HI - GX_LO]) {
+    const uint32_t lo = g_gb == GB_0102 ? GX_LO : GX_LO_0103;
+    memset(area, 0xff, lo - GX_LO);
+    return rd(pid, base + GB(lo), area + (lo - GX_LO), GX_HI - lo);
+}
+
 /* a place for the text table in this game process: 0 = none (said in the report) */
 static uint32_t gx_place(pid_t pid, uintptr_t base, uint32_t need) {
     static uint8_t area[GX_HI - GX_LO];
     static uint32_t va[2 * CL_MAX_EXTRA], len[2 * CL_MAX_EXTRA];
-    if (rd(pid, base + GX_LO, area, sizeof(area)) != 0) {
+    if (gx_read_area(pid, base, area) != 0) {
         out("game patches: Graphics settings tab: the game's data padding cannot be read - no names\n");
         return 0;
     }
@@ -100,7 +108,7 @@ static int gq_apply(pid_t pid, uintptr_t base, uint32_t qva) {
  * padding then, with g_gx_dva unknown (seriess.inc keeps clear of where it can be) */
 static int gt_in_place(pid_t pid, uintptr_t base) {
     uint8_t site[GT_SITE_LEN], blk[GT_BLOCK_LEN];
-    return rd(pid, base + GT_SITE, site, sizeof(site)) == 0 && rd(pid, base + GT_BLOCK, blk, sizeof(blk)) == 0 &&
+    return g_gb == GB_0102 && rd(pid, base + GT_SITE, site, sizeof(site)) == 0 && rd(pid, base + GT_BLOCK, blk, sizeof(blk)) == 0 &&
            site[0] == 0xe8 && site[5] == 0x0f && site[6] == 0x1f && site[7] == 0x00 &&
            memcmp(blk, GT_BLOCK_ORIG, GT_BLOCK_LEN) == 0;
 }

@@ -18,6 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "game_build.h" /* GB(): the data page of the running game build */
 
 #define STG_IMG_HOOK_OFF 0x0u
 #define STG_IMG_LOADER_OFF 0x1000u
@@ -94,9 +95,9 @@ static inline int stg_img_build(uint8_t *out, size_t cap, const struct stg_blob 
     memset(out, STG_IMG_FILL, bytes);
     memcpy(out + STG_IMG_HOOK_OFF, hook->bytes, hook->len);
     memcpy(out + STG_IMG_LOADER_OFF, loader->bytes, loader->len);
-    const unsigned hp = stg_patch(out + STG_IMG_HOOK_OFF, hook->len, hook->placeholder, eboot_base + STG_IMG_HOOK_DATA);
+    const unsigned hp = stg_patch(out + STG_IMG_HOOK_OFF, hook->len, hook->placeholder, eboot_base + GB(STG_IMG_HOOK_DATA));
     const unsigned lp =
-        stg_patch(out + STG_IMG_LOADER_OFF, loader->len, loader->placeholder, eboot_base + STG_IMG_LOADER_DATA);
+        stg_patch(out + STG_IMG_LOADER_OFF, loader->len, loader->placeholder, eboot_base + GB(STG_IMG_LOADER_DATA));
     const int rc = hp < 1 ? STG_IMG_E_HOOK_PH : lp != 1 ? STG_IMG_E_LOADER_PH : STG_IMG_OK;
     if (rc != STG_IMG_OK) {
         memset(out, 0, bytes);

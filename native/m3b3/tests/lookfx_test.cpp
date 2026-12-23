@@ -42,7 +42,7 @@ static long g_checks = 0;
         }                                                                                                              \
     } while (0)
 
-static float g_arr[(LK_REN_OFF / 4u) + LK_VAR_COUNT + 16];
+static float g_arr[(LK_REN_OFF / 4u) + LK_VAR_COUNT + 64]; /* + room for a later build's bigger arrays */
 static void arr_fill(void)
 {
     for (size_t i = 0; i < sizeof(g_arr) / sizeof(g_arr[0]); i++)
@@ -84,6 +84,34 @@ static void test_apply(void)
     /* the table is 8-byte entries, as ViceTuner's */
     CHECK(sizeof(lk_entry) == 8 && offsetof(lk_table, e) == 8 && sizeof(lk_table) == 8 + 64 * 8, "the table's layout");
 }
+
+#if GB_HAVE_TC_0103
+/* 01.003.001: each look entry (named by its number on 01.002.001) lands on the same variable's number there, in both
+ * arrays at that build's distance, and on nothing else */
+static void test_apply_0103(void)
+{
+    g_gb = GB_0103;
+    const uint32_t R = tc_lay_now()->ren_off / 4u;
+    CHECK(R != LK_REN_OFF / 4u && R + tc_lay_now()->vars <= sizeof(g_arr) / sizeof(g_arr[0]), "that build's arrays");
+    for (uint32_t i = 0; i < LK_VAR_COUNT; i++)
+    {
+        arr_fill();
+        const uint32_t k = tc_var_now(i);
+        const float was = g_arr[k];
+        lk_entry e = {(uint16_t)i, LK_MODE_MUL, 3.0f};
+        CHECK(lk_apply_entries(g_arr, &e, 1) == 1, "var %u: applied", i);
+        CHECK(g_arr[k] == was * 3.0f && g_arr[k + R] == was * 3.0f, "var %u -> %u: both arrays", i, k);
+        int other = 0;
+        for (size_t j = 0; j < sizeof(g_arr) / sizeof(g_arr[0]); j++)
+            other += j != k && j != k + R && g_arr[j] != 1.0f + (float)(j % 97) * 0.25f;
+        CHECK(other == 0, "var %u: %d other values changed", i, other);
+    }
+    lk_entry past = {1407, LK_MODE_SET, 9.f};
+    arr_fill();
+    CHECK(lk_apply_entries(g_arr, &past, 1) == 0 && arr_same_as_fill(), "index 1407 is refused there too");
+    g_gb = GB_0102;
+}
+#endif
 
 static void test_site(void)
 {
@@ -143,11 +171,14 @@ static void test_site(void)
     memcpy(vt, vtc, 7);
     CHECK(lk_site_check(vt, p) == LK_SITE_OTHER, "ViceTuner's call at the site: OTHER");
     /* the thunk's head */
-    uint8_t h[LK_THUNK_HEAD_LEN];
-    lk_thunk_head(h, 0x400000ull);
-    uint64_t a;
-    memcpy(&a, h + 2, 8);
-    CHECK(h[0] == 0x48 && h[1] == 0xB8 && a == 0xA7E9FA8ull, "the thunk starts with movabs rax, 0xa7e9fa8");
+    uint8_t h[LK_THUNK_HEAD_LEN] = {0x48, 0x8B, 0x05, 0xF9, 0xEF, 0xFF, 0xFF, 0x48, 0x8B, 0x00};
+    CHECK(lk_thunk_word(0x2000123440ull, h) == 0x2000122440ull, "the thunk's word: rip-relative, behind it");
+    h[3] = 0x39, h[4] = 0x60, h[5] = 0xF3, h[6] = 0x03;
+    CHECK(lk_thunk_word(0x2000123440ull, h) == 0x2004059480ull, "... and after it");
+    h[1] = 0xB8;
+    CHECK(lk_thunk_word(0x2000123440ull, h) == 0, "another first instruction: not our thunk");
+    h[1] = 0x8B, h[9] = 0x01;
+    CHECK(lk_thunk_word(0x2000123440ull, h) == 0, "another second instruction: not our thunk");
     /* the file */
     char s[128];
     uint64_t t2 = 0, sh2 = 0;
@@ -1028,6 +1059,9 @@ static void test_eboot(const char *path)
 int main(void)
 {
     test_apply();
+#if GB_HAVE_TC_0103
+    test_apply_0103();
+#endif
     test_site();
     test_table();
     test_golden();

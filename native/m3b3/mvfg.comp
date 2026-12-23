@@ -2556,7 +2556,7 @@ void main()
     const vec4 gen = imageLoad(outImg, o);
     imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, a), gen.a));
 }
-#elif PASS == 9 // ---------------- the LSFG Guard (#153, Arctco): MOTION's Guard (PASS 8) with LPZ Framegen v1.2.1's head fix
+#elif PASS == 9 || PASS == 14 // ---- 14: below, the LSFG check; 9: the LSFG Guard (#153, Arctco): MOTION's Guard (PASS 8) with LPZ Framegen v1.2.1's head fix
 /* and HDR (LSFG's 10-bit views, the exact UI masks for the alpha mark). Dispatched for LSFG only (mvfg.inc
  * lsfg_guard_record); MOTION keeps PASS 8 exactly as main has it. Its hud_mask bits are this pass's own (set by
  * lsfg_guard_record): 1 sw 10-bit, 11 HDR output, 12 the exact masks, 14 the head fix. The hybrid that used this
@@ -2665,6 +2665,7 @@ bool uimark(bool b, vec2 p)
     return (b ? texelFetch(frameB, clamp(q, ivec2(0), textureSize(frameB, 0) - 1), 0)
               : texelFetch(frameA, clamp(q, ivec2(0), textureSize(frameA, 0) - 1), 0)).a >= 0.784;
 }
+#if PASS == 9
 float her_part(vec2 r, ivec2 ri, out vec3 her)
 {
     her = vec3(0.0);
@@ -2705,6 +2706,7 @@ bool in_box(sampler2D s, vec2 p, vec3 G)
     }
     return all(greaterThanEqual(G, mn - TOL)) && all(lessThanEqual(G, mx + TOL));
 }
+#endif
 vec2 gfollow(vec2 r, vec2 m, out ivec2 sp, out bool ok)
 {
     const ivec2 lm = ivec2(int(pc.rw) - 1, int(pc.rh) - 1);
@@ -2717,6 +2719,7 @@ vec2 gfollow(vec2 r, vec2 m, out ivec2 sp, out bool ok)
     ok = length(r - m * (1.0 - pc.t) - vec2(sp)) <= 1.5;
     return m;
 }
+#if PASS == 9
 bool head_fix(ivec2 o, vec2 r, ivec2 ri, vec3 G, out vec3 res)
 {
     res = G;
@@ -2937,6 +2940,244 @@ void main()
     if (a > 0.0 || G != gen.rgb)
         imageStore(outImg, o, genc(G, gen.a));
 }
+#else // PASS 14
+/* ---------------- the LSFG check (2026-12-23, the owner's test of issue 29's Guard) ----------------
+ * LSFG makes its frame from two pictures alone. In a fast turn at ~30 real frames a second it carried the money away
+ * with the wall behind it and cut it to pieces, and drew lines of the scene twice (door panels, a mirror's rim) - the
+ * Guard only looks after the player. After the Guard, on each generated frame, four steps (pc.half_), the first three
+ * one invocation an 8x8 render block:
+ * 0 = the block in both real frames: its nearest depth and its motion, or "more than one motion in it";
+ * 1 = is it plain: every block 32 render px around, in both frames, moves as it does and none is much nearer - only
+ *     there is the place a pixel came from sure (at the edge of a nearer thing it is not: LSFG and the Guard keep
+ *     those). UI that stays put (CHK_STILL: the exact UI masks of both real frames agree around it). And at 8 points
+ *     of a plain block, do LSFG's pixels fit the real frames (CHK_BAD);
+ * 2 = the bad blocks and their plain neighbours, less those with UI that moves close by (a marker over its object is
+ *     in neither real frame where LSFG drew it: it must not be wiped);
+ * 3 = the pixels of the blocks found (one read for all others): UI that stays put from the nearer real frame; of the
+ *     rest, only a pixel that fits neither real frame is replaced, by the one its motion leads to.
+ * hud_mask: bit 1 sw 10-bit, 12 the exact masks (always asked: without them nothing here runs), 13 the scene's part
+ * (off: UI only), 10 the changed pixels tinted (the UI masks row's SHOW). Its own scratch in the keys buffer, after the
+ * Guard's two block masks. tests/lsfgchk_gpu_test.cpp runs it on a made scene. One copy of every step: the module's
+ * region has under 100 KiB left. */
+const uint CHK_K = 131072u, CHK_N = 65536u; /* CHK_K + n * CHK_N, n 0..5: B's depth, motion; A's; the flags; grown */
+const uint CHK_STILL = 1u, CHK_BAD = 2u, CHK_PLAIN = 4u;
+const uint CHK_SCENE = 1u << 13, CHK_TINT = 1u << 10;
+const uint CHK_MIXED = 0xffffffffu; /* a block's motion word: more than one motion in it, or none (the sky) */
+const float CHK_TOL = 0.045;
+uint chk_at(uint n, uvec2 b) { return CHK_K + n * CHK_N + b.y * GUARD_BW + b.x; }
+uint gword(uint frame, int x, int y)
+{
+    return masks.w[slot_of(frame) * 2u * MN + uint(clamp(y, 0, int(OH) - 1)) * MW + uint(clamp(x, 0, int(MW) - 1))];
+}
+vec4 cpx(bool a, ivec2 q)
+{
+    q = clamp(q, ivec2(0), ivec2(int(OW) - 1, int(OH) - 1));
+    return a ? texelFetch(frameA, q, 0) : texelFetch(frameB, q, 0);
+}
+/* does LSFG's pixel G at o fit neither real frame? then res = what belongs there. h 0: the place the game's motion at
+ * o leads to in either frame; h 1: the same place in both (it stays put) */
+bool wrong(ivec2 o, vec3 G, out vec3 res)
+{
+    res = G;
+    const vec2 r = (vec2(o) + 0.5) / pc.s - 0.5;
+    ivec2 sp;
+    bool ok;
+    const vec2 m0 = gmv(ivec2(round(r)));
+    vec2 m = gfollow(r, m0, sp, ok);
+    if (!ok)
+    {
+        const vec2 e = r - m0 * (1.0 - pc.t); /* off the screen in B: the motion here (the block is plain), and A */
+        if (all(greaterThanEqual(e, vec2(0.0))) && all(lessThan(e, vec2(float(pc.rw), float(pc.rh)))))
+            return false;
+        m = m0;
+    }
+    vec2 at[2];
+    int use = 0;
+    bool ui = false;
+    vec3 lo = vec3(1.0), hi = vec3(0.0);
+    for (int h = 0; h < 2; ++h)
+    {
+        int nfit = 0;
+        for (int k = 0; k < 2; ++k) /* B, then A */
+        {
+            const vec2 q = h == 1 ? r : k == 0 ? r - m * (1.0 - pc.t) : r + m * pc.t;
+            const vec2 p = (q + 0.5) * pc.s - 0.5;
+            const ivec2 i = ivec2(round(p));
+            if (h == 0)
+            {
+                if (k == 0)
+                    at[0] = p;
+                else
+                    at[1] = p;
+                if (any(lessThan(p, vec2(1.0))) || any(greaterThanEqual(p, vec2(float(OW), float(OH)) - 2.0)))
+                    continue;
+                /* UI over it there: not the scene's colour */
+                bool over = false;
+                for (int j = 0; j < 9 && !over; ++j)
+                    over = gmask(pc.seq - uint(k), i + ivec2(j % 3 - 1, j / 3 - 1));
+                if (over)
+                {
+                    ui = true;
+                    continue;
+                }
+                use |= 1 << k;
+            }
+            /* G is a colour of that frame within 1 px of the place */
+            vec3 mn = vec3(1.0), mx = vec3(0.0);
+            bool fit = false;
+            for (int j = 0; j < 9 && !fit; ++j)
+            {
+                const int n = (j + 4) % 9; /* the place itself first */
+                const vec3 c = gunpack(cpx(k == 1, i + ivec2(n % 3 - 1, n / 3 - 1))).rgb;
+                mn = min(mn, c);
+                mx = max(mx, c);
+                fit = all(greaterThanEqual(G, mn - CHK_TOL)) && all(lessThanEqual(G, mx + CHK_TOL));
+                if (j == 0 && h == 0)
+                {
+                    lo = min(lo, c);
+                    hi = max(hi, c);
+                }
+            }
+            nfit += fit ? 1 : 0;
+        }
+        /* h 0, last: between the two - light or a shadow that changes there, LSFG's own mix of both */
+        if (h == 1 ? nfit == 2 : nfit != 0 || (use == 3 && all(greaterThanEqual(G, lo - CHK_TOL)) && all(lessThanEqual(G, hi + CHK_TOL))))
+            return false;
+    }
+    if (use == 0 && !ui)
+        return false;
+    /* B's, else A's; under UI in both: this place in the nearer frame (LSFG dragged the UI over it) */
+    const bool a = use == 0 ? pc.t < 0.5 : (use & 1) == 0;
+    const vec2 p = use == 0 ? vec2(o) : a ? at[1] : at[0];
+    const ivec2 i = ivec2(floor(p));
+    const vec2 w = p - vec2(i);
+    res = vec3(0.0);
+    for (int j = 0; j < 4; ++j)
+        res += gunpack(cpx(a, i + ivec2(j & 1, j >> 1))).rgb * ((j & 1) != 0 ? w.x : 1.0 - w.x) * ((j >> 1) != 0 ? w.y : 1.0 - w.y);
+    return true;
+}
+void main()
+{
+    if (tags.tag[slot_of(pc.seq)] != pc.seq || !gmasks_on())
+        return;
+    const uvec2 g = gl_GlobalInvocationID.xy;
+    const uvec2 bn = uvec2(guard_bw(), guard_bh());
+    const bool pixels = pc.half_ == 3u;
+    if (pixels ? g.x >= OW || g.y >= OH : g.x >= bn.x || g.y >= bn.y)
+        return;
+    if (pc.half_ == 0u)
+    {
+        for (uint k = 0u; k < 2u; ++k) /* B, A */
+        {
+            const uint sl = slot_of(pc.seq - k) * RN;
+            float d = 0.0;
+            vec2 mn = vec2(1e6), mx = vec2(-1e6);
+            for (uint j = 0u; j < 16u; ++j)
+            {
+                const uvec2 v = snap.px[sl + gidx_rel(ivec2(g * 8u) + ivec2(int(j & 3u), int(j >> 2)) * 2 + ivec2(int(j >> 2) & 1, int(j) & 1))];
+                const vec2 m = unpackHalf2x16(v.x);
+                d = max(d, uintBitsToFloat(v.y));
+                mn = min(mn, m);
+                mx = max(mx, m);
+            }
+            const vec2 m = (mn + mx) * 0.5;
+            const float l = length(m);
+            keys.k[chk_at(k * 2u, g)] = floatBitsToUint(d);
+            keys.k[chk_at(k * 2u + 1u, g)] = l > float(pc.rw) || length(mx - mn) > 1.5 + 0.1 * l ? CHK_MIXED : packHalf2x16(m);
+        }
+        return;
+    }
+    const uvec2 bl = pixels ? min(uvec2(vec2(g) / pc.s) >> 3, bn - 1u) : g;
+    uint f = pc.half_ == 1u ? 0u : keys.k[chk_at(pixels ? 5u : 4u, bl)];
+    if (pixels && (f & (CHK_STILL | CHK_BAD)) == 0u)
+        return;
+    const ivec2 p0 = ivec2(vec2(g * 8u) * pc.s), p1 = ivec2(vec2(g * 8u + 8u) * pc.s) - 1;
+    const bool scene_ = (pc.hud_mask & CHK_SCENE) != 0u;
+    if (pc.half_ == 1u && scene_)
+    {
+        const uint w0 = keys.k[chk_at(1u, g)];
+        const vec2 m = unpackHalf2x16(w0);
+        const float d = uintBitsToFloat(keys.k[chk_at(0u, g)]) * 1.4 + 1e-6, tol = 2.0 + 0.15 * length(m);
+        bool plain = w0 != CHK_MIXED;
+        for (int j = 0; j < 81 && plain; ++j)
+        {
+            const uvec2 q = uvec2(clamp(ivec2(g) + ivec2(j % 9, j / 9) - 4, ivec2(0), ivec2(bn) - 1));
+            for (uint k = 0u; k < 2u; ++k)
+            {
+                const uint w = keys.k[chk_at(k * 2u + 1u, q)];
+                if (w == CHK_MIXED || length(unpackHalf2x16(w) - m) > tol * float(k + 1u) || uintBitsToFloat(keys.k[chk_at(k * 2u, q)]) > d)
+                    plain = false;
+            }
+        }
+        f = plain ? CHK_PLAIN : 0u;
+    }
+    if (pc.half_ == 2u && (f & CHK_PLAIN) != 0u)
+        for (int j = 0; j < 9; ++j)
+        {
+            const uvec2 q = uvec2(clamp(ivec2(g) + ivec2(j % 3 - 1, j / 3 - 1), ivec2(0), ivec2(bn) - 1));
+            f |= keys.k[chk_at(4u, q)] & CHK_BAD;
+        }
+    /* the masks around the block: x = the UI pixels of either frame, y = those that differ. Step 1: is there UI in the
+     * block (e 0), and does it stay put, 32 px and 16 rows around (e 1)? Step 2, a bad block: 128 px around */
+    if (pc.half_ == 1u || (pc.half_ == 2u && (f & CHK_BAD) != 0u))
+        for (int e = pc.half_ == 1u ? 0 : 2; e < 3; ++e)
+        {
+            const int wx = e == 0 ? 0 : e == 1 ? 1 : 4, wy = e == 0 ? 0 : e == 1 ? 16 : 128, dy = e == 0 ? 3 : e == 1 ? 4 : 16;
+            uvec2 n = uvec2(0u);
+            for (int y = p0.y - wy; y <= p1.y + wy; y += dy)
+                for (int x = (p0.x >> 5) - wx; x <= (p1.x >> 5) + wx; ++x)
+                {
+                    const uint a = gword(pc.seq - 1u, x, y), b = gword(pc.seq, x, y);
+                    n += uvec2(bitCount(a | b), bitCount(a ^ b));
+                }
+            if (e == 0 && n.x == 0u)
+                break;
+            if (e == 1)
+            {
+                f |= n.y * 8u <= n.x ? CHK_STILL : 0u;
+                break;
+            }
+            if (e == 2 && n.y * 8u > n.x)
+                f &= ~CHK_BAD;
+        }
+    const bool tint = (pc.hud_mask & CHK_TINT) != 0u;
+    const int np = pixels ? 1 : pc.half_ == 1u && (f & CHK_PLAIN) != 0u ? 8 : 0;
+    for (int j = 0; j < np; ++j)
+    {
+        /* step 1: 8 points across the block, each in a column and a row of its own; step 3: the pixel */
+        const ivec2 o = pixels ? ivec2(g) : p0 + ivec2((vec2(float((j * 3) & 7), float(j)) + 0.5) * pc.s);
+        if (o.x >= int(OW) || o.y >= int(OH))
+            continue;
+        const bool ua = gmask(pc.seq - 1u, o), ub = gmask(pc.seq, o);
+        vec4 v = vec4(0.0);
+        if (ua || ub)
+        {
+            const bool a = pc.t < 0.5;
+            if (!pixels || (f & CHK_STILL) == 0u || !(a ? ua : ub))
+                continue;
+            v = gunpack(cpx(a, o));
+            if (tint)
+                v.rgb = mix(v.rgb, vec3(0.1, 0.6, 0.1), 0.4);
+        }
+        else
+        {
+            if (pixels && (f & CHK_BAD) == 0u)
+                return;
+            v = gunpack(imageLoad(outImg, o));
+            vec3 res;
+            if (!wrong(o, v.rgb, res))
+                continue;
+            v.rgb = tint ? mix(res, vec3(0.6, 0.1, 0.6), 0.4) : res;
+            f |= CHK_BAD;
+        }
+        if (!pixels)
+            break; /* one is enough */
+        imageStore(outImg, o, genc(v.rgb, v.a));
+    }
+    if (!pixels)
+        keys.k[chk_at(pc.half_ == 1u ? 4u : 5u, g)] = f;
+}
+#endif
 #elif PASS == 11 // ---------------- UI mask (#138's pass 10): the game's UI layer (frame j+1's, live) -> 1 bit a pixel, slot j+1 ---------
 layout(set = 0, binding = 0) uniform texture2D ui_tex; // the game's UI layer through its own descriptor (mvview's view)
 layout(std430, set = 0, binding = 1) writeonly buffer Masks { uint w[]; } masks;

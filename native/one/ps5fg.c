@@ -41,19 +41,23 @@
 #include "early_mark.h" /* earlymark-1219: fsync'd marks before each early step (THIET-KE-EARLYMARK-1219.md) */
 #include "reg_shared.h"
 #include "alloc_shared.h"
+#include "game_build.h" /* the game builds known; GB(address of 01.002.001) = its place in the running one */
 #include "proc_write.h"
 #include "lsfg_cache.h" /* LSFG 3.3 (12-21): the player's DXBC-only Lossless.dll -> a SPIR-V cache (native/dxbc2spv) */
 
 int m2inj_main(void);
 extern int m2inj_wait_launch_s; /* m2inj.c: seconds to wait for the launch, < 0 = no limit */
 int m3b3c_main(void);
+/* issue 30 (m3b3/sbxdata.h): the mount m3b3c made in the game's sandbox where the game could not see /data */
+int m3b3c_sbx_held(void);
+void m3b3c_sbx_release(void);
+int m3b3c_sbx_sweep(void);
 
-#define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_REG_DATA 0xe7c6000u            /* m2inj's reg_shared */
-#define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u)      /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
+#define VA_APPLY_VT 0xa34c4e0u      /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
 #define VA_APPLY_ORIG 0x62eae60u
-#define VA_APPLY_SLOT_PSSR (0xa34c440u + 13u * 8u) /* PSSR upscaler's vtable, slot 13 = apply (mvview.inc) */
+#define VA_APPLY_VT_PSSR 0xa34c440u /* PSSR upscaler's vtable, slot 13 = apply (mvview.inc) */
 #define VA_APPLY_ORIG_PSSR 0x62e6c60u
 #define VA_STUB 0x8f6af80u                         /* fallback counting stub in the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
 #define VA_STUB_PSSR 0x8f6afa0u                    /* PSSR counting stub in the cave's gap */
@@ -239,8 +243,11 @@ static pid_t find_game(void) {
         memset(&ai, 0, sizeof(ai));
         if (sceKernelGetAppInfo(ki->ki_pid, &ai) == 0 && strstr(ki->ki_comm, "eboot") != NULL)
             for (size_t o = 0; o + 9 <= sizeof(ai); o++)
-                if (memcmp((const char *)&ai + o, TITLE_ID, 9) == 0)
-                    found = ki->ki_pid;
+                {
+                    const int t = gb_title_index((const char *)&ai + o);
+                    if (t >= 0)
+                        found = ki->ki_pid, g_gb_title = t;
+                }
         p += ki->ki_structsize;
     }
     free(buf);
@@ -311,7 +318,7 @@ static int set_ptrs(pid_t pid, size_t n, const uintptr_t *at, const uint64_t *va
 static uint64_t g_reg_seen = 0;
 static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
     struct reg_shared rs;
-    if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC || rs.seen_calls == g_reg_seen)
+    if (rd(pid, base + GB(VA_REG_DATA), &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC || rs.seen_calls == g_reg_seen)
         return;
     out("registration #%lu (%s): handle %#lx set %lu start %lu count %lu attr %#lx | ours: expanded %lu at index %lu, "
         "total %lu, appended to %lu registration(s) so far (last rc %ld)\n",
@@ -373,6 +380,7 @@ static void one_nl_start(void) {
         atexit(one_nl_exit);
 }
 static int one_cave_compute(pid_t pid, uintptr_t base); /* cave.inc: where our code goes (checks.inc asks it) */
+#include "game_pick.inc" /* which of the known game builds is running, by its code */
 #include "checks.inc"
 static int gt_wanted(void);                        /* gfxtab.inc: the game's Graphics settings tab (patches.inc asks) */
 static void gt_apply(pid_t pid, uintptr_t base);
@@ -428,7 +436,7 @@ static void poll_alloc_log(pid_t pid, uintptr_t base) {
     static struct reg_shared rs;
     static uint64_t shown = 0;
     static int late_shown = 0;
-    if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC)
+    if (rd(pid, base + GB(VA_REG_DATA), &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC)
         return;
     const uint64_t n = rs.h2_n > REG_H2_MAX ? REG_H2_MAX : rs.h2_n;
     for (; shown < n; shown++) {
@@ -481,9 +489,9 @@ static int install_count_stub(pid_t pid, uintptr_t stub, uintptr_t count, uintpt
 
 /* 1 = the game is drawing its world; 0 = gave up (the game ended, timed out, or the stub could not go in) */
 static int wait_for_world(pid_t pid, uintptr_t base) {
-    const uintptr_t count = base + VA_COUNT;
-    const uintptr_t slots[2] = {base + VA_APPLY_SLOT, base + VA_APPLY_SLOT_PSSR};
-    const uintptr_t origs[2] = {base + VA_APPLY_ORIG, base + VA_APPLY_ORIG_PSSR};
+    const uintptr_t count = base + GB(VA_COUNT);
+    const uintptr_t slots[2] = {base + GB(VA_APPLY_VT) + 13u * 8u, base + GB(VA_APPLY_VT_PSSR) + 13u * 8u};
+    const uintptr_t origs[2] = {base + GB(VA_APPLY_ORIG), base + GB(VA_APPLY_ORIG_PSSR)};
     const uintptr_t stub0 = one_cave_stubs(pid, base); /* cave.inc: usually base + VA_STUB */
     if (!stub0) {
         out("no place for the world-wait counters in the game's code area: stopping\n");
@@ -694,7 +702,8 @@ static int switch_is_normal(const char *sw) {
                                        "auto.pid",    "autoarm",      "armed.pid",  "events.txt",      "sensors.txt",
                                        "m2inj.txt",   "pad.txt",      "preset-list.txt", "xml-list.txt", "uimask-ok.txt",
                                        "profile.txt", "preset-auto", "quiet",
-                                       "status.txt",  "status.txt.tmp"}; /* the FG status file for overlays */
+                                       "status.txt",  "status.txt.tmp", /* the FG status file for overlays */
+                                       "lang-zh",     "lang"}; /* the menu's Language row, its pack's folder (langpack.inc) */
     static const char *const START[] = {"flow", "patch-", "xml-", "vp-", "profile-"}; /* vp-: VI-Patch picks, its files */
     for (size_t i = 0; i < sizeof(FG_SETTINGS) / sizeof(FG_SETTINGS[0]); i++)
         if (!strcmp(sw, FG_SETTINGS[i]))
@@ -741,11 +750,11 @@ static void one_report(int model, int64_t dms_mib, uint32_t fw) {
     out("console model: %s\n", hw[0] ? hw : "not known (sceKernelGetHwModelName)");
     snprintf(head, sizeof(head),
              "build: ps5-fg one payload (" ONE_NAME ")\n"
-             "made for: " TITLE_ID " version " UP_APPVER ", code fingerprint %016lx\n"
+             "made for: " GB_KNOWN_TEXT GB_KNOWN_MORE ", code fingerprint %016lx\n"
              "firmware: %x.%02x (%#x)\n"
              "console model: %s\n"
              "console: %s (direct memory %lld MiB)\n"
-             "game: " TITLE_ID "; the version of your copy is checked when it launches - see the \"game check\" lines of the "
+             "game: the title id and the version of your copy are checked when it launches - see the \"game check\" lines of the "
              "loader log\n",
              (unsigned long)FP_HASH, (fw >> 24) & 0xff, (fw >> 16) & 0xff, fw, hw[0] ? hw : "not known",
              model == GP_MODEL_PRO ? "PS5 Pro" : model == GP_MODEL_BASE ? "base PS5" : "not known", (long long)dms_mib);
@@ -776,6 +785,7 @@ static void report_switches(void) {
             "<name> unless you mean to test them\n", list);
 }
 
+#include "langpack.inc" /* the menu's language pack, to /data for the module */
 #include "vfx_move.inc" /* 12-21: every ViceFX file in /data/viceFx; what older builds left in /data moves there */
 
 int main(void) {
@@ -816,6 +826,8 @@ int main(void) {
         em_mark("one_report");
         one_report(model, mib, fw); /* report.zip: after the settings file, and after the last loader log was kept aside */
     }
+    em_mark("langpack");
+    langpack_write();
     em_mark("report_switches");
     report_switches();
 #if ONE_TESTER
@@ -841,6 +853,11 @@ int main(void) {
         out("the game is already running. Close it first, send this again, then launch it (the extra display buffers can "
             "only be added at launch). Nothing done.\nps5-fg: done\n");
         return 1;
+    }
+    {
+        const int n = m3b3c_sbx_sweep(); /* the game is closed: what an ended payload left in its sandbox */
+        if (n > 0)
+            out("game sandbox: took away %d mount(s) an earlier session left\n", n);
     }
     /* a payload from an earlier send still waiting for the launch: this newer one replaces it (the game is closed,
      * checked above, so it has written nothing into the game yet) */
@@ -892,7 +909,9 @@ int main(void) {
         out("The game check refused it (the \"game check\" and \"code area\" lines above say why): nothing was written.\n"
             "Close the game and send this again after a fresh launch.\nps5-fg: done\n");
         /* on screen too: since issue #2 this is also the PS Patch System's switched-on entries leaving no room */
-        notify("Frame generation is off at this launch: the game check refused it.\nSee "
+        notify(g_gb_refused ? "ViceFX does not know this version of the game: nothing was changed.\nSee "
+                             "/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt"
+                           : "Frame generation is off at this launch: the game check refused it.\nSee "
                "/data/viceFx/ps5-framegen-logs/ps5-fg-loader.txt");
         return 1;
     }
@@ -929,11 +948,11 @@ int main(void) {
     struct reg_shared rs;
     /* the hook finishes the combined registration on the game's thread; give it a moment instead of a single read */
     for (int i = 0; base && i < 400; i++) {
-        if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC && rs.expanded)
+        if (rd(pid, base + GB(VA_REG_DATA), &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC && rs.expanded)
             break;
         sleep_ms(25);
     }
-    if (!base || rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC || !rs.expanded) {
+    if (!base || rd(pid, base + GB(VA_REG_DATA), &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC || !rs.expanded) {
         out("the extra display buffers are not registered (pid %d, expanded %lu): frame generation cannot show its "
             "frames. Close the game and send this again.\nps5-fg: done\n",
             (int)pid, (unsigned long)(base ? rs.expanded : 0));
@@ -993,6 +1012,8 @@ int main(void) {
     (void)unlink(STAB_THUNK_FILE); /* the settings tab: the same (stabhook.inc) */
 #endif
     const int r = m3b3c_main();
+    if (r != 0 && r != 5)
+        m3b3c_sbx_release(); /* issue 30: the module does not run, nothing in the game needs it */
     watch_registrations(pid, base, "during the module load");
     one_codemem_world(pid, base); /* VI-Patch step 2: a good or a bad launch when code memory was in use */
     /* the loader's verdict, in words (its own lines above are marked "module:") */
@@ -1036,7 +1057,7 @@ int main(void) {
     }
     {
         struct reg_shared rs;
-        if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC)
+        if (rd(pid, base + GB(VA_REG_DATA), &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC)
             out("registrations seen in total: %lu, ours appended to %lu of them (last rc %ld)\n",
                 (unsigned long)rs.seen_calls, (unsigned long)rs.expand_count, (long)rs.expand_rc);
     }
@@ -1052,6 +1073,13 @@ int main(void) {
     }
     sensors_finish();
 #endif
+    if (m3b3c_sbx_held()) { /* issue 30: the module reads and writes through this mount until the game closes */
+        drop_armed_lock(); /* as below: the next launch can be armed meanwhile */
+        out("game sandbox: this payload stays until the game closes, to take its mount away again\n");
+        while (proc_stopped(pid) >= 0)
+            sleep_ms(250);
+        m3b3c_sbx_release();
+    }
     if (g_nl.on) {
         drop_armed_lock(); /* the launch is caught: an auto-launcher may arm the next payload while this one stays */
         nl_finish(&g_nl, 1); /* the log goes on until the game closes */

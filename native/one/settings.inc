@@ -183,6 +183,8 @@ static const struct {
     {ST_G_OVERLAY, "menukey-hold", "Menu button HOLD 1 S: hold L1 + R1 + touchpad for 1 second to open / close the menu"},
     {ST_G_OVERLAY, "menukey-l3r3", "Menu button L3+R3: click L3 + R3 together to open / close the menu"},
     {ST_G_OVERLAY, "menukey-l3r3-hold", "Menu button L3+R3 HOLD: hold L3 + R3 together for 1 second to open / close the menu"},
+    /* m3b3/menu_lang.h: the main page's Language row; its words are in ps5-fg-lang/zh-Hans.bin (langpack.inc) */
+    {ST_G_OVERLAY, "lang-zh", "Language CHINESE: the menu and the stats bar in Simplified Chinese (none: English)"},
     {ST_G_OVERLAY, "menu-gamegfx", "Upscaling shows Game graphics (its pages) again in the place of Original game (menu, at the launch)"},
     {ST_G_OVERLAY, "fan-70", "F5f: Fan 70 C - the fan spins up from 70 C (held by the launcher / payload; none: AUTO, 77 C)"},
     {ST_G_OVERLAY, "fan-65", "F5f: Fan 65 C (lower: cooler and louder)"},
@@ -267,6 +269,7 @@ static int st_not_switch(const char *name) {
                                        "compare" /* FSR4 fork: the comparison kit's pictures (fsr4/fsr4_f4k.inc) */,
                                        "tr-weather" /* the Trainer's weather pick (a number, m3b3/trainer.inc) */,
                                        "tr-season" /* the Trainer's season pick (a number; ViceTuner port V6) */,
+                                       "lang" /* the menu's language pack (langpack.inc) */,
                                        "vp-trying" /* the VI-Patch picks on trial at this launch (user_patches.inc) */};
     static const char *const END[] = {".txt", ".pid", ".bin", ".img", ".bak", ".tmp", ".raw", ".zip",
                                       ".elf", ".xml", ".log", ".dll", ".png", ".json", ".applied"};

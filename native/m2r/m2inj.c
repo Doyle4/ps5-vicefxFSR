@@ -26,12 +26,12 @@
 #include "reg_shared.h"
 #include "fw_profiles.h"
 #include "proc_write.h"
+#include "../one/game_build.h" /* the game builds known; GB(address of 01.002.001) = its place in the running one */
 #ifdef M2INJ_STAGE
 #include "stage_blob.h"   /* VI-Patch step 2: the first stage's blob (one copy; the stage goes on the GOT slot) */
 #include "stage_shared.h" /* struct m2inj_stage_in, STAGE_MAGIC / STAGE_PLACEHOLDER / STAGE_VA_SHARED */
 #endif
 
-#define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_REG_STUB 0x8f678e0u
 #define VA_REG_GOT 0xa3eaa28u
@@ -128,14 +128,17 @@ static pid_t find_game(void) {
         memset(&ai, 0, sizeof(ai));
         if (sceKernelGetAppInfo(ki->ki_pid, &ai) == 0 && strstr(ki->ki_comm, "eboot") != NULL)
             for (size_t o = 0; o + 9 <= sizeof(ai); o++)
-                if (memcmp((const char *)&ai + o, TITLE_ID, 9) == 0)
-                    found = ki->ki_pid;
+                {
+                    const int t = gb_title_index((const char *)&ai + o);
+                    if (t >= 0)
+                        found = ki->ki_pid, g_gb_title = t;
+                }
         p += ki->ki_structsize;
     }
     free(buf);
     return found;
 }
-/* While no PPSA38500 game is found: name what does run, once per title ID - a game under another title ID (another
+/* While no game with a known title ID is found: name what does run, once per title ID - a game under another title ID (another
  * region, a repack) or ours under another process name would otherwise be a silent wait. Read-only. */
 static int looks_like_title_id(const char *s) {
     for (int k = 0; k < 4; k++)
@@ -179,7 +182,7 @@ static void report_other_games(void) {
             }
         }
         if (air == 0 && looks_like_title_id(ai.title_id)) {
-            const int ours = memcmp(ai.title_id, TITLE_ID, 9) == 0, eboot = strstr(ki->ki_comm, "eboot") != NULL;
+            const int ours = gb_title_index(ai.title_id) >= 0, eboot = strstr(ki->ki_comm, "eboot") != NULL;
             int known = 0;
             for (int k = 0; k < nseen; k++)
                 known |= memcmp(seen[k], ai.title_id, 9) == 0;
@@ -188,11 +191,11 @@ static void report_other_games(void) {
                     memcpy(seen[nseen], ai.title_id, 9);
                     seen[nseen++][9] = 0;
                     if (ours)
-                        out("%s is running as \"%.19s\" (pid %d), not as an eboot process: not recognised as the game\n",
-                            TITLE_ID, ki->ki_comm, (int)ki->ki_pid);
+                        out("%.9s is running as \"%.19s\" (pid %d), not as an eboot process: not recognised as the game\n",
+                            ai.title_id, ki->ki_comm, (int)ki->ki_pid);
                     else
-                        out("a game is running with title ID %.9s (pid %d), not %s: this build only knows %s, nothing "
-                            "is done to it\n", ai.title_id, (int)ki->ki_pid, TITLE_ID, TITLE_ID);
+                        out("a game is running with title ID %.9s (pid %d): this build only knows " GB_KNOWN_TEXT GB_KNOWN_MORE
+                            ", nothing is done to it\n", ai.title_id, (int)ki->ki_pid);
                 }
             }
         }
@@ -273,7 +276,8 @@ int M2INJ_VERIFY(int pid, uintptr_t base);
 #endif
 #ifdef M2INJ_PATCH
 /* the one payload (native/one/patches.inc) defines this: apply the game patches switched on, once per new game process
- * and before anything else (the game check included); 0 = the game's code is not readable yet */
+ * and before anything else (the game check included); 0 = the game's code is not readable yet, < 0 = its code is no build
+ * this payload knows (said in the log): nothing is written into it */
 int M2INJ_PATCH(int pid);
 #endif
 #ifdef M2INJ_STAGE
@@ -310,7 +314,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
         return 0;
     }
     uint8_t stub[6];
-    if (rd(pid, base + VA_REG_STUB, stub, 6) != 0) {
+    if (rd(pid, base + GB(VA_REG_STUB), stub, 6) != 0) {
         g_why = "its code cannot be read (the RegisterBuffers2 stub)";
         return 0;
     }
@@ -320,8 +324,8 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     }
     int32_t disp = 0;
     memcpy(&disp, stub + 2, 4);
-    const uintptr_t got = base + VA_REG_STUB + 6 + (intptr_t)disp;
-    if (got != base + VA_REG_GOT) {
+    const uintptr_t got = base + GB(VA_REG_STUB) + 6 + (intptr_t)disp;
+    if (got != base + GB(VA_REG_GOT)) {
         g_why = "the RegisterBuffers2 stub jumps through another slot (another game version?)";
         return 0;
     }
@@ -329,9 +333,9 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     /* the one payload (v0.6, cave.inc): the blob's place in the text padding, around other mods already there - its
      * usual 0x8f6a000 when free. 0 = no room left (the game check below says why and refuses). */
     const uintptr_t cave_at = M2INJ_CAVE((int)pid, base);
-    const uintptr_t cave = cave_at ? cave_at : base + VA_CAVE, data = base + VA_DATA;
+    const uintptr_t cave = cave_at ? cave_at : base + GB(VA_CAVE), data = base + GB(VA_DATA);
 #else
-    const uintptr_t cave = base + VA_CAVE, data = base + VA_DATA;
+    const uintptr_t cave = base + GB(VA_CAVE), data = base + GB(VA_DATA);
 #endif
     uint64_t cur = 0;
     if (rd(pid, got, &cur, 8) != 0) {
@@ -341,7 +345,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     *data_out = data;
     if (cur == cave)
         return 1; /* already hooked */
-    if (!cur || (cur >= base && cur < base + VA_EBOOT_END)) {
+    if (!cur || (cur >= base && cur < base + GB(VA_EBOOT_END))) {
         g_why = "RegisterBuffers2 is not linked yet (normal for the first moments of a launch)";
         return 0; /* GOT not linked yet */
     }
@@ -395,14 +399,14 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
      * on any other firmware (11.60) it is a wild jump at the game's 6.2 GiB allocation. Without hook2 the
      * module region + pool are taken late by the SetFlip hook (threadblob a_sf), the 11.40 path. */
     uint64_t v2 = 0;
-    (void)rd(pid, base + REG_VA_GOT2, &v2, 8);
-    s.fn_alloc2 = fw_alloc2_at_arm(g_fw, v2, base, REG_VA_EBOOT_END);
-    out("second allocator GOT %#lx = %#lx -> fn_alloc2 %#lx (%s)\n", (unsigned long)(base + REG_VA_GOT2),
+    (void)rd(pid, base + GB(REG_VA_GOT2), &v2, 8);
+    s.fn_alloc2 = fw_alloc2_at_arm(g_fw, v2, base, GB(REG_VA_EBOOT_END));
+    out("second allocator GOT %#lx = %#lx -> fn_alloc2 %#lx (%s)\n", (unsigned long)(base + GB(REG_VA_GOT2)),
         (unsigned long)v2, (unsigned long)s.fn_alloc2,
         !s.fn_alloc2 ? "unresolved: re-read at registration" : s.fn_alloc2 == v2 ? "resolved" : "firmware fallback");
 
     s.fn_mprotect = fmp;
-    s.got2 = base + REG_VA_GOT2;
+    s.got2 = base + GB(REG_VA_GOT2);
     s.hook2_addr = cave + REG_HOOK2_OFF;
     s.want_expand = 1;
     s.nbuf = g_nbuf();
@@ -460,7 +464,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
                 uint64_t v;
                 memcpy(&v, sblob + i, 8);
                 if (v == STAGE_PLACEHOLDER) {
-                    uint64_t sa = base + STAGE_VA_SHARED;
+                    uint64_t sa = base + GB(STAGE_VA_SHARED);
                     memcpy(sblob + i, &sa, 8);
                     sph++;
                 }
@@ -483,7 +487,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
             /* never point the GOT slot at the stage unless its struct reads back whole; otherwise step 1 below */
             struct stage_shared chk;
             memset(&chk, 0, sizeof(chk));
-            const int whole = rd(pid, base + STAGE_VA_SHARED, &chk, sizeof(chk)) == 0 && chk.magic == STAGE_MAGIC &&
+            const int whole = rd(pid, base + GB(STAGE_VA_SHARED), &chk, sizeof(chk)) == 0 && chk.magic == STAGE_MAGIC &&
                               chk.orig == cur && chk.fn_alloc == in.fn_alloc && chk.fn_usleep == in.fn_usleep;
             if (whole) {
                 if (set_got(pid, got, stage_at) != 0) {
@@ -571,7 +575,13 @@ int main(void) {
         if (pid > 0 && pid != patched) {
             if (i == seen_at)
                 M2_MARK("m2inj game_patches");
-            if (!M2INJ_PATCH((int)pid)) {
+            const int pr = M2INJ_PATCH((int)pid);
+            if (pr < 0) {
+                out("not a game build this payload knows (the game check line says which it knows): nothing written.\n"
+                    "m2inj: done\n");
+                return 2;
+            }
+            if (!pr) {
                 if (tell)
                     out("found the game (pid %d) %d s ago, but its code cannot be read yet for the game patches - still "
                         "trying\n", (int)pid, since / 1000);
@@ -646,7 +656,7 @@ int main(void) {
             const int is_stage = g_hook_is_stage;
             if (is_stage) {
                 struct stage_shared ss;
-                shared_ok = rd(hooked, g_hook_base + STAGE_VA_SHARED, &ss, sizeof(ss)) == 0 && ss.magic == STAGE_MAGIC;
+                shared_ok = rd(hooked, g_hook_base + GB(STAGE_VA_SHARED), &ss, sizeof(ss)) == 0 && ss.magic == STAGE_MAGIC;
                 if (shared_ok)
                     out("code memory: when the first stage's bytes changed - stage_shared state %d calls %llu (alloc rc "
                         "%#x, map rc %#x at %#llx, open %lld, read %llu of %llu, target %#llx)\n",

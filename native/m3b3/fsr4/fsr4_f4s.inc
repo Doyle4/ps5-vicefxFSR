@@ -178,6 +178,7 @@ static bool f4t_ms_on(void);
 static bool f4t_ms_asked(void);
 static bool f4t_ok(void);
 static bool f4t_can_now(bool dry);
+static bool f4t_multi(void);
 static bool f4t_offered_now(void);
 static bool f4t_first(void);
 static bool f4t_pending(void);
@@ -193,7 +194,15 @@ static bool f4t_launch_pick(void);
 static bool f4t_built(void);
 static const char *f4t_why_not(void);
 #else
+static bool f4t_multi(void)
+{
+    return false;
+}
 static bool f4t_4k_asked(void) /* fsr4_f4.inc f4q_diet_decide: no LSFG pick without LSFG */
+{
+    return false;
+}
+static bool f4t_guard_asked(void)
 {
     return false;
 }
@@ -725,8 +734,10 @@ static void f4s_rec_begin(uint32_t *scratch, int gen)
     for (int k = 0; k < F4S_MARKS; k++)
         g_f4s_rec.at[k] = 0;
     /* F6g: each mark builds the block's words once more on the worker - the steps only in the shown FSR3 blocks,
-     * one in four (the minute's line still has hundreds); none in the measure's dry FSR3 windows */
-    g_f4s_rec.steps = g_f4s_rec.on && gen == F4S_GEN_FSR3_LIVE && (g_f4s_step_n++ & 3u) == 0u;
+     * one in four (the minute's line still has hundreds); none in the measure's dry FSR3 windows. Issue 29: LSFG's
+     * shown blocks the same way while they carry the Guard (one step, B: in front of it) */
+    g_f4s_rec.steps = g_f4s_rec.on && (gen == F4S_GEN_FSR3_LIVE || (gen == F4S_GEN_LSFG_LIVE && g_fg_lguard)) &&
+                      (g_f4s_step_n++ & 3u) == 0u;
     g_f4s_rec.active = false;
 }
 static uint32_t f4s_room(void)
@@ -849,7 +860,8 @@ static bool f4s_fsr3_ok(void)
  * F5d S6 (THIET-KE-F5D-X4.md): 3 in UNLOCK 120HZ on the x4 layout once FSR3 has its third generation's sets
  * (g_f5_x4_ready), unless /data/viceFx/ps5-fg-x3cap (g_f5_x3cap, the live switches); f5d_poll then picks one, two or three.
  * And never more than one while FSR4's chain outputs 4K (f5_out_4k: Output 4K is x2 only - the x3 / x4 layouts leave
- * the 4K pairs out, so this never meets them) */
+ * the 4K pairs out, so this never meets them)
+ * Issue 29: the same for LSFG in its own session on its x3 / x4 layout (f4t_multi; the two ready flags are its there) */
 static bool f5_out_4k(void)
 {
     const int lv = __atomic_load_n(&g_f4_live_var, __ATOMIC_ACQUIRE);
@@ -858,7 +870,7 @@ static bool f5_out_4k(void)
 static uint32_t f5_gens_cap(void)
 {
     return f5_gens_max(__atomic_load_n(&g_f4fg_on, __ATOMIC_ACQUIRE), __atomic_load_n(&g_f5_x3_ready, __ATOMIC_ACQUIRE),
-                       __atomic_load_n(&g_f5_x4_ready, __ATOMIC_ACQUIRE), f4s_want() && f4s_fsr3_ok(),
+                       __atomic_load_n(&g_f5_x4_ready, __ATOMIC_ACQUIRE), (f4s_want() && f4s_fsr3_ok()) || f4t_multi(),
                        g_ival[IT_MODE] == MODE_40_120, g_ival[IT_MODE] == MODE_60_120, f5_out_4k(),
                        __atomic_load_n(&g_f5_x3cap, __ATOMIC_ACQUIRE));
 }

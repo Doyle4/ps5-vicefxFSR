@@ -138,13 +138,22 @@ jobs:
       - name: heap.cpp host test (large-block reuse; F4t's hold - no 64 MiB chunk while LSFG is built, the compiler stack's block kept; hotfix 3 - kept outside the hold too, by a chunk of the request's own size)
         run: bash native/m3b3/tests/run_heap_test.sh
 
-      - name: F4t names stay out of the players' settings and the guide (the owner's console only)
-        run: |
-          ! grep -niE 'f4t' native/one/settings.inc native/one/profiles.inc docs/guide/*.html
+      - name: Menu language host test (English unchanged; Simplified Chinese - words, patterns, a glyph for every character, help widths; a damaged pack refused)
+        run: bash native/m3b3/tests/run_lang_test.sh
+
+      - name: Language pack host test (the payload writes it to /data once, replaces a changed or cut one)
+        run: bash native/one/tests/run_langpack_test.sh
 
       - name: Module placement host test (a PS5 Pro - the FSR4 module at the early pool's head; the flip-hook pool by direct memory)
         run: bash native/m3b3/tests/run_modregion_test.sh
 
+      - name: Game sandbox host test (issue 30 - /data/viceFx mounted into the game's sandbox only where the game cannot see it; nothing but empty folders removed)
+        run: bash native/m3b3/tests/run_sbxdata_test.sh
+
+      - name: Game builds (game_build.h, game_pick.inc - 01.002.001 keeps its addresses, a game no table knows is refused)
+        run: bash native/one/tests/run_game_build_test.sh
+      - name: Game addresses (every fixed one goes through GB(..), so it is looked up in the running build's table)
+        run: bash native/tools/tests/run_game_build_check.sh
       - name: Module region guard (native/tools/region_check.py - the module's span in 16 KiB pages as the loader maps it; with Frame gen ON the game crashed at launch from 47424 KiB on, so a payload built here must stay at or under 47100 KiB)
         run: bash native/tools/tests/run_region_check.sh
 

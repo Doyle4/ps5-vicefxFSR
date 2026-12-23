@@ -822,15 +822,15 @@ static uint64_t fit_vblank(int32_t handle, int n, int32_t *rc_out)
  * with frame generation OFF - so with no frame-rate patch the game ran fast (Peynirli's report; reproduced on the
  * owner's Pro 13.00 at 120 Hz with no lock: "seems faster" at 40, "clearly fast" with frame generation OFF). Every
  * frame-rate patch (the built-in UNLOCKED / 40 LOCK / FULL, the PS Patch System's 60 FPS / 40 FPS) rewrites the
- * game's 1/30 s step (a variable in its data, at 0x0afab4a0) and takes out the code that forces it, and the game then
+ * game's 1/30 s step (a variable in its data, at eboot +0xabab4a0) and takes out the code that forces it, and the game then
  * measures its frame time: any rate is the right speed, and only a lock (40) is kept. That variable is read here at
  * bring-up, so it holds whoever applied the patch - the game's code itself cannot be read from inside the game (its
  * text is execute-only). The real-frame period is then never shorter than the game's frame: frame generation OFF
  * keeps the game's pace. */
-#define GT_STEP ((const volatile uint32_t *)(uintptr_t)0x0afab4a0ull) /* the game's frame step (data, RW segment) */
+#define GT_STEP ((const volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(0xabab4a0u))) /* the game's frame step (data, RW segment) */
 #define GT_STEP_STOCK 0x3d088889u   /* 1/30 s: as shipped */
 #define GT_STEP_PATCHED 0x39aec33eu /* what every frame-rate patch writes there (game_patches.h, the XML's) */
-#define GT_STEP_RW ((volatile uint32_t *)(uintptr_t)0x0afab4a0ull)
+#define GT_STEP_RW ((volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(0xabab4a0u)))
 static uint32_t g_game_fps = 0; /* the game's frame rate to keep; 0 = free (no cap of ours) */
 static const char *g_game_fps_why = "not read yet";
 static uint32_t g_game_step = 0;
@@ -1061,6 +1061,11 @@ static uint32_t g_f5_pin = 0; /* F5g: the count the Multiplier row holds now (3 
  * f5_h30_step: on after ~8 s of x4 missing 30, back by a try (60 s, then 2 .. 16 min after a failed one) */
 static f5_h30 g_f5h = {};
 static uint64_t g_f5h_polls = 0; /* windows with the fallback on */
+/* issue 29: the generator the x3 / x4 layout runs, for the lines below - FSR3, or LSFG in a session of its own */
+static const char *f5_gen_name(void)
+{
+    return g_fg_nomotion ? "LSFG" : "FSR3";
+}
 static void f5h_log_off(const char *why)
 {
     flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
@@ -1078,8 +1083,8 @@ static uint32_t f5d_poll(bool ok, uint32_t want, uint32_t n_max)
         {
             g_f5d_on = false;
             flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
-                 "F5c: dynamic frame generation off (not UNLOCK 120HZ on the x3 layout with FSR3 at 120 Hz, or "
-                 "/data/viceFx/ps5-fg-f5-nodyn)\n");
+                 "F5c: dynamic frame generation off (not UNLOCK 120HZ on the x3 layout with %s at 120 Hz, or "
+                 "/data/viceFx/ps5-fg-f5-nodyn)\n", f5_gen_name());
         }
         return want;
     }
@@ -1096,16 +1101,16 @@ static uint32_t f5d_poll(bool ok, uint32_t want, uint32_t n_max)
         g_f5d_nmax = n_max;
         if (n_max >= 4u)
             flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
-                 "F5c: dynamic frame generation ON (UNLOCK 120HZ, the x4 layout, FSR3): x2 above 50 fps, x3 below 46, "
+                 "F5c: dynamic frame generation ON (UNLOCK 120HZ, the x4 layout, %s): x2 above 50 fps, x3 below 46, "
                  "x4 below 33.3 (back to x3 above 35.3), by the game's own frame interval; the limiter follows (60 / 40 "
-                 "/ 30 fps)\n");
+                 "/ 30 fps)\n", f5_gen_name());
         else
             flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
-                 "F5c: dynamic frame generation ON (UNLOCK 120HZ, %s, FSR3): x2 above 50 fps, x3 below 46, "
+                 "F5c: dynamic frame generation ON (UNLOCK 120HZ, %s, %s): x2 above 50 fps, x3 below 46, "
                  "by the game's own frame interval; the limiter follows (60 / 40 fps)\n",
                  /* F5d review: on the x4 layout with x3 at the most at the first poll (/data/viceFx/ps5-fg-x3cap, or FSR3's
                   * third generated frame not built) - not "the x3 layout"; elsewhere F5c's own words */
-                 g_f5_x4 ? "the x4 layout, x3 at the most now" : "the x3 layout");
+                 g_f5_x4 ? "the x4 layout, x3 at the most now" : "the x3 layout", f5_gen_name());
     }
     else
     {
@@ -1137,9 +1142,9 @@ static uint32_t f5d_poll(bool ok, uint32_t want, uint32_t n_max)
          * layout: n_max is 3 there from the first poll on) */
         const bool moved = f5_dyn_cap(&g_f5d, n_max);
         flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "F5c: dynamic: up to x%u now (%s)%s\n", n_max,
-             n_max >= 4u                                    ? "the x4 layout with FSR3's third generated frame"
+             n_max >= 4u                                    ? "the x4 layout with its third generated frame"
              : __atomic_load_n(&g_f5_x3cap, __ATOMIC_ACQUIRE) ? "/data/viceFx/ps5-fg-x3cap"
-                                                             : "FSR3's third generated frame is not there",
+                                                             : "the third generated frame is not there",
              moved ? "; x4 -> x3 at once, not a step down" : "");
         g_f5d_nmax = n_max;
         was = g_f5d.n;
@@ -1256,7 +1261,7 @@ static void poll_live_switches(void)
             __atomic_store_n(&g_f5_x3cap, c, __ATOMIC_RELEASE);
             flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: F5d x3 cap %s\n",
                  c ? "ON (/data/viceFx/ps5-fg-x3cap): x3 at the most, the x4 layout's third generated frame unused"
-                   : "off: x4 again where the x4 layout runs (UNLOCK 120HZ, FSR3)");
+                   : "off: x4 again where the x4 layout runs (UNLOCK 120HZ)");
         }
     }
     {
@@ -1916,6 +1921,48 @@ static void raise_copy_flag(uint64_t seq)
     ps5vk_flush_cpu_cache((const void *)g_copy_flag, 8);
 }
 
+#if G6_FSR4_F4
+/* issue 29: a block too long for one NOP - LSFG's x3 / x4 (f5_pick.h f5_inline_cut) */
+static uint64_t g_inline_cuts = 0, g_inline_cut_refused = 0; /* blocks put in as several NOPs; refused */
+static uint32_t g_inline_cut_words = 0, g_inline_cut_n = 0, g_inline_cut_left = 0; /* the last one */
+/* one was refused (no room in the game's buffer, or a stream that cannot be cut): LSFG at x2 for the rest of the
+ * session (fsr4_f4t.inc f4t_multi), whose block goes in as one NOP */
+static volatile bool g_inline_cut_off = false;
+/* s's words behind the write pointer as pieces of whole packets: every piece's room is taken first, then all are
+ * written - a refused piece leaves the NOPs before it, which do nothing. 1 in; 0 one NOP as always; -1 not in */
+static int inline_cut_into(void *cb, const chain_slot &s)
+{
+    agc_cb_head *const c = (agc_cb_head *)cb;
+    uint32_t len[F5_INLINE_PIECES_MAX];
+    uint32_t *at[F5_INLINE_PIECES_MAX];
+    bool more[F5_INLINE_PIECES_MAX]; /* sceAgcCbNop took a word more than asked */
+    const uint32_t k = f5_inline_cut(s.buf, s.words, F5_INLINE_PIECE, len, F5_INLINE_PIECES_MAX);
+    if (k == 0u)
+        return s.words <= 16383u ? 0 : -1;
+    for (uint32_t i = 0; i < k; i++)
+    {
+        at[i] = sceAgcCbNop(cb, len[i]);
+        const int64_t delta = at[i] ? (int64_t)(c->up - at[i]) : -1;
+        if (delta != (int64_t)len[i] && delta != (int64_t)len[i] + 1)
+            return -1;
+        more[i] = delta != (int64_t)len[i];
+    }
+    const uint32_t *w = s.buf;
+    for (uint32_t i = 0; i < k; i++)
+    {
+        memcpy(at[i], w, (size_t)len[i] * sizeof(uint32_t));
+        if (more[i])
+            at[i][len[i]] = 0xffff1000u; /* a one-word type-3 NOP for the extra word */
+        w += len[i];
+    }
+    g_inline_cut_words = s.words;
+    g_inline_cut_n = k;
+    g_inline_cut_left = c->down > c->up ? (uint32_t)(c->down - c->up) : 0u;
+    g_inline_cuts++;
+    return 1;
+}
+#endif
+
 /* the hook, on the game's flip thread: frame prev's block after this frame's label (`label` = that packet) */
 static void inline_chain_into(void *cb, const uint32_t *label, uint64_t prev)
 {
@@ -1945,6 +1992,25 @@ static void inline_chain_into(void *cb, const uint32_t *label, uint64_t prev)
             return;
         }
     }
+#if G6_FSR4_F4
+    if (s.words > F5_INLINE_ONE)
+    {
+        const int in = inline_cut_into(cb, s);
+        if (in > 0)
+        {
+            g_inline_calls++;
+            g_inline_words += s.words;
+            return;
+        }
+        if (in < 0)
+        {
+            g_inline_cut_refused++;
+            g_inline_cut_off = true;
+            __atomic_store_n(&s.state, SLOT_MISSED, __ATOMIC_RELEASE);
+            return;
+        }
+    }
+#endif
     uint32_t *const p = sceAgcCbNop(cb, s.words);
     const int64_t delta = p ? (int64_t)(c->up - p) : -1;
     if (g_nop_delta == 0)
@@ -3049,8 +3115,10 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
         f4o_note_block(seq, f4s_gen); /* F4o: the generator the row left is freed once the GPU has run this block */
         /* F5: two only in a block FSR3 records live on the x3 store; MOTION's (the real frame written through, the
          * measure's windows) carries one - it has no second generation's sets on the diet store. F5d S6: three only
-         * with FSR3's third generation (g_f5_x4_ready) - f4s_fsr3_block writes three outputs exactly then */
-        bgens = f5_block_gens(gens, f4s_gen == F4S_GEN_FSR3_LIVE && __atomic_load_n(&g_f5_x3_ready, __ATOMIC_ACQUIRE),
+         * with FSR3's third generation (g_f5_x4_ready) - f4s_fsr3_block writes three outputs exactly then.
+         * Issue 29: LSFG's block the same in its own session (f4t_multi: the two flags are its there) */
+        bgens = f5_block_gens(gens, (f4s_gen == F4S_GEN_FSR3_LIVE || (f4s_gen == F4S_GEN_LSFG_LIVE && f4t_multi())) &&
+                                        __atomic_load_n(&g_f5_x3_ready, __ATOMIC_ACQUIRE),
                               __atomic_load_n(&g_f5_x4_ready, __ATOMIC_ACQUIRE));
         f4s_rec_begin(s.buf, f4s_gen);
 #endif
@@ -3074,7 +3142,7 @@ static int wf_begin(const label_slot &f, uint64_t seq, bool first, bool early, w
 #if G6_FSR4_F4 && G6_FSR4_FG
 #if G6_FSR4_LSFG
                               : f4s_gen == F4S_GEN_LSFG || f4s_gen == F4S_GEN_LSFG_LIVE
-                                  ? f4t_lsfg_block(cmd, seq, f4s_gen) /* F4t: LSFG, shown or dry (the measure) */
+                                  ? f4t_lsfg_block(cmd, seq, bgens, f4s_gen) /* F4t: LSFG, shown or dry (the measure) */
 #endif
                               : f4s_gen != F4S_GEN_MOTION
                                   ? f4s_fsr3_block(cmd, seq, bgens, f4s_gen) /* F4s: FSR3, shown or dry (the measure) */

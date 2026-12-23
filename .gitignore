@@ -5,6 +5,8 @@ lossless.bin
 *.elf
 *.o
 *.bin
+# the menu's language packs (native/m3b3/lang/gen_lang_pack.py)
+!/native/m3b3/lang/*.bin
 *.prx
 *.a
 *.so

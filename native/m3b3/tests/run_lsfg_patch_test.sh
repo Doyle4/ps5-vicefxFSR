@@ -63,6 +63,13 @@ for w in "bool Backend::AttachDietChain" "bool Backend::RecordDietGeneration" "u
          "void Backend::DetachDietChain" "DetachDietChain(); /\\* F4t diet chain"; do
   grep -q "$w" "$A/lsfg_backend.cpp" || { echo "FAIL: lsfg_backend.cpp has no '$w'"; exit 1; }
 done
+# issue 29 (LSFG x3 / x4): every generation of two and three a block has its target, one is recorded a call
+grep -q "bool Backend::RecordDietGeneration(VkCommandBuffer cmd, u64 n, u32 gens, u32 g)" "$A/lsfg_backend.cpp" &&
+  grep -q "bool RecordDietGeneration(VkCommandBuffer cmd, u64 n, u32 gens = 1, u32 g = 0);" "$A/lsfg_backend.h" &&
+  grep -q "m_dchain->SetTarget(m_device, gens, g, 0, OutputView(g, 0), prev);" "$A/lsfg_backend.cpp" &&
+  grep -q "m_dchain->DispatchGeneration(cmdbuf, n - 1, gens, g, 0, o->Handle(), o->Extent());" "$A/lsfg_backend.cpp" ||
+  { echo "FAIL: the x3 / x4 targets or the generation argument are missing"; exit 1; }
+grep -q "constexpr size_t LSFG_MAX_GENERATIONS = 3;" "$A/lsfg_common.h" || { echo "FAIL: the chain holds other than three"; exit 1; }
 [ "$(grep -c "lsfg_alloc_note(device.allocator" "$A/lsfg_vk.cpp")" = 3 ] || { echo "FAIL: not three makers noted"; exit 1; }
 grep -q "AddSampledView" "$A/lsfg_common.h" || { echo "FAIL: no AddSampledView"; exit 1; }
 # 2026-12-14: the build's budgets before each compile - weak (no F4t, no symbol: the pass compiles as before), once,

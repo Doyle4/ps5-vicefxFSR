@@ -5,8 +5,8 @@
 </p>
 <p align="center"><sub>Formerly <code>ps5-mvfg-fsr4</code>: old links still work.</sub></p>
 
-> **This fork is ViceFX, by [windystrife](https://github.com/windystrife): now at 1.0.0** (20 December 2026), for
-> **GTA VI 01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro. On top of ps5-mvfg it adds:
+> **This fork is ViceFX, by [windystrife](https://github.com/windystrife): now at 1.1.0** (23 December 2026), for
+> **GTA VI 01.003.001** (PPSA38500, PPSA01547) and **01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro. On top of ps5-mvfg it adds:
 >
 > - **FSR4 upscaling:** FSR4-SOLIZ and FSR4-SOLIZ LITE, trained by windystrife for the base PS5, and the full FSR 4.1.2,
 >   from 720p, 1080p or 1440p up to 1440p or 4K ([FSR4 in this fork](#fsr4-in-this-fork));
@@ -15,9 +15,10 @@
 >   streaks, 112 lenses with their own bokeh, depth of field (CINEMATICS ONLY / WHOLE GAME), WINDY NATURAL lighting;
 > - **Glossy cars**, a **Trainer**, **ViceTuner** and **VI-Patch** pages, and ViceFX's tabs in the game's own Settings.
 >
-> Get it: the **[1.0.0 release](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.0.0)** (the ELF and the lens
+> Get it: the **[1.1.0 release](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.0)** (the ELF and the lens
 > pack), or the Payload Manager source `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
-> What changed: [New in 1.0.0](#new-in-100-20-december-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
+> What changed: [New in 1.1.0](#new-in-110-23-december-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
+> [New in 1.0.0](#new-in-100-20-december-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 >
 > It is built on **[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) by [Swordpdf](https://github.com/Swordpdf)** (GPL-3.0):
 > the payload, the motion-vector frame generation, the in-game menu (its footer reads "MENU BY WINDYSTRIFE" at the
@@ -69,10 +70,25 @@ while it runs). Everything else ps5-mvfg has stays, and was fitted to run with i
 <p align="center"><sub>F7 on a base PS5: FSR4-SOLIZ 1080p → 1440p with FSR3 x3 frame generation, 33.3 real fps + 66.6 generated
 = 99.9 on screen. A generated frame, grabbed remotely with the payload's stats bar as shown.</sub></p>
 
+### New in 1.1.0 (23 December 2026)
+
+**Supports:** GTA VI **01.003.001** (PPSA38500 and PPSA01547) and **01.002.001** (PPSA38500), one file for all of them, on
+a jailbroken PS5 or PS5 Pro, any firmware (ELF loader on port 9021, kstuff running). Other game versions are not
+supported: ViceFX tells the version by the game's own code and changes nothing it does not know. What was checked where,
+in full: **[CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md)**.
+
+- **Game version 01.003.001**, checked on a base PS5, FW 10.40. Not run there yet: LSFG, x3 / x4, Output 4K, the
+  Trainer's rows. On 01.002.001 this build was checked on PC only.
+- **LSFG x3 / x4** beside FSR4, with the Character guard over its frames and no frame across a menu's end or a cut.
+- **PS5 Pro:** FSR3 and FSR4 no longer close the game when they are built.
+- **`module.img: open-failed`** where the game cannot see `/data`: the payload now puts `/data/viceFx` there itself
+  (checked on PC only).
+- **Language** row: the menu in English or Simplified Chinese.
+- **VI-Patch** needs a file made for the game version that runs; its published file (1.9.5) is for 01.002.001.
+
 ### New in 1.0.0 (20 December 2026)
 
-**Supports:** GTA VI **01.002.001** (PPSA38500) on a jailbroken PS5 or PS5 Pro, any firmware (ELF loader on port 9021,
-kstuff running). Checked on a base PS5, FW 10.40. Other game versions are not supported. Everything since F7c, in full:
+Everything since F7c, in full:
 **[CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md)**.
 
 <p align="center"><img src="docs/readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI at night on a base PS5 with ViceFX 1.0.0: Jason shirtless on a pavement, sharp, against a blurred street; the street lamps and car lights behind him are soft bokeh discs and thin blue lens-flare streaks cross the frame. The stats bar reads REAL 23.6, UPS FSR4-SOLIZ 1440p to 2160p, OUT HDR 10-BIT" width="100%"></p>
@@ -127,10 +143,11 @@ On the Tuning page: **LSFG flow scale** `AUTO` / `50%` / `75%` / `100%` (optical
  next launch), **LSFG in HDR** (experimental, checked on a base PS5 only) and **Character guard**, which keeps the
  player from the real frame with LSFG too. `/data/viceFx/ps5-fg-f4t-no4k` holds an LSFG session at Output 1440p.
 
-Without the DLL an LSFG session shows real frames only, and the Generator row's help asks for it. LSFG makes one frame
-per real frame (x2), from the picture alone: the HUD and fast edges may smear a little more than with MOTION or FSR3.
+Without the DLL an LSFG session shows real frames only, and the Generator row's help asks for it. LSFG makes one to
+three frames per real frame (x2; since 1.1.0 also x3 / x4, at Output 1440p), from the picture alone: the HUD and fast
+edges may smear a little more than with MOTION or FSR3.
 
-**Coming next** (planned, not in 1.0.0): FSR4-SOLIZ trained again, with less ghosting at fast speed; a new
+**Coming next** (planned, not in 1.1.0): FSR4-SOLIZ trained again, with less ghosting at fast speed; a new
 FSR4-SOLIZ LITE for 1440p → 4K that keeps the film effects on at 30 fps; the cars' paint shader rewritten as ENB and
 NVE did on PC, lighter and less noisy with the reflections kept; the game's settings down to Series S / Series S low,
 checked on the console; the game's ray-tracing options, to tune or turn off.
@@ -383,7 +400,7 @@ launch.
 
 | Page | Rows |
 |---|---|
-| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast |
+| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40 LOCK 120HZ`, `UNLOCK 120HZ` - `UNLOCK FG 120HZ` while frame generation runs -, `30 LOCK`, `UNLOCK 60HZ`, `OFF (30)`), Frame gen, Multiplier (`DYNAMIC (BETA)` / `X2` / `X3` / `X4`), Generator (`MOTION` / `FSR3`), Sharpness, Color & contrast, Language (`ENGLISH` / `CHINESE`) |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, Anti-Lag, Menu button, Fan, Save as preset (a generator's own rows show only while it is picked), Original game (opens the ORIGINAL GAME SETTINGS page) |
 | **Upscaling** | Upscaler (`OFF` / `GAME TAA` / `FSR4-SOLIZ` / `FSR4`), Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu, Original game (Game graphics with `/data/viceFx/ps5-fg-menu-gamegfx`), Game TAA under FSR4, Capture comparison, Capture frame gen set |
 | **Game patches** | Launch resolution, Launch upscale, Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, VI-Patch & XML patches ([VI-Patch](#vi-patch-from-the-menu)'s page first, then your own) |
@@ -404,6 +421,11 @@ go early opens nothing - so with an L3 + R3 value the game no longer gets L3 + R
 own still reaches the game. Circle still closes the menu from its main page. Switches: `/data/viceFx/ps5-fg-menukey-hold`,
 `/data/viceFx/ps5-fg-menukey-l3r3`, `/data/viceFx/ps5-fg-menukey-l3r3-hold`; none, or more than one, is the default.
 
+**Language** (Main, the last row): the menu and the stats bar in `ENGLISH` (the default) or in
+Simplified Chinese (`CHINESE`). It applies at once and is kept (`/data/viceFx/ps5-fg-lang-zh`). Names - films, lenses,
+cars, FSR3 - stay as they are. The words and their glyphs are one file, `/data/viceFx/ps5-fg-lang/zh-Hans.bin`, which the
+payload writes itself; to correct a translation, edit `native/m3b3/lang/zh-Hans.json`.
+
 **Stats bar** (Game patches > Overlay > `STATS`): [OnionHEN Mod](#recommended-onionhen-mod)'s game monitor bar, in its
 colours and layout: FRAME / REAL / GEN fps, CPU temperature and use, GPU temperature, clock and busy share, fan duty, the render
 size, draws and primitives a frame, the upscaler, APU power and the output format, centred at the top. Tuning > Overlay
@@ -421,7 +443,7 @@ graphics work; other queues are not counted. No value until a second of frames h
 
 <p align="center"><img src="docs/readme/trainer-pages.png" alt="The trainer's five pages, drawn by the console's own menu code (native/tools/readme_pictures.py) from a sample state: TRAINER with its PLAYER, WEAPONS, VEHICLE and WORLD rows, then those four pages" width="88%"></p>
 
-Story mode only, for game version 01.002.001. Press **Triangle** while the menu is open: the TRAINER page (Circle goes
+Story mode only, for game versions 01.002.001 and 01.003.001 (not tried on 01.003.001 yet). Press **Triangle** while the menu is open: the TRAINER page (Circle goes
 back). Its first four rows open the **PLAYER**, **WEAPONS**, **VEHICLE** and **WORLD** pages (Cross opens, Circle
 returns); under them are **To map waypoint** and four **saved places** (Slot, Go to slot, Save here).
 
@@ -565,14 +587,15 @@ as the ViceFX menu, in the same files.
 **You need:**
 
 - a jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running);
-- the game at version 01.002.001 (other versions are not supported); any firmware;
+- the game at version 01.003.001 (PPSA38500 or PPSA01547) or 01.002.001 (PPSA38500); other versions are not supported.
+  Any firmware;
 - if no logs show up in `/data/viceFx/ps5-framegen-logs/` after a launch, the game cannot reach `/data` on your setup: start
   ShadowMount+ first.
 
 **Install:**
 
 1. Download the latest **[release](https://github.com/Swordpdf/ps5-mvfg/releases/latest)**. Its notes say which file
-   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-vicefx-1.0.0.elf` (1.0.0) from
+   to send. For FSR4-SOLIZ / FSR 4.1.2 with x3 / x4 frame generation, take `ps5-vicefx-1.1.0.elf` (1.1.0) from
    **[this fork's releases](https://github.com/windystrife/ps5-vicefx/releases)** instead.
    For the lenses (WINDYLIGHTING > Lens, lens bokeh and the lens pictures), also take `ps5-vicefx-1.0.0-lenses.zip`
    from the same release, unzip it and copy its `ps5-fg-lens` folder over FTP to `/data/` on the PS5, so the files sit
@@ -672,7 +695,8 @@ contributors. The menu runs VI-Patch's own file, on its own page; nothing of VI-
 
 - **Get it:** VI-Patch's `PPSA38500.xml` from [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (a
   release or `src/`). Put it at `/data/viceFx/ps5-fg-patches/VI-Patch.xml` (FTP), launch the game, then open Game patches >
-  **VI-Patch & XML patches** > **VI-Patch**.
+  **VI-Patch & XML patches** > **VI-Patch**. The file must be made for the game version that runs: 1.9.5 is for
+  01.002.001, and on 01.003.001 its entries stay off.
 - **Picks apply at the next launch** and stay when you replace the file with a newer VI-Patch. A changed pick is tried
   for one launch first: if the game does not get to the world with it, the next launch leaves it off (`Held`) and
   applies the rest.
@@ -845,6 +869,7 @@ This project is built on its contributors' work. Thank you:
   overlay reads the console's sensors (no code included).
 - **[OnionHEN Mod](https://github.com/windystrife/onionhen-mod)** (GPL-3.0): the stats bar's fields, group colours,
   value formats and row packing, ported from its game monitor bar.
+- **[@lzq960605](https://github.com/lzq960605)** (pull request 25): the menu's Simplified Chinese translation.
 - **Tombons** (Discord): the base PS5 L3 + R3 findings behind the automatic fix there.
 - Everyone testing in the Discord: your logs and captures made every release better.
 
@@ -857,7 +882,8 @@ The FSR4 networks are trained and tested on windystrife's own machines and conso
 
 **GPL-3.0-or-later** (see [LICENSE](LICENSE)). The payload links the GPL-3.0 PS5 Vulkan driver in `driver/`
 (Copyright (C) 2026 Mihawk-99), so the whole work is GPL-3.0. Menu text: DejaVu Sans
-([license](third_party/dejavu-fonts/LICENSE)). The Trainer: GTA VI NativeDB from ScriptHook VI
+([license](third_party/dejavu-fonts/LICENSE)); its Chinese characters: Droid Sans Fallback, Apache License 2.0
+([license](third_party/droid-sans-fallback/LICENSE)). The Trainer: GTA VI NativeDB from ScriptHook VI
 (github.com/modpapi/scripthook-vi), CC BY 4.0. Changed: reduced to the natives this mod calls. Native call forms and
 game-mode check after ScriptHook VI (modpapi, GPL-3.0-or-later). Script tick point on PS5 after Chiev VI / ScriptHook VI
 PS5 (GPL-3.0-or-later).

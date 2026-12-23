@@ -144,7 +144,8 @@ for f in "${D2S_SRCS[@]}" "$D2S_DIR/lsfg_cache.c"; do
   test -s "$o" || { echo "BUILD FAILED: $f"; exit 1; }
   D2S_OBJS+=("$o")
 done
-"$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 $DEFS -I"$M2R" -I"$M3" -I"$M2" -I"$D2S_DIR" -o "$HERE/$OUT" \
+"$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 $DEFS -I"$M2R" -I"$M3" -I"$M2" -I"$D2S_DIR" \
+  -DLANG_ZH_BIN="\"$M3/lang/zh-Hans.bin\"" -o "$HERE/$OUT" \
   "$HERE/ps5fg.c" "$HERE/part_m2inj.c" "$HERE/part_m3b3c.c" "$VKO" ${DLLO[@]+"${DLLO[@]}"} "${D2S_OBJS[@]}" \
   2>&1 | grep -v 'no version information' || true
 test -s "$HERE/$OUT" || { echo "BUILD FAILED: $OUT"; exit 1; }

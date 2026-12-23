@@ -19,15 +19,15 @@
 #include "mvview_spv.h"
 extern "C" void ps5vk_ps5_set_raw_view(VkImageView view, const uint32_t *words); /* patch_driver_ps5rawview.py */
 
-#define MV_ACTIVE_ADDR (GAME_BASE + 0xb3d2138ull)  /* the active upscaler */
-#define MV_OBJ_PSSR (GAME_BASE + 0xb3d2b70ull)     /* PSSR upscaler (PS5 Pro) */
-#define MV_VT_PSSR (GAME_BASE + 0xa34c440ull)
+#define MV_ACTIVE_ADDR (GAME_BASE + GB(0xb3d2138ull))  /* the active upscaler */
+#define MV_OBJ_PSSR (GAME_BASE + GB(0xb3d2b70ull))     /* PSSR upscaler (PS5 Pro) */
+#define MV_VT_PSSR (GAME_BASE + GB(0xa34c440ull))
 #define MV_APPLY_SLOT_PSSR (MV_VT_PSSR + 13ull * 8ull)
-#define MV_APPLY_ORIG_PSSR (GAME_BASE + 0x62e6c60ull)
-#define MV_OBJ_FALLBACK (GAME_BASE + 0xb3d2db0ull) /* the fallback upscaler (PSSR is stubbed off on 13.00) */
-#define MV_VT_FALLBACK (GAME_BASE + 0xa34c4e0ull)
+#define MV_APPLY_ORIG_PSSR (GAME_BASE + GB(0x62e6c60ull))
+#define MV_OBJ_FALLBACK (GAME_BASE + GB(0xb3d2db0ull)) /* the fallback upscaler (PSSR is stubbed off on 13.00) */
+#define MV_VT_FALLBACK (GAME_BASE + GB(0xa34c4e0ull))
 #define MV_APPLY_SLOT (MV_VT_FALLBACK + 13ull * 8ull)
-#define MV_APPLY_ORIG (GAME_BASE + 0x62eae60ull)
+#define MV_APPLY_ORIG (GAME_BASE + GB(0x62eae60ull))
 #define MV_W 1280u
 #define MV_H 720u
 #define MV_BYTES ((size_t)MV_W * MV_H * 16u)
@@ -52,7 +52,7 @@ static volatile uint64_t g_mv_cuts = 0, g_mv_cuts_flag = 0, g_mv_cuts_fov = 0;
 
 /* the inputs, published for the loader (ps5fg.c reads them from outside the game, where chasing an unknown pointer
  * cannot fault): the free .bss after m4b's probe data (item 44: 0xe7c5500..0xe7c6000, unused since) */
-#define MV_PUB_ADDR (GAME_BASE + 0xe7c5500ull)
+#define MV_PUB_ADDR (GAME_BASE + GB(0xe7c5500ull))
 #define MV_PUB_MAGIC 0x3142555056554d47ull /* "GMUVPUB1" */
 struct mv_pub
 {

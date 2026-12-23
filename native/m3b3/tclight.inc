@@ -189,8 +189,13 @@ static void tc_load(void)
                    tc_region(t.e[k]), tc_sample(t.e[k]), t.e[k].cyc);
             return;
         }
-    const uint64_t vt = GAME_BASE + TC_VA_VARS;
-    if (!tc_readable(vt, (uint64_t)TC_VAR_COUNT * TC_VAR_ROW))
+    if (!tc_lay_known())
+    {
+        tc_log("tclight: the timecycle data's shape on %s is not known to this build - off\n", gb_version());
+        return;
+    }
+    const uint64_t vt = GAME_BASE + GB(TC_VA_VARS);
+    if (!tc_readable(vt, (uint64_t)tc_lay_now()->vars * TC_VAR_ROW))
     {
         tc_log("tclight: the var table at %#llx is not readable - off\n", (unsigned long long)vt);
         return;
@@ -199,19 +204,20 @@ static void tc_load(void)
     if (!tc_vars_agree((const volatile uint8_t *)(uintptr_t)vt, t, &bad))
     {
         const tc_var &v = t.vars[bad];
-        const volatile uint32_t *row = (const volatile uint32_t *)(uintptr_t)(vt + (uint64_t)v.index * TC_VAR_ROW);
+        const uint32_t vn = tc_var_now(v.index);
+        const volatile uint32_t *row = (const volatile uint32_t *)(uintptr_t)(vt + (uint64_t)vn * TC_VAR_ROW);
         tc_log("tclight: the game's var table disagrees at var %u: holds index %u hash %#010x, the table wants hash %#010x "
                "- another game build? off\n",
-               v.index, v.index < TC_VAR_COUNT ? row[0] : 0u, v.index < TC_VAR_COUNT ? row[1] : 0u, v.hash);
+               vn, vn < tc_lay_now()->vars ? row[0] : 0u, vn < tc_lay_now()->vars ? row[1] : 0u, v.hash);
         return;
     }
-    const bool g_ok = tc_readable(GAME_BASE + TC_VA_STORE, 8) && tc_readable(GAME_BASE + TC_VA_COUNT, 2) &&
-                      tc_readable(GAME_BASE + TC_VA_REGION, 4);
+    const bool g_ok = tc_readable(GAME_BASE + GB(TC_VA_STORE), 8) && tc_readable(GAME_BASE + GB(TC_VA_COUNT), 2) &&
+                      tc_readable(GAME_BASE + GB(TC_VA_REGION), 4);
     if (!g_ok)
     {
         tc_log("tclight: the store's globals (%#llx, %#llx, %#llx) are not readable - off\n",
-               (unsigned long long)(GAME_BASE + TC_VA_STORE), (unsigned long long)(GAME_BASE + TC_VA_COUNT),
-               (unsigned long long)(GAME_BASE + TC_VA_REGION));
+               (unsigned long long)(GAME_BASE + GB(TC_VA_STORE)), (unsigned long long)(GAME_BASE + GB(TC_VA_COUNT)),
+               (unsigned long long)(GAME_BASE + GB(TC_VA_REGION)));
         return;
     }
     g_tc_ok = true;
@@ -219,8 +225,8 @@ static void tc_load(void)
     g_tc_rev_done = __atomic_load_n(&g_tc_rev, __ATOMIC_ACQUIRE);
     tc_log("tclight: the game's var table agrees with all %u vars; store pointer now %#llx, cycles %u. A look every %llu s "
            "from now on\n",
-           t.nvars, (unsigned long long)*(volatile uint64_t *)(uintptr_t)(GAME_BASE + TC_VA_STORE),
-           (unsigned)*(volatile uint16_t *)(uintptr_t)(GAME_BASE + TC_VA_COUNT), TC_LOOK_NS / 1000000000ull);
+           t.nvars, (unsigned long long)*(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TC_VA_STORE)),
+           (unsigned)*(volatile uint16_t *)(uintptr_t)(GAME_BASE + GB(TC_VA_COUNT)), TC_LOOK_NS / 1000000000ull);
 #endif
 }
 
@@ -328,15 +334,15 @@ static void tc_poll(void)
         tc_log("tclight: the row -> %s%s\n", want ? "NH9iG" : "GAME",
                !held ? "" : pick ? " (held by a Look; the pick NH9iG kept)" : " (held by a Look)");
     }
-    const uint64_t store = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + TC_VA_STORE);
-    const uint32_t count = *(volatile uint16_t *)(uintptr_t)(GAME_BASE + TC_VA_COUNT);
-    const int32_t region = *(volatile int32_t *)(uintptr_t)(GAME_BASE + TC_VA_REGION);
+    const uint64_t store = *(volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(TC_VA_STORE));
+    const uint32_t count = *(volatile uint16_t *)(uintptr_t)(GAME_BASE + GB(TC_VA_COUNT));
+    const int32_t region = *(volatile int32_t *)(uintptr_t)(GAME_BASE + GB(TC_VA_REGION));
     if (!store)
         return tc_wait(TC_WT_NOSTORE, "tclight: no store yet (pointer 0, cycles %u)\n", count);
     if (!count)
         return tc_wait(TC_WT_NOCOUNT, "tclight: store %#llx, no cycles loaded yet\n", (unsigned long long)store);
     const uint32_t n = count < TC_MAX_CYCLES ? count : TC_MAX_CYCLES;
-    const uint64_t lo = store - 0x20u, len = 0x20u + (uint64_t)n * TC_CYCLE_SIZE;
+    const uint64_t lo = store - 0x20u, len = 0x20u + (uint64_t)n * tc_lay_now()->cycle;
     if (!tc_readable(lo, len))
         return tc_wait(TC_WT_UNREADABLE, "tclight: store %#llx with %u cycles is not readable as a whole - not looked at\n",
                        (unsigned long long)store, count);

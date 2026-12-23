@@ -44,17 +44,17 @@ static void lk_put_jump(void) {
     const uintptr_t base = g_lkp.base;
     uint32_t fail = LK_FAIL_NONE, anchor = 0;
     uint8_t now[LK_SITE_LEN];
-    if (rd(pid, base + LK_VA_SITE, now, sizeof(now)) != 0 || memcmp(now, g_lkp.cur, sizeof(now)) != 0) {
+    if (rd(pid, base + GB(LK_VA_SITE), now, sizeof(now)) != 0 || memcmp(now, g_lkp.cur, sizeof(now)) != 0) {
         out("look: %#x changed while the launch settled: not installed\n", LK_VA_SITE);
         fail = LK_FAIL_BYTES;
     } else {
-        const int w = tr_write3(pid, base + LK_VA_SITE, g_lkp.cur, g_lkp.patch, LK_SITE_LEN);
+        const int w = tr_write3(pid, base + GB(LK_VA_SITE), g_lkp.cur, g_lkp.patch, LK_SITE_LEN);
         uint8_t back[LK_SITE_LEN];
         if (w != 0) {
             out("look: the write at %#x failed at step %d (the original bytes put back): not installed\n", LK_VA_SITE,
                 w == -1 ? 1 : 2);
             fail = LK_FAIL_WRITE;
-        } else if (rd(pid, base + LK_VA_SITE, back, sizeof(back)) != 0 || memcmp(back, g_lkp.patch, sizeof(back)) != 0) {
+        } else if (rd(pid, base + GB(LK_VA_SITE), back, sizeof(back)) != 0 || memcmp(back, g_lkp.patch, sizeof(back)) != 0) {
             out("look: %#x does not read back as written: not installed\n", LK_VA_SITE);
             fail = LK_FAIL_WRITE;
         } else {
@@ -142,13 +142,13 @@ static void look_install(pid_t pid, uintptr_t base) {
         return;
     }
     /* the module's marks: the file is this module's */
-    uint64_t mk = 0;
-    uint8_t head[LK_THUNK_HEAD_LEN], want_head[LK_THUNK_HEAD_LEN];
+    uint64_t mk = 0, guard = 0;
+    uint8_t head[LK_THUNK_HEAD_LEN];
     struct lk_shared sh;
     memset(&sh, 0, sizeof(sh));
-    lk_thunk_head(want_head, base);
     if (rd(pid, thunk - 8, &mk, sizeof(mk)) != 0 || mk != LK_THUNK_MAGIC || rd(pid, thunk, head, sizeof(head)) != 0 ||
-        memcmp(head, want_head, sizeof(head)) != 0 || rd(pid, shared, &sh, sizeof(sh)) != 0 ||
+        !lk_thunk_word(thunk, head) || rd(pid, lk_thunk_word(thunk, head), &guard, sizeof(guard)) != 0 ||
+        guard != base + GB(LK_VA_GUARD) || rd(pid, shared, &sh, sizeof(sh)) != 0 ||
         sh.magic != LK_SHARED_MAGIC) {
         out("look: %s names addresses without the module's marks (thunk %#llx shared %#llx): no look tick\n",
             LK_THUNK_FILE, (unsigned long long)thunk, (unsigned long long)shared);
@@ -165,7 +165,7 @@ static void look_install(pid_t pid, uintptr_t base) {
     char hex[96];
     uint32_t fail = LK_FAIL_NONE, anchor = 0;
     (void)tr_detour_bytes(patch, LK_SITE_LEN, thunk);
-    if (rd(pid, base + LK_VA_SITE, cur, sizeof(cur)) != 0) {
+    if (rd(pid, base + GB(LK_VA_SITE), cur, sizeof(cur)) != 0) {
         out("look: %#x could not be read: not installed\n", LK_VA_SITE);
         fail = LK_FAIL_BYTES;
     } else {

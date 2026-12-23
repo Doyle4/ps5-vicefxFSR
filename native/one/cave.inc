@@ -118,7 +118,7 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
     if (g_cl_pid == (int)pid)
         return g_cl_ok;
     static uint8_t area[CL_HI - CL_LO];
-    if (rd(pid, base + CL_LO, area, sizeof(area)) != 0)
+    if (rd(pid, base + GB(CL_LO), area, sizeof(area)) != 0)
         return 0;
     g_cl_pid = (int)pid;
     g_codemem_block = 0; /* a new game process: its block is known only after its first stage asked */
@@ -318,12 +318,12 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
  * in the padding: code memory holds it, unless one_cave_fallback placed it) */
 uintptr_t one_cave_reghook(int pid, uintptr_t base);
 uintptr_t one_cave_reghook(int pid, uintptr_t base) {
-    return one_cave_compute((pid_t)pid, base) && g_cl[0].va ? base + g_cl[0].va : 0;
+    return one_cave_compute((pid_t)pid, base) && g_cl[0].va ? base + GB(g_cl[0].va) : 0;
 }
 /* VI-Patch step 2: the first stage's place at this launch, 0 = none (mode OFF, or no room) */
 uintptr_t one_cave_stage(int pid, uintptr_t base);
 uintptr_t one_cave_stage(int pid, uintptr_t base) {
-    return one_cave_compute((pid_t)pid, base) && g_cl[3].va ? base + g_cl[3].va : 0;
+    return one_cave_compute((pid_t)pid, base) && g_cl[3].va ? base + GB(g_cl[3].va) : 0;
 }
 /* the fallback (THIET-KE-VIPATCH-STEP2.md 4.2): code memory cannot be used at this launch after the first stage asked,
  * so the launch hook and the module loader go into the padding by step 1's rule, around what is in it now (the
@@ -338,9 +338,9 @@ uintptr_t one_cave_fallback(int pid, uintptr_t base) {
     if (!one_cave_compute((pid_t)pid, base) || !g_cl[3].va)
         return 0;
     if (g_cl_fb_pid == pid) /* once a game process: the launch hook may be written there by now */
-        return g_cl[0].va ? base + g_cl[0].va : 0;
+        return g_cl[0].va ? base + GB(g_cl[0].va) : 0;
     static uint8_t area[CL_HI - CL_LO];
-    if (rd((pid_t)pid, base + CL_LO, area, sizeof(area)) != 0)
+    if (rd((pid_t)pid, base + GB(CL_LO), area, sizeof(area)) != 0)
         return 0;
     g_cl_fb_pid = pid;
     /* the first stage's and the counters' own bytes (written by now, or not yet): our pieces, given below */
@@ -369,7 +369,7 @@ uintptr_t one_cave_fallback(int pid, uintptr_t base) {
         out("code area: %s at %#x..%#x%s, code memory not used at this launch\n", g_cl[k].name, g_cl[k].va,
             g_cl[k].va + g_cl[k].len,
             g_cl[k].va == g_cl[k].pref ? " (its usual place)" : " (moved: its usual place is taken)");
-    return base + g_cl[0].va;
+    return base + GB(g_cl[0].va);
 }
 uintptr_t one_cave_thread(int pid, uintptr_t base);
 uintptr_t one_cave_thread(int pid, uintptr_t base) {
@@ -386,7 +386,7 @@ uintptr_t one_cave_thread(int pid, uintptr_t base) {
     /* written only now, at the world: make sure nothing landed there since the launch hook (still padding) */
     static uint8_t now[0x1000];
     const uint32_t n = g_cl[1].len < sizeof(now) ? g_cl[1].len : (uint32_t)sizeof(now);
-    if (rd((pid_t)pid, base + g_cl[1].va, now, n) != 0)
+    if (rd((pid_t)pid, base + GB(g_cl[1].va), now, n) != 0)
         return 0;
     for (uint32_t i = 0; i < n; i++)
         if (now[i] != g_cl_pad) {
@@ -394,9 +394,9 @@ uintptr_t one_cave_thread(int pid, uintptr_t base) {
                 g_cl[1].va);
             return 0;
         }
-    return base + g_cl[1].va;
+    return base + GB(g_cl[1].va);
 }
 /* the world-wait counters (ps5fg.c wait_for_world): the first stub; the second follows at VA_STUB_PSSR - VA_STUB */
 static uintptr_t one_cave_stubs(pid_t pid, uintptr_t base) {
-    return one_cave_compute(pid, base) ? base + g_cl[2].va : 0;
+    return one_cave_compute(pid, base) ? base + GB(g_cl[2].va) : 0;
 }

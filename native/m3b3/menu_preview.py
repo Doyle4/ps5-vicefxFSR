@@ -8,7 +8,7 @@ Writes <out-prefix>-sdr.png, -hdr.png (1920 x 1080) and -sdr-crop.png, -hdr-crop
 Pages 6-10: the Trainer's five pages. Pages 11-17: the VI-Patch page (11 hub, 12-15 the groups, 16 Built in, 17 no
 VI-Patch file; MD_VP_HIDE=1: Untested entries HIDE), from a sample list (menu_preview.cpp). Page 18: WINDYFILM (film 59,
 strength 100 %, LUT EI +2; WF_LUTS=<luts folder> for the owner's names).
-MD_DEFS (environment) adds compiler definitions, e.g. MD_DEFS='-DMD_VERSION="V0.9"' for pictures without the TEST label;
+MD_LANG=<path>/lang/zh-Hans.bin (environment) draws the menu in Chinese; MD_DEFS adds compiler definitions, e.g. MD_DEFS='-DMD_VERSION="V0.9"' for pictures without the TEST label;
 MD_PRO=1 / MD_PRO_TAA=1 draw a PS5 Pro's Upscaling page (menu_preview.cpp). MD_BAR=1 / 2 (F4z): the OnionHEN-look stats
 bar at the top / bottom centre, also cropped to -sdr-bar.png / -hdr-bar.png; MD_BAR_WORST=1 its widest values."""
 import os

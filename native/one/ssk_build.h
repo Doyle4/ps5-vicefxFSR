@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "game_build.h" /* the running build (GB): ssk_build's arguments are 01.002.001's */
+
 #define SSK_LEN 51u
 #define SSK_LOAD 0x3f72db0u   /* the preset loader */
 #define SSK_KEYHIT 0xe7c7bf0u /* u32: 0 = not run, 1 = the key was found, 2 = not found, the base preset loaded again */
@@ -55,13 +57,13 @@ static inline void ssk_build_at(uint8_t *c, uint32_t va, uint32_t load_va, uint3
     ssk_rel_end(c, va, SSK_REL_GO, SSK_REL_GO + 4u, go_va);
 }
 static inline void ssk_build(uint8_t *c, uint32_t va, uint32_t go_va) {
-    ssk_build_at(c, va, SSK_LOAD, SSK_KEYHIT, go_va);
+    ssk_build_at(c, GB(va), GB(SSK_LOAD), GB(SSK_KEYHIT), GB(go_va));
 }
 /* the go-on target of an SSK at eboot `va` (its own jmp) */
 static inline uint32_t ssk_go_target(const uint8_t *c, uint32_t va) {
     int32_t r;
     memcpy(&r, c + SSK_REL_GO, 4);
-    return (uint32_t)((int64_t)va + SSK_REL_GO + 4 + r);
+    return gb_pad_was((uint32_t)((int64_t)GB(va) + SSK_REL_GO + 4 + r));
 }
 /* is c (SSK_LEN bytes read at `va`) our piece? Rebuilt there with the target it names itself */
 static inline int ssk_is_ours(const uint8_t *c, uint32_t va) {

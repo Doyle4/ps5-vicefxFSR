@@ -23,3 +23,9 @@ done
 "$B/heap_spare_test" refuse
 "$B/heap_spare_test" cap
 "$B/heap_spare_test" slots
+# issue #12 (21 Dec, PS5 Pro 13.60): a Pro's pool gives the heap its first 224 MiB (heap_pool.h) - the fix, the console's
+# log without it (the 80 MiB arena refused), the slice rule
+"$CXX" -O1 -std=c++17 -Wall -Wextra "$HERE/heap_pro_pool_test.cpp" "$B/heap.o" -o "$B/heap_pro_pool_test"
+"$B/heap_pro_pool_test"
+"$B/heap_pro_pool_test" nofix
+"$B/heap_pro_pool_test" slice

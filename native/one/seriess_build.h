@@ -16,6 +16,7 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "game_build.h" /* the running build (GB): the ss_build* arguments without _at, and the site, are 01.002.001's */
 #include "seriess_rows.h"
 
 #define SS_SITE 0x3f72d1du   /* call 0x3f71360 (XML 0x04372d1d, file 0x3f76d1d) */
@@ -188,7 +189,8 @@ static inline void ss_build_at(uint8_t *c, uint32_t va, uint32_t table_va, uint3
 
 /* the piece at eboot `va` with its table at eboot `table_va` */
 static inline void ss_build(uint8_t *c, uint32_t va, uint32_t table_va) {
-    ss_build_at(c, va, table_va, SS_OLD, SS_SLOT_RUNS, SS_SLOT_MASK, SS_SLOT_MGR, SS_CALLEE);
+    ss_build_at(c, GB(va), GB(table_va), GB(SS_OLD), GB(SS_SLOT_RUNS), GB(SS_SLOT_MASK), GB(SS_SLOT_MGR),
+                GB(SS_CALLEE));
 }
 
 /* F4z3 (3.1): the v3 piece = the v2 piece with `and r8d, 63` -> `and r8d, 127` (+0x37); OLD[bit] for bit 0..127 is
@@ -200,23 +202,26 @@ static inline void ss3_build_at(uint8_t *c, uint32_t va, uint32_t table_va, uint
     c[SS3_AND_AT] = 0x7f;
 }
 static inline void ss3_build(uint8_t *c, uint32_t va, uint32_t table_va) {
-    ss3_build_at(c, va, table_va, SS3_OLD, SS_SLOT_RUNS, SS3_MASK, SS_SLOT_MGR, SS_CALLEE);
+    ss3_build_at(c, GB(va), GB(table_va), GB(SS3_OLD), GB(SS_SLOT_RUNS), GB(SS3_MASK), GB(SS_SLOT_MGR),
+                 GB(SS_CALLEE));
 }
 
 /* the site's 5 bytes: call the piece */
 static inline void ss_hook(uint8_t *h, uint32_t va) {
     h[0] = 0xe8;
-    const int32_t r = (int32_t)(va - SS_RET);
+    const int32_t r = (int32_t)(GB(va) - (GB(SS_SITE) + (SS_RET - SS_SITE)));
     memcpy(h + 1, &r, 4);
 }
 
-/* the site's call target, or 0 when the site is not a call */
+/* the site's call target (SS_CALLEE, or a place in the padding; as 01.002.001's address), or 0 when the site is not a
+ * call */
 static inline uint32_t ss_hook_target(const uint8_t *h) {
     if (h[0] != 0xe8)
         return 0;
     int32_t r;
     memcpy(&r, h + 1, 4);
-    return (uint32_t)((int64_t)SS_RET + r);
+    const uint32_t to = (uint32_t)((int64_t)(GB(SS_SITE) + (SS_RET - SS_SITE)) + r);
+    return to == GB(SS_CALLEE) ? SS_CALLEE : gb_pad_was(to);
 }
 
 /* F4z2b: the words the piece really uses - OLD of the table's bits, and RUNS..TAB - and whether another patch's line

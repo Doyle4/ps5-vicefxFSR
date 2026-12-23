@@ -877,6 +877,151 @@ static void vp_teardown(void) {
         printf("note: could not remove %s\n", g_dir);
 }
 
+#if GB_HAVE_0103
+/* the other build known (game_build.h): the same file on 01.003.001 - its entries go in at the addresses they give, the
+ * ones for 01.002.001 do not, and our own sites, words and padding are looked for where they are on that build */
+static void test_other_build(void) {
+    snprintf(g_dir, sizeof(g_dir), "/tmp/up-gb-XXXXXX");
+    if (!mkdtemp(g_dir)) {
+        CHECK(0, "mkdtemp");
+        return;
+    }
+    snprintf(g_psp, sizeof(g_psp), "%s/none.xml", g_dir);
+    snprintf(g_ours, sizeof(g_ours), "%s/patches", g_dir);
+    snprintf(g_list, sizeof(g_list), "%s/list.txt", g_dir);
+    snprintf(g_flag, sizeof(g_flag), "%s/xml-", g_dir);
+    snprintf(g_allow, sizeof(g_allow), "%s/allow-weather-fix", g_dir);
+    snprintf(g_allow_res, sizeof(g_allow_res), "%s/allow-res-patches", g_dir);
+    vp_paths(g_dir);
+    mkdir(g_ours, 0777);
+    g_gb = GB_0103, g_gb_title = 1;
+    CHECK(strstr(up_title_file("x/"), "x/PPSA01547.xml") != NULL, "the running title's file: %s", up_title_file("x/"));
+    static char x[8192];
+    size_t n = (size_t)snprintf(x, sizeof(x), "<Patch><TitleID><ID>PPSA38500</ID><ID>PPSA01547</ID></TitleID>\n");
+#define OB(name, ver, va, val)                                                                                         \
+    n += (size_t)snprintf(x + n, sizeof(x) - n, "<Metadata Name=\"%s\" AppVer=\"%s\"><PatchList><Line Type=\"bytes\" "     \
+                          "Address=\"%#x\" Value=\"%s\"/></PatchList></Metadata>\n", name, ver, (va) + GP_BASE, val)
+    char ref[32]; /* mov rax, [rip + d32] at 0x100200 that reads the launch hook's data */
+    const uint32_t d = GB(UP_OUR_REG) - (0x100200u + 7u);
+    snprintf(ref, sizeof(ref), "488b05%02x%02x%02x%02x", d & 0xffu, d >> 8 & 0xffu, d >> 16 & 0xffu, d >> 24);
+    OB("New", "01.003.001", 0x100100u, "9192");
+    OB("Old", "01.002.001", 0x100110u, "9192");
+    OB("Any", "mask", 0x100120u, "9192");
+    OB("Our hook", "01.003.001", GB(0xa34c548u), "90");
+    OB("Its old place", "01.003.001", 0xa34c548u, "93");
+    OB("Our words", "01.003.001", 0x100200u, ref);
+    OB("Frame step", "01.003.001", GB(0xabab4a0u), "00000000");
+    OB("Padding", "01.003.001", GB(0x8f6a400u), "cc");
+#undef OB
+    snprintf(x + n, sizeof(x) - n, "</Patch>\n");
+    char p[400];
+    snprintf(p, sizeof(p), "%s/both.xml", g_ours);
+    put(p, x);
+    static const char *const ALL[] = {"New", "Old", "Our hook", "Its old place", "Our words", "Frame step", "Padding"};
+    int want[GP_COUNT] = {0};
+    up_load();
+    for (size_t i = 0; i < sizeof(ALL) / sizeof(ALL[0]); i++)
+        switch_on(ALL[i]);
+    up_load();
+    uintptr_t base = fresh_mem();
+    up_apply(1, base, want);
+#define ST(name) (find(name) ? find(name)->state : -1)
+#define WHY(name) (find(name) ? find(name)->why : "")
+    CHECK(ST("New") == UP_APPLIED && g_mem[0x100100] == 0x91, "its own entry: %d \"%s\"", ST("New"), WHY("New"));
+    CHECK(ST("Old") == UP_NA && strcmp(WHY("Old"), "made for version 01.002.001 (this is 01.003.001)") == 0 &&
+              !g_mem[0x100110], "01.002.001's entry: %d \"%s\"", ST("Old"), WHY("Old"));
+    CHECK(ST("Our hook") != UP_APPLIED && strstr(WHY("Our hook"), "the upscaler hook") && !g_mem[GB(0xa34c548u)],
+          "our hook's place: %d \"%s\"", ST("Our hook"), WHY("Our hook"));
+    CHECK(ST("Its old place") == UP_APPLIED && g_mem[0xa34c548u] == 0x93, "where it was on 01.002.001: %d \"%s\"",
+          ST("Its old place"), WHY("Its old place"));
+    CHECK(ST("Our words") == UP_NA && strstr(WHY("Our words"), UP_OURS_WHY), "reads our data: %d \"%s\"", ST("Our words"),
+          WHY("Our words"));
+    CHECK(ST("Frame step") == UP_NA && strcmp(WHY("Frame step"), UP_RES_WHY) == 0, "a frame-rate entry: %d \"%s\"",
+          ST("Frame step"), WHY("Frame step"));
+    uint32_t va[4], len[4];
+    CHECK(ST("Padding") == UP_APPLIED && g_mem[GB(0x8f6a400u)] == 0xcc && up_written_ranges(va, len, 4, CL_LO, CL_HI) == 1 &&
+              va[0] == 0x8f6a400u && len[0] == 1, "in the code padding: %d \"%s\", kept clear of at %#x", ST("Padding"),
+          WHY("Padding"), va[0]);
+    munmap(g_mem, VA_EBOOT_END);
+    /* the same file on 01.002.001 */
+    g_gb = GB_0102, g_gb_title = 0;
+    up_load();
+    base = fresh_mem();
+    up_apply(1, base, want);
+    CHECK(ST("New") == UP_NA && strstr(WHY("New"), "made for version 01.003.001") && !g_mem[0x100100], "on 01.002.001: %d \"%s\"",
+          ST("New"), WHY("New"));
+    CHECK(ST("Old") == UP_APPLIED && g_mem[0x100110] == 0x91, "on 01.002.001, its own: %d \"%s\"", ST("Old"), WHY("Old"));
+    munmap(g_mem, VA_EBOOT_END);
+#undef ST
+#undef WHY
+    char cmd[400];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_dir);
+    if (system(cmd) != 0)
+        printf("note: could not remove %s\n", g_dir);
+    printf("the other game build done\n");
+}
+#endif
+
+#if GB_HAVE_0103
+/* VI-Patch files for two builds on one console: the page is the running build's file's, whatever its name */
+static char *fx_for(const char *ver, uint8_t fill) {
+    char *x = fx_xml(fill, NULL, 0, NULL);
+    for (char *s = x; (s = strstr(s, "AppVer=\"01.002.001\"")) != NULL; s += 8)
+        memcpy(s + 8, ver, 10);
+    char *t = strstr(x, "<ID>PPSA38500</ID>");
+    if (g_gb_title && t)
+        memcpy(t + 4, gb_title(), 9);
+    return x;
+}
+static void test_vipatch_two_builds(void) {
+    static const char *const VER[2] = {"01.002.001", "01.003.001"};
+    static const char *const FILES[2] = {"patches/a-two.xml", "patches/b-three.xml"};
+    for (int gb = 0; gb < 2; gb++) {
+        vp_setup("/tmp/up-vb-XXXXXX");
+        g_gb = gb ? GB_0103 : GB_0102, g_gb_title = gb;
+        char p[400], one[400];
+        for (int f = 0; f < 2; f++) {
+            char *x = fx_for(VER[f], 0xcc);
+            snprintf(p, sizeof(p), "%s/%s", g_dir, FILES[f]);
+            put(p, x);
+            free(x);
+        }
+        up_load();
+        CHECK(up_vp_file >= 0 && strstr(up_files[up_vp_file].name, gb ? "b-three" : "a-two") != NULL, "%s: its page is %s's",
+              VER[gb], up_vp_file < 0 ? "no file" : up_files[up_vp_file].name);
+        CHECK(up_vp_entries == NFX, "%s: %d entries of its own", VER[gb], up_vp_entries);
+        const struct up_ent *u = find_slot("nocamerashake");
+        CHECK(u && u->state == UP_OFF && strcmp(u->e.appver, VER[gb]) == 0, "%s: a row to pick: %d", VER[gb], u ? u->state : -1);
+        /* only the other build's file: its page still comes, every row says what it is made for */
+        snprintf(one, sizeof(one), "%s/%s", g_dir, FILES[gb]);
+        unlink(one);
+        up_load();
+        u = find_slot("nocamerashake");
+        CHECK(up_vp_file >= 0 && u && u->state == UP_NA && strstr(u->why, "made for version"), "%s: only the other's file: %s",
+              VER[gb], u ? u->why : "no row");
+        /* one file with the entries of both: the running build's have the rows */
+        char *a = fx_for(VER[!gb], 0xcc), *b = fx_for(VER[gb], 0xcc);
+        char *end = strstr(a, "</Patch>"), *from = strstr(b, "<Metadata");
+        char *both = malloc(strlen(a) + strlen(b) + 1);
+        CHECK(end && from && both, "a file with both");
+        if (end && from && both) {
+            *end = 0;
+            strcpy(both, a), strcat(both, from);
+            snprintf(p, sizeof(p), "%s/%s", g_dir, FILES[!gb]);
+            put(p, both);
+            up_load();
+            u = find_slot("nocamerashake");
+            CHECK(up_vp_entries == NFX && u && u->state == UP_OFF && strcmp(u->e.appver, VER[gb]) == 0,
+                  "%s: a file with both: %d entries, %s", VER[gb], up_vp_entries, u ? u->e.appver : "no row");
+        }
+        free(a), free(b), free(both);
+        vp_teardown();
+    }
+    g_gb = GB_0102, g_gb_title = 0;
+    printf("VI-Patch files for two builds done\n");
+}
+#endif
+
 static void test_vipatch(void) {
     vp_setup("/tmp/up-vp-XXXXXX");
     g_mem = NULL; /* test_apply unmapped its own */
@@ -1364,12 +1509,60 @@ static int test_vp_real(const char *path) {
     return 1;
 }
 
+#if GB_HAVE_0103
+/* VIPATCH_XML_DIR=<folder>: vipatch-0102.xml and vipatch-0103.xml (tools/vipatch_gen.py) of it side by side in the
+ * mod's folder, as on a console that has both builds of the game: each build gets its own file's rows, the built-in
+ * ones proven against that build's own table, nothing on our data, and every entry of its own code whole */
+static void test_vp_two_real(const char *dir) {
+    static const char *const FILES[2] = {"vipatch-0102.xml", "vipatch-0103.xml"};
+    for (int b = 0; b < 2; b++) {
+        vp_setup("/tmp/up-vp2-XXXXXX");
+        for (int f = 0; f < 2; f++) {
+            char p[600];
+            size_t len;
+            snprintf(p, sizeof(p), "%s/%s", dir, FILES[f]);
+            char *x = slurp(p, &len);
+            CHECK(x != NULL, "%s: cannot read it", p);
+            if (!x)
+                continue;
+            snprintf(p, sizeof(p), "%s/%s", g_ours, FILES[f]);
+            put(p, x);
+            free(x);
+        }
+        mkdir(g_vp_untested, 0777);
+        g_gb = b ? GB_0103 : GB_0102, g_gb_title = b;
+        up_load();
+        int n = 0, bi = 0, x = 0, u = 0, r10 = 0, plain = 0;
+        for (int k = 0; k < up_n; k++) {
+            const struct up_ent *e = &up_ents[k];
+            if (!e->slot[0])
+                continue;
+            n++, bi += !!(e->vpf & UP_VP_B), x += !!(e->vpf & UP_VP_X), u += !!(e->vpf & UP_VP_U);
+            r10 += strncmp(e->why, UP_OURS_WHY, strlen(UP_OURS_WHY)) == 0;
+            plain += !(e->vpf & (UP_VP_B | UP_VP_X | UP_VP_U)) && !e->why[0];
+            printf("  %s %-32.32s%s%s%s %s\n", b ? "01.003" : "01.002", e->e.name, e->vpf & UP_VP_B ? " built-in" : "",
+                   e->vpf & UP_VP_X ? " blocked" : "", e->vpf & UP_VP_U ? " untested" : "", e->why);
+        }
+        printf("two real files, %s: file %s, %d rows, %d built-in, %d blocked, %d untested, %d free, %d on our data\n",
+               b ? "01.003.001" : "01.002.001", up_vp_file >= 0 ? up_files[up_vp_file].name : "-", n, bi, x, u, plain, r10);
+        CHECK(up_vp_file >= 0 && strstr(up_files[up_vp_file].name, FILES[b]), "the running build's file is the one taken");
+        CHECK(n == (b ? 30 : 31) && r10 == 0, "%d rows, %d on our data", n, r10);
+        vp_teardown();
+    }
+    g_gb = GB_0102, g_gb_title = 0;
+}
+#endif
+
 int main(int argc, char **argv) {
     const char *repo_xml = argc > 1 ? argv[1] : "patches/PPSA38500.xml";
     test_repo_xml(repo_xml);
     test_edges();
     test_apply(repo_xml);
     test_psp_padding();
+#if GB_HAVE_0103
+    test_other_build();
+    test_vipatch_two_builds();
+#endif
     test_vipatch();
     test_vp_modes();
     test_vp_detect(repo_xml);
@@ -1378,6 +1571,11 @@ int main(int argc, char **argv) {
         test_vp_real(real);
     else
         printf("VIPATCH_XML not set: the check on the real VI-Patch file is left out\n");
+#if GB_HAVE_0103
+    const char *two = getenv("VIPATCH_XML_DIR");
+    if (two && two[0])
+        test_vp_two_real(two);
+#endif
     printf("%s (%d failure%s)\n", g_fail ? "FAIL" : "PASS", g_fail, g_fail == 1 ? "" : "s");
     return g_fail ? 1 : 0;
 }

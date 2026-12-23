@@ -59,13 +59,13 @@
 #include "volres.h" /* point 5: the pure rule and the settings manager's place (tests/volres_test.cpp) */
 
 #define UL_SLOT10 (MV_VT_FALLBACK + 10ull * 8ull)
-#define UL_SLOT10_ORIG (GAME_BASE + 0x62eadc0ull)
-#define UL_RESET_PENDING (GAME_BASE + 0xe3bdd40ull) /* byte: the game's device-reset request */
-#define UL_IN_RESET (GAME_BASE + 0xe3bdd41ull)      /* byte: 1 while 0x852fa50 runs a reset */
-#define UL_RENDERER_UP (GAME_BASE + 0xe38418cull)   /* byte: the game requests a reset only when this is 1 */
-#define UL_KIND_NOW (GAME_BASE + 0xb3d2158ull)      /* the active upscaler's kind (6 = the fallback) */
-#define UL_G_RENDER (GAME_BASE + 0xd6fabb0ull)      /* render w, h */
-#define UL_G_POST (GAME_BASE + 0xd6ff360ull)        /* post-chain (upscaler output) w, h */
+#define UL_SLOT10_ORIG (GAME_BASE + GB(0x62eadc0ull))
+#define UL_RESET_PENDING (GAME_BASE + GB(0xe3bdd40ull)) /* byte: the game's device-reset request */
+#define UL_IN_RESET (GAME_BASE + GB(0xe3bdd41ull))      /* byte: 1 while 0x852fa50 runs a reset */
+#define UL_RENDERER_UP (GAME_BASE + GB(0xe38418cull))   /* byte: the game requests a reset only when this is 1 */
+#define UL_KIND_NOW (GAME_BASE + GB(0xb3d2158ull))      /* the active upscaler's kind (6 = the fallback) */
+#define UL_G_RENDER (GAME_BASE + GB(0xd6fabb0ull))      /* render w, h */
+#define UL_G_POST (GAME_BASE + GB(0xd6ff360ull))        /* post-chain (upscaler output) w, h */
 #define UL_FLAG_TAA "/data/viceFx/ps5-fg-upscaler-taa" /* the Upscaler row: GAME TAA (none: OFF) */
 #define UL_FLAG_1080 "/data/viceFx/ps5-fg-render-1080"
 #define UL_FLAG_720 "/data/viceFx/ps5-fg-render-720"
@@ -549,7 +549,7 @@ static bool ul_same_size_reset(const char *why, bool say)
  * leftover data. On the render thread, once after every reset (the target's object, its memory or the reset count
  * changed), that target is zeroed: only an uncompressed single-level 2D image inside a CPU-writable mapping. Otherwise
  * it is left alone and the worker logs why. */
-#define UL_HAZE_IN (GAME_BASE + 0xbf0dc80ull)
+#define UL_HAZE_IN (GAME_BASE + GB(0xbf0dc80ull))
 #define UL_FLAG_NOHAZEFIX "/data/viceFx/ps5-fg-nohazefix" /* the heat-haze input left as the game makes it (live) */
 #define UL_HAZE_MAX (8ull << 20)
 static uint64_t g_ul_hz_gen = 0;         /* render thread: the target last handled */
@@ -673,9 +673,9 @@ static void ul_haze_log(void) /* worker */
  * the effect samples the scene it drew, as at the launch size (sampling is by UV, so the size does not matter).
  * Checked by hand on the Pro 13.00 first (native/m2r/pokecopy.c copied the four entries live): the effect's picture
  * was right again. */
-#define UL_FX_GLOBAL (GAME_BASE + 0xe7c5590ull)
-#define UL_VT_TEX (GAME_BASE + 0xa398c50ull)
-#define UL_VT_RTV (GAME_BASE + 0xa398cf8ull)
+#define UL_FX_GLOBAL (GAME_BASE + GB(0xe7c5590ull))
+#define UL_VT_TEX (GAME_BASE + GB(0xa398c50ull))
+#define UL_VT_RTV (GAME_BASE + GB(0xa398cf8ull))
 #define UL_FX_SCAN (2ull << 20)     /* the heap searched on each side of the output-size image's own entry */
 #define UL_FX_NEAR (256ull * 32ull) /* how far from a copy its set's render-size entry may be */
 
@@ -1335,13 +1335,13 @@ static bool ul_volres_holds(void) { return __atomic_load_n(&g_ul_vr_holds, __ATO
 static uint64_t ul_volres_mgr(void)
 {
     static bool said = false;
-    const uint64_t hp = GAME_BASE + VR_VA_HOLDER;
+    const uint64_t hp = GAME_BASE + GB(VR_VA_HOLDER);
     uint64_t holder = 0, mgr = 0;
     if (ul_mem_ok(hp, 8, 1))
         holder = ul_q(hp);
     if (holder && !(holder & 7) && ul_mem_ok(holder, 16, 1))
         mgr = ul_q(holder + 8);
-    if (mgr && !(mgr & 7) && ul_mem_ok(mgr, 8, 1) && ul_q(mgr) == GAME_BASE + VR_VA_MGR_VT &&
+    if (mgr && !(mgr & 7) && ul_mem_ok(mgr, 8, 1) && ul_q(mgr) == GAME_BASE + GB(VR_VA_MGR_VT) &&
         ul_mem_ok(mgr + VR_OFF_UNCLAMPED, 1, 3))
         return mgr;
     if (!said)

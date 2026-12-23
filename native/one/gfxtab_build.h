@@ -138,6 +138,9 @@ static const uint8_t GX_SITE_ORIG[GX_SITE_LEN] = {0x55, 0x48, 0x89, 0xe5, 0x41, 
  * 0x9ecc000) */
 #define GX_LO 0x9ec8f00u
 #define GX_HI 0x9ecc000u
+/* (01.003.001 has no room after its read-only data; the same end of the zeros after its relocated data takes the
+ * place, from here on) */
+#define GX_LO_0103 0x9ec9b80u
 #define GX_MARGIN 32u
 #define GX_ALIGN 0x40u
 #define GX_DATA_MAX 8192u

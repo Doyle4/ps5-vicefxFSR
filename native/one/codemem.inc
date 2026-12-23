@@ -294,7 +294,7 @@ uintptr_t one_stage_setup(int pid, uintptr_t base, const struct m2inj_stage_in *
         memcpy(ss.path, path, l);
         ss.path[l] = 0;
     }
-    if (cm_wr((pid_t)pid, base + STAGE_VA_SHARED, &ss, sizeof(ss)) != 0) {
+    if (cm_wr((pid_t)pid, base + GB(STAGE_VA_SHARED), &ss, sizeof(ss)) != 0) {
         out("code memory: writing stage_shared into the game failed - code memory is not used this launch\n");
         return 0;
     }
@@ -345,7 +345,7 @@ static void cm_answer_now(pid_t pid, uintptr_t base, const struct stage_shared *
                                                       g_cm_image_sum}
                                   : (struct cm_asked){s->alloc_rc, s->map_rc, s->open_rc, s->phys, s->base, s->got,
                                                       s->sum};
-    const struct cm_expect x = {g_cm_image_bytes, g_cm_image_sum, (uint64_t)g_cm_eboot, (uint64_t)VA_EBOOT_END};
+    const struct cm_expect x = {g_cm_image_bytes, g_cm_image_sum, (uint64_t)g_cm_eboot, (uint64_t)GB(VA_EBOOT_END)};
     char why[CM_REASON_MAX];
     enum cm_check c = codemem_answer(&a, &x, NULL, why, sizeof(why));
     if (c == CM_CK_EXEC) {
@@ -386,7 +386,7 @@ static void cm_answer_now(pid_t pid, uintptr_t base, const struct stage_shared *
     }
     if (c == CM_CK_USE) {
         const uint64_t h2 = s->base + REG_HOOK2_OFF;
-        if (cm_wr(pid, base + VA_REG_DATA + __builtin_offsetof(struct reg_shared, hook2_addr), &h2, 8) != 0) {
+        if (cm_wr(pid, base + GB(VA_REG_DATA) + __builtin_offsetof(struct reg_shared, hook2_addr), &h2, 8) != 0) {
             c = CM_CK_NOEXEC;
             snprintf(why, sizeof(why), "reg_shared.hook2_addr could not be written into the game");
         }
@@ -394,7 +394,7 @@ static void cm_answer_now(pid_t pid, uintptr_t base, const struct stage_shared *
     if (c == CM_CK_USE) {
         g_cm_answer = s->base;
         g_cm_fb_kind = 0;
-        (void)cm_wr(pid, base + STAGE_VA_SHARED + __builtin_offsetof(struct stage_shared, answer), &g_cm_answer, 8);
+        (void)cm_wr(pid, base + GB(STAGE_VA_SHARED) + __builtin_offsetof(struct stage_shared, answer), &g_cm_answer, 8);
         return;
     }
     /* a failing check (4.2): the fallback - the launch hook and the loader go into the padding (TRIAL always has the
@@ -408,7 +408,7 @@ static void cm_answer_now(pid_t pid, uintptr_t base, const struct stage_shared *
         /* write the launch hook into the padding (page by page, read back), its placeholder -> reg_shared */
         static uint8_t fbb[0x2000];
         const unsigned hl = one_reghook_len();
-        const uint64_t ph = one_reghook_placeholder(), data = base + VA_REG_DATA;
+        const uint64_t ph = one_reghook_placeholder(), data = base + GB(VA_REG_DATA);
         const uint64_t h2 = padding_place + REG_HOOK2_OFF;
         memcpy(fbb, one_reghook_bytes(), hl);
         for (unsigned i = 0; i + 8 <= hl; i++) {
@@ -418,7 +418,7 @@ static void cm_answer_now(pid_t pid, uintptr_t base, const struct stage_shared *
                 memcpy(fbb + i, &data, 8);
         }
         if (cm_wr(pid, padding_place, fbb, hl) != 0 ||
-            cm_wr(pid, base + VA_REG_DATA + __builtin_offsetof(struct reg_shared, hook2_addr), &h2, 8) != 0) {
+            cm_wr(pid, base + GB(VA_REG_DATA) + __builtin_offsetof(struct reg_shared, hook2_addr), &h2, 8) != 0) {
             out("code memory: writing the launch hook into the code padding failed - the game runs without frame "
                 "generation at this launch\n");
             fb = codemem_fallback(0, 0, s->orig, &answer);
@@ -430,7 +430,7 @@ static void cm_answer_now(pid_t pid, uintptr_t base, const struct stage_shared *
     out("%s%s%s\n", line, hint[0] ? " " : "", hint);
     g_cm_answer = answer;
     g_cm_fb_kind = (int)fb;
-    (void)cm_wr(pid, base + STAGE_VA_SHARED + __builtin_offsetof(struct stage_shared, answer), &answer, 8);
+    (void)cm_wr(pid, base + GB(STAGE_VA_SHARED) + __builtin_offsetof(struct stage_shared, answer), &answer, 8);
 }
 
 /* M2INJ_STAGE_POLL: the handshake in m2inj's registration wait. 1 = answered (go on), 0 = still waiting, < 0 = no frame
@@ -444,7 +444,7 @@ int one_stage_poll(int pid, uintptr_t base) {
     if (g_cm_settled)
         return g_cm_settled;
     struct stage_shared s;
-    const int rdok = rd((pid_t)pid, base + STAGE_VA_SHARED, &s, sizeof(s)) == 0;
+    const int rdok = rd((pid_t)pid, base + GB(STAGE_VA_SHARED), &s, sizeof(s)) == 0;
     if (!rdok || s.magic != STAGE_MAGIC) {
         /* log once. Readable with the wrong magic = something wrote over the struct after the setup (all10 to all12:
          * m2inj's own reg_shared write zeroed it). Unreadable after it was readable = the game's address space is going
@@ -541,7 +541,7 @@ static void one_codemem_world(pid_t pid, uintptr_t base) {
         if (!g_cm_settled) {
             struct stage_shared s;
             memset(&s, 0, sizeof(s));
-            const int ok = rd(pid, base + STAGE_VA_SHARED, &s, sizeof(s)) == 0 && s.magic == STAGE_MAGIC;
+            const int ok = rd(pid, base + GB(STAGE_VA_SHARED), &s, sizeof(s)) == 0 && s.magic == STAGE_MAGIC;
             codemem_world(&g_cm_st);
             one_codemem_write();
             out("code memory: the world was reached before the handshake was read back (answer %#llx, the stage's "
@@ -552,7 +552,7 @@ static void one_codemem_world(pid_t pid, uintptr_t base) {
     }
     struct alloc_shared a;
     char why[CM_REASON_MAX];
-    if (rd(pid, base + VA_ALLOC_DATA, &a, sizeof(a)) != 0 || a.magic != A_MAGIC) {
+    if (rd(pid, base + GB(VA_ALLOC_DATA), &a, sizeof(a)) != 0 || a.magic != A_MAGIC) {
         out("code memory: the module loader's shared struct could not be read at the world - this launch counts as "
             "failed\n");
         codemem_bad(&g_cm_st, "the module loader's shared struct could not be read at the world");

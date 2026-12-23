@@ -21,6 +21,11 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#if __has_include("../one/tc_layout.h")
+#include "../one/tc_layout.h" /* the running build's sizes and variable numbers (01.002.001's below) */
+#else
+#include "tc_layout.h"
+#endif
 
 #define TC_VA_VARS 0x9e48870u   /* the var table */
 #define TC_VA_STORE 0xd7971c8u  /* qword: cycle 0 */
@@ -79,15 +84,17 @@ static inline bool tc_fits(const tc_entry &e, uint32_t ncyc)
 {
     return e.var < TC_VAR_COUNT && tc_region(e) < TC_REGIONS && tc_sample(e) < TC_SAMPLES && e.cyc < ncyc;
 }
-/* the entry's offset from the store, its cycle at store index ci */
+/* the entry's offset from the store, its cycle at store index ci: the running build's sizes and variable number */
 static inline uint64_t tc_offset(uint32_t ci, const tc_entry &e)
 {
-    return (uint64_t)ci * TC_CYCLE_SIZE + TC_SAMPLES_AT + tc_region(e) * TC_REGION_SIZE + tc_sample(e) * TC_SAMPLE_SIZE +
-           2u * (uint64_t)e.var;
+    const tc_lay &l = *tc_lay_now();
+    return (uint64_t)ci * l.cycle + TC_SAMPLES_AT + tc_region(e) * l.region + tc_sample(e) * l.sample +
+           2u * (uint64_t)tc_var_now(e.var);
 }
 static_assert(TC_SAMPLES_AT + TC_REGIONS * TC_REGION_SIZE <= TC_CYCLE_HASH, "the samples end before the cycle's hash");
 static_assert(TC_SAMPLES * TC_SAMPLE_SIZE == TC_REGION_SIZE, "13 samples a region");
 static_assert(2u * (TC_VAR_COUNT + 1u) == TC_SAMPLE_SIZE, "1408 u16 a sample");
+static_assert(TC_SAMPLES == TC_LAY_SAMPLES && TC_REGIONS == TC_LAY_REGIONS && TC_SAMPLES_AT == TC_LAY_HEAD, "tc_layout.h");
 
 /* the title's hash of a name: Jenkins one-at-a-time over the lowercase bytes (host test only: the table holds hashes) */
 static inline uint32_t tc_joaat(const char *s)
@@ -102,7 +109,8 @@ static inline uint32_t tc_joaat(const char *s)
     return h + (h << 15);
 }
 
-/* the title's var table at vt agrees with every var the table uses: true, or false with the first that does not */
+/* the title's var table at vt agrees with every var the table uses (each at its number in the running build, by its
+ * name's hash): true, or false with the first that does not */
 static inline bool tc_vars_agree(const volatile uint8_t *vt, const tc_table &t, uint32_t *bad)
 {
     for (uint32_t i = 0; i < t.nvars; i++)
@@ -113,10 +121,11 @@ static inline bool tc_vars_agree(const volatile uint8_t *vt, const tc_table &t, 
             *bad = i;
             return false;
         }
-        const volatile uint8_t *row = vt + (uint64_t)v.index * TC_VAR_ROW;
+        const uint32_t at = tc_var_now(v.index);
+        const volatile uint8_t *row = vt + (uint64_t)at * TC_VAR_ROW;
         const uint32_t idx = (uint32_t)row[0] | (uint32_t)row[1] << 8 | (uint32_t)row[2] << 16 | (uint32_t)row[3] << 24;
         const uint32_t h = (uint32_t)row[4] | (uint32_t)row[5] << 8 | (uint32_t)row[6] << 16 | (uint32_t)row[7] << 24;
-        if (idx != v.index || h != v.hash)
+        if (idx != at || h != v.hash)
         {
             *bad = i;
             return false;
@@ -144,7 +153,7 @@ static inline uint32_t tc_present(const tc_seen &s)
 /* the store's cycle i's name hash */
 static inline uint32_t tc_cycle_hash(const volatile uint8_t *store, uint32_t i)
 {
-    return *(const volatile uint32_t *)(store + (uint64_t)i * TC_CYCLE_SIZE + TC_CYCLE_HASH);
+    return *(const volatile uint32_t *)(store + (uint64_t)i * tc_lay_now()->cycle + tc_lay_now()->hash_at);
 }
 /* walks every entry: read only */
 static inline void tc_look(const volatile uint8_t *store, uint32_t count, const tc_table &t, tc_seen *s)

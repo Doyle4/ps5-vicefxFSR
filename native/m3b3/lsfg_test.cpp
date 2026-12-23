@@ -233,9 +233,17 @@ static void *test_worker(void *arg)
  * game's own flip thread - the proven M3a/M2c pattern. */
 #include <cstring>
 
+#include "game_build.h"                          /* the game builds known; GB(address of 01.002.001) = its place in the running one */
 #define GAME_BASE          0x400000ull          /* eboot image base (M0a; stable across launches) */
-#define REG_STRUCT_ADDR    (GAME_BASE + 0xe7c6000) /* m2r reghook's reg_shared (VA_DATA) */
-#define SETFLIP_GOT_ADDR   (GAME_BASE + 0xa3eb6c0) /* sceAgcDcbSetFlip GOT (VADDR 0xa3eb6c0; runtime 0xa7eb6c0 per the payload logs) */
+/* which build this game is: first of all in this file, before the words below that hold a game address (they are filled
+ * in this order). -1: not one we know - module_start then does nothing (the payload does not get this far either) */
+static const int g_gb_found = []() {
+    const int b = gb_in_game(GAME_BASE);
+    g_gb = b < 0 ? GB_0102 : b;
+    return b;
+}();
+#define REG_STRUCT_ADDR    (GAME_BASE + GB(0xe7c6000)) /* m2r reghook's reg_shared (VA_DATA) */
+#define SETFLIP_GOT_ADDR   (GAME_BASE + GB(0xa3eb6c0)) /* sceAgcDcbSetFlip GOT (VADDR 0xa3eb6c0; runtime 0xa7eb6c0 per the payload logs) */
 #define BUF_BYTES_EXPECTED 33423360ull          /* 3840 * 2176 * 4 (M2a pitch/aligned height) */
 
 extern "C" int32_t sceVideoOutSubmitFlip(int32_t handle, int32_t bufferIndex, int32_t flipMode, int64_t flipArg);
@@ -317,7 +325,9 @@ static volatile bool g_f5_x3_ready = false;
  * asked by /data/viceFx/ps5-fg-f4-x4, decided at module start with g_f4q_diet (fsr4_f4.inc f4q_diet_decide). g_f5_x4_ready
  * (S4): FSR3 has the third generated frame's passes, images and sets on that store (fsr3.inc fsr3_init: MOTION's third
  * pyramid, of_ab2, the FSR3_X4 passes) - only then may a block carry three (fsr4/fsr4_f4s.inc f4s_fsr3_block); false,
- * the x4 store runs x3 */
+ * the x4 store runs x3.
+ * Issue 29: an LSFG session (g_fg_nomotion) has both layouts too - the outputs without the pyramids - and the two ready
+ * flags are LSFG's there: its chain writes every output (fsr4/fsr4_f4t.inc f4t_multi_ready) */
 static bool g_f5_x4 = false;
 static volatile bool g_f5_x4_ready = false;
 /* F5d S7: /data/viceFx/ps5-fg-f4-x4 was there at module start and tried (f4q_diet_decide) - with g_f5_x4 false the x4 layout
@@ -381,6 +391,7 @@ extern "C" void lsfg_heap_arena_more(size_t *scope_peak, size_t *scope_asked, si
 static unsigned long long g_arena_allocs_lsfg = 0, g_arena_full_lsfg = 0, g_arena_full_bytes_lsfg = 0;
 extern "C" void lsfg_heap_add_chunk(void *base, size_t size); /* heap.cpp: a chunk the module hands over */
 #define HEAP_FROM_POOL (64ull << 20) /* the pool's last 64 MiB for the heap, when the kernel gives it no chunk */
+#include "heap_pool.h" /* issue #12: a Pro's pool gives the heap its first chunk (HEAP_PRO_SLICE) */
 static uint64_t g_heap_from_pool = 0;
 static volatile bool g_stopped = false;
 /* an error stop (device lost, AGC refused, a flip failed): the toggle never re-arms after one */
@@ -449,7 +460,7 @@ static inline uint64_t tsc(void)
 /* sceAgcDriverSubmitDcb's GOT slot (NID UglJIZjGssM), on the same page as SetFlip's: dcbprobe.inc's hook goes in with
  * the flip hook, in the one RELRO lift (a second lift at runtime faulted, run 191246). It only forwards unless the
  * probe is capturing. */
-#define SUBMITDCB_GOT_ADDR (GAME_BASE + 0xa3eb480)
+#define SUBMITDCB_GOT_ADDR (GAME_BASE + GB(0xa3eb480))
 /* the build switches (G6_MVVIEW below): the header is included again before loop_label.inc (identical defines); without
  * this the #if G6_MVVIEW blocks here were compiled out silently and the hook never went in (probes 2 and 4) */
 #include "g6_build_config.h"
@@ -1709,6 +1720,15 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
          * become the heap's, before the driver gets the pool: the driver's 32 MiB shader-compiler stacks come from
          * there instead of the calling thread's stack (heap.cpp, lsfg_heap_probe). Elsewhere nothing changes. */
         uint64_t pool_bytes = sh->pool_bytes;
+        /* issue #12 (PS5 Pro 13.60): the kernel has ~94 MiB free there, not enough for the heap's chunks - the pool's
+         * last 224 MiB come first, so the probe below takes no kernel chunk (heap_pool.h) */
+        const uint64_t pro_slice = m3_heap_pool_slice(pool_bytes);
+        if (pro_slice)
+        {
+            pool_bytes -= pro_slice;
+            lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)pro_slice);
+            g_heap_from_pool = pro_slice;
+        }
         if (!lsfg_heap_probe() && pool_bytes >= 8 * HEAP_FROM_POOL)
         {
             pool_bytes -= HEAP_FROM_POOL;
@@ -1764,6 +1784,13 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
             close(fd);
         }
     }
+
+    if (g_gb_found < 0)
+    {
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "game build: none this module knows - nothing is done\n");
+        return 18;
+    }
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "game build: %s\n", gb_version());
 
     /* run the full C runtime init the driver's shader compiler needs (libc env + static ctors) */
     _init_env(nullptr);
@@ -2406,7 +2433,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         lsfg_heap_stats(&h_tries, &h_chunks, &h_alloc_rc, &h_map_rc, &h_records);
         flog(WORKER_LOG, "heap: kernel chunk tries %d, chunks held %d, last alloc rc 0x%08x map rc 0x%08x, blocks %d%s\n",
              h_tries, h_chunks, (unsigned)h_alloc_rc, (unsigned)h_map_rc, h_records,
-             g_heap_from_pool ? " (one chunk is the pool's last 64 MiB: the kernel had none for the heap)" : "");
+             g_heap_from_pool == HEAP_FROM_POOL ? " (one chunk is the pool's last 64 MiB: the kernel had none for the heap)" : g_heap_from_pool ? " (the first chunk is the pool's last 224 MiB: a Pro, issue #12)" : "");
         pthread_attr_t attr;
         pthread_t th = {};
         int rc_set = -99, rc_create = -99;
@@ -2480,7 +2507,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
          * GPU packets + descriptor tables land in /data for offline analysis */
         (void)setenv("PS5VK_HANG_DUMP", PS5FG_LOG_DIR "/ps5-hang", 1);
         const uint64_t orig = sh ? sh->orig_setflip : 0;
-        if (!orig || (orig >= GAME_BASE && orig < GAME_BASE + 0xe7c8000))
+        if (!orig || (orig >= GAME_BASE && orig < GAME_BASE + GB(0xe7c8000)))
             return 16; /* the original must be a libSceAgc function */
         g_orig_setflip = orig;
         if (!write_setflip_got((uint64_t)(uintptr_t)&flip_hook))

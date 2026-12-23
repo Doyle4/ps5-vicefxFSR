@@ -22,6 +22,7 @@
 #include <sys/stat.h>
 
 #include "game_patches.h"
+#include "gp_now.h" /* GP_NOW: the entries of the running build */
 
 #define GP_BASE 0x400000u /* the XML's addresses are the eboot's at its usual base */
 #define GP_STEP_SITE 0x0afab4a0u /* the game's 1/30 s frame step (data): every frame-rate patch rewrites it */
@@ -82,26 +83,30 @@ static int gp_keep_pssr(void) {
 enum { GP_PSSR_UNREADABLE = -2, GP_PSSR_NO = -1, GP_PSSR_LIVE = 0, GP_PSSR_RESTORE = 1 };
 static int gp_pssr_plan(pid_t pid, uintptr_t base, int say) {
     uint8_t cur[16];
-    if (rd(pid, base + GP_PSSR_STUB, cur, sizeof(cur)) != 0)
+    uint8_t orig[16]; /* the stub as this build links it */
+    const uint32_t at = GB(GP_PSSR_STUB);
+    if (!gb_orig(orig, GP_PSSR_STUB, GP_PSSR_ORIG, sizeof(orig)))
+        return GP_PSSR_NO;
+    if (rd(pid, base + at, cur, sizeof(cur)) != 0)
         return GP_PSSR_UNREADABLE;
-    if (memcmp(cur, GP_PSSR_ORIG, sizeof(cur)) == 0) {
+    if (memcmp(cur, orig, sizeof(cur)) == 0) {
         if (say)
             out("PSSR: the game's own check is in place - PSSR stays on\n");
         return GP_PSSR_LIVE;
     }
-    if (memcmp(cur, GP_PSSR_OFF, 3) != 0 || memcmp(cur + 3, GP_PSSR_ORIG + 3, sizeof(cur) - 3) != 0) {
+    if (memcmp(cur, GP_PSSR_OFF, 3) != 0 || memcmp(cur + 3, orig + 3, sizeof(cur) - 3) != 0) {
         if (say)
             out("PSSR: the check at %#x holds %02x %02x %02x %02x ... (not the game's, not \"PSSR off\") - left as it "
-                "is; frame generation goes on with the other upscaler, GPU memory stays as it is\n", GP_PSSR_STUB,
+                "is; frame generation goes on with the other upscaler, GPU memory stays as it is\n", at,
                 cur[0], cur[1], cur[2], cur[3]);
         return GP_PSSR_NO;
     }
     int32_t d;
-    memcpy(&d, GP_PSSR_ORIG + 2, 4);
-    const uintptr_t stub = base + GP_PSSR_STUB, got = stub + 6 + (intptr_t)d;
+    memcpy(&d, orig + 2, 4);
+    const uintptr_t stub = base + at, got = stub + 6 + (intptr_t)d;
     uint64_t tgt = 0;
     const int linked = rd(pid, got, &tgt, 8) == 0 && tgt;
-    const int in_eboot = tgt >= base && tgt < base + VA_EBOOT_END;
+    const int in_eboot = tgt >= base && tgt < base + GB(VA_EBOOT_END);
     if (!linked || (in_eboot && tgt != stub + 6)) {
         uint8_t fn[3] = {0};
         const int no = linked && rd(pid, (uintptr_t)tgt, fn, sizeof(fn)) == 0 && memcmp(fn, GP_PSSR_OFF, 3) == 0;
@@ -120,13 +125,14 @@ static int gp_pssr_plan(pid_t pid, uintptr_t base, int say) {
 }
 /* with the game stopped, after gp_pssr_plan said GP_PSSR_RESTORE */
 static void gp_pssr_restore(pid_t pid, uintptr_t base) {
-    uint8_t cur[16];
-    if (wr(pid, base + GP_PSSR_STUB, GP_PSSR_ORIG, 3) != 0 || rd(pid, base + GP_PSSR_STUB, cur, sizeof(cur)) != 0 ||
-        memcmp(cur, GP_PSSR_ORIG, sizeof(cur)) != 0) {
-        out("PSSR: could not put the check back at %#x\n", GP_PSSR_STUB);
+    uint8_t cur[16], orig[16];
+    const uint32_t at = GB(GP_PSSR_STUB);
+    if (!gb_orig(orig, GP_PSSR_STUB, GP_PSSR_ORIG, sizeof(orig)) || wr(pid, base + at, orig, 3) != 0 ||
+        rd(pid, base + at, cur, sizeof(cur)) != 0 || memcmp(cur, orig, sizeof(cur)) != 0) {
+        out("PSSR: could not put the check back at %#x\n", at);
         return;
     }
-    out("PSSR: switched back on - the check at %#x is the game's again\n", GP_PSSR_STUB);
+    out("PSSR: switched back on - the check at %#x is the game's again\n", at);
 }
 
 static int gp_on(const char *id) {
@@ -159,7 +165,7 @@ static int gp_fov100_wanted(void) {
     if (!gp_lens_view())
         return 0;
     for (int i = 0; i < GP_COUNT; i++)
-        if (gp_is_fov(GP_PATCHES[i].id) && strcmp(GP_PATCHES[i].id, "fov-100") != 0 && gp_on(GP_PATCHES[i].id))
+        if (gp_is_fov(GP_NOW[i].id) && strcmp(GP_NOW[i].id, "fov-100") != 0 && gp_on(GP_NOW[i].id))
             return 0;
     return 1;
 }
@@ -179,6 +185,8 @@ static const uint8_t gp_alt_vig0[] = {0x0f, 0x81, 0xa3, 0x00, 0x00, 0x00};
 static const uint8_t gp_alt_vig1[] = {0x0f, 0x81, 0x30, 0x01, 0x00, 0x00};
 static const struct gp_alt GP_ALTS[] = {{0x00e722afu, 6, gp_alt_vig0}, {0x00e724cdu, 6, gp_alt_vig1}};
 static int gp_alt_in_place(const struct gp_line *ln, const uint8_t *cur) {
+    if (g_gb != GB_0102)
+        return 0; /* the vignette's code is laid out another way on 01.003.001 */
     for (size_t k = 0; k < sizeof(GP_ALTS) / sizeof(GP_ALTS[0]); k++)
         if (GP_ALTS[k].addr == ln->addr && GP_ALTS[k].len == ln->len && memcmp(cur, GP_ALTS[k].bytes, ln->len) == 0)
             return 1;
@@ -283,9 +291,14 @@ static int gp_res_profile_want(void) {
         return 5;
     return 0;
 }
-static int gp_apply_res_site(pid_t pid, uintptr_t base, uint32_t rva, const uint8_t *orig, const uint8_t *tail,
+static int gp_apply_res_site(pid_t pid, uintptr_t base, uint32_t was, const uint8_t *was_orig, const uint8_t *tail,
                              size_t len, uint32_t scale_bits, const char *label) {
-    uint8_t cur[18], patch[18], rb[18];
+    uint8_t cur[18], patch[18], rb[18], orig[18];
+    const uint32_t rva = GB(was);
+    if (!gb_orig(orig, was, was_orig, (uint32_t)len)) {
+        out("game patches: profile %s: not on this build\n", label);
+        return 0;
+    }
     patch[0] = 0xb8;
     patch[1] = (uint8_t)(scale_bits & 0xffu);
     patch[2] = (uint8_t)((scale_bits >> 8) & 0xffu);
@@ -342,9 +355,13 @@ static int gp_res_upscale_want(void) {
     return stat(GP_RES_UPSCALE_FLAG, &st) == 0;
 }
 static int gp_apply_res_site_up(pid_t pid, uintptr_t base, uint32_t scale_bits) {
-    const uint32_t rva = GP_TAA2U_RES_RVA;
+    const uint32_t rva = GB(GP_TAA2U_RES_RVA);
     const size_t len = sizeof(GP_TAA2U_ORIG);
-    uint8_t cur[18], patch[18], rb[18];
+    uint8_t cur[18], patch[18], rb[18], orig[18];
+    if (!gb_orig(orig, GP_TAA2U_RES_RVA, GP_TAA2U_ORIG, (uint32_t)len)) {
+        out("game patches: profile TAA2U+upscale: not on this build\n");
+        return 0;
+    }
     patch[0] = 0x48;
     patch[1] = 0xb8;
     for (int i = 0; i < 4; i++) {
@@ -360,7 +377,7 @@ static int gp_apply_res_site_up(pid_t pid, uintptr_t base, uint32_t scale_bits) 
         out("game patches: profile TAA2U+upscale (%#x): already in place\n", rva);
         return 0;
     }
-    const int is_orig = memcmp(cur, GP_TAA2U_ORIG, len) == 0;
+    const int is_orig = memcmp(cur, orig, len) == 0;
     const int is_scaled = cur[0] == 0xb8 && memcmp(cur + 5, GP_TAA2U_TAIL, len - 5) == 0;
     const int is_up = cur[0] == 0x48 && cur[1] == 0xb8 && memcmp(cur + 10, GP_TAA2U_UP_TAIL, sizeof(GP_TAA2U_UP_TAIL)) == 0;
     if (!is_orig && !is_scaled && !is_up) {
@@ -433,12 +450,16 @@ static void up_write_lists(void) {
 }
 static void st_at_game_launch(void); /* settings.inc: a settings.txt edited while this payload waited for the launch */
 
-/* 0: the game's code is not readable yet (call again); 1: done (applied, skipped or nothing switched on) */
+/* 0: the game's code is not readable yet (call again); 1: done (applied, skipped or nothing switched on); -1: not a game
+ * build this payload knows (gb_pick said so) */
 int one_patch_game(int pid);
 int one_patch_game(int pid) {
     const uintptr_t base = (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0);
     if (!base)
         return 0;
+    const int known = gb_pick((pid_t)pid, base); /* which build: every address below goes through it */
+    if (known != 1)
+        return known;
     static int loaded_for; /* the players' files: read once for a game process */
     if (loaded_for != pid) {
         st_at_game_launch(); /* before any switch is read for this game process */
@@ -463,12 +484,12 @@ int one_patch_game(int pid) {
     }
     const int pssr_live = pssr == GP_PSSR_LIVE || pssr == GP_PSSR_RESTORE;
     for (int i = 0; i < GP_COUNT; i++) {
-        const char *id = GP_PATCHES[i].id;
+        const char *id = GP_NOW[i].id;
         const int fov100 = strcmp(id, "fov-100") == 0;
         want[i] = fov100 ? gp_fov100_wanted() : gp_on(id);
         if (want[i] && fov100 && !said)
             out("game patches: \"%s\" on for the lens's own view (/data/viceFx/ps5-fg-lens-view %d): the view as shipped until "
-                "the lens asks\n", GP_PATCHES[i].name, gp_lens_view());
+                "the lens asks\n", GP_NOW[i].name, gp_lens_view());
         if (want[i] && gp_is_fps(id) && fps++) {
             out("game patches: %s also switched on - only one frame-rate patch at a time, skipped\n", id);
             want[i] = 0;
@@ -482,17 +503,17 @@ int one_patch_game(int pid) {
         if (want[i] && strcmp(id, "weather") == 0 && gp_on("weather-story")) {
             if (!said)
                 out("game patches: \"%s\" is switched on with the Story Mode Weather Fix - one weather patch at a "
-                    "time, not applied\n", GP_PATCHES[i].name);
+                    "time, not applied\n", GP_NOW[i].name);
             want[i] = 0;
         }
         if (strcmp(id, "gpumem") == 0 && !want[i] && (model == GP_MODEL_BASE || (pssr_live && model == GP_MODEL_PRO))) {
             want[i] = 1;
             if (!said && model == GP_MODEL_BASE)
                 out("game patches: base PS5 (direct memory %lld MiB): \"%s\" switched on automatically - the game cannot "
-                    "start with frame generation without it\n", (long long)dms_mib, GP_PATCHES[i].name);
+                    "start with frame generation without it\n", (long long)dms_mib, GP_NOW[i].name);
             else if (!said)
                 out("game patches: PSSR will be live on this Pro: \"%s\" switched on automatically - PSSR's memory and "
-                    "frame generation's do not both fit otherwise\n", GP_PATCHES[i].name);
+                    "frame generation's do not both fit otherwise\n", GP_NOW[i].name);
         }
         /* this build's two own patches: on by default on a Pro where PSSR is live (see gp_keep_pssr) */
         /* (2026-12-03: and the two that belong to PSSR at 35 % - its jitter length and its texture bias; they go with
@@ -505,13 +526,13 @@ int one_patch_game(int pid) {
             if (!pssr_live || model != GP_MODEL_PRO) {
                 if (want[i] && !said)
                     out("game patches: \"%s\" is switched on, but PSSR is not live on this console / copy - not applied\n",
-                        GP_PATCHES[i].name);
+                        GP_NOW[i].name);
                 want[i] = 0;
             } else if (!want[i] && !off) {
                 want[i] = 1;
                 if (!said)
                     out("game patches: \"%s\" on by default in this build (/data/viceFx/ps5-fg-patch-%s-off turns it off)\n",
-                        GP_PATCHES[i].name, id);
+                        GP_NOW[i].name, id);
             }
         }
         /* the L3+R3 effect's image lifetimes (make_xml.py fx_lifetime): on where the render can go below the output -
@@ -524,13 +545,13 @@ int one_patch_game(int pid) {
             want[i] = 1;
             if (!said)
                 out("game patches: \"%s\" on %s (/data/viceFx/ps5-fg-patch-fx-lifetime-off turns it off)\n",
-                    GP_PATCHES[i].name, model == GP_MODEL_BASE ? "on a base PS5" : "with TAA mode");
+                    GP_NOW[i].name, model == GP_MODEL_BASE ? "on a base PS5" : "with TAA mode");
         }
         /* the TAA preset: a Pro only, and only with PSSR off (its switch turns PSSR off; on a copy where PSSR could
          * not be switched off it must not go on - its first 22 places are the PSSR preset's) */
         if (strcmp(id, "ps5-preset-taa") == 0 && want[i] && (pssr_live || model != GP_MODEL_PRO)) {
             if (!said)
-                out("game patches: \"%s\" is switched on, but %s - not applied\n", GP_PATCHES[i].name,
+                out("game patches: \"%s\" is switched on, but %s - not applied\n", GP_NOW[i].name,
                     model != GP_MODEL_PRO ? "this is not a PS5 Pro" : "PSSR is still live");
             want[i] = 0;
         }
@@ -541,13 +562,13 @@ int one_patch_game(int pid) {
         if (strcmp(id, "lightgfx") == 0) {
             if (gp_on("lightgfx-off")) {
                 if (!said)
-                    out("game patches: \"%s\" off (/data/viceFx/ps5-fg-patch-lightgfx-off)\n", GP_PATCHES[i].name);
+                    out("game patches: \"%s\" off (/data/viceFx/ps5-fg-patch-lightgfx-off)\n", GP_NOW[i].name);
                 want[i] = 0;
             } else if (!want[i] && model == GP_MODEL_BASE) {
                 want[i] = 1;
                 if (!said)
                     out("game patches: base PS5: \"%s\" on by default - GPU time for frame generation "
-                        "(/data/viceFx/ps5-fg-patch-lightgfx-off turns it off)\n", GP_PATCHES[i].name);
+                        "(/data/viceFx/ps5-fg-patch-lightgfx-off turns it off)\n", GP_NOW[i].name);
             }
         }
         if (gp_is_builtin(id)) {
@@ -555,13 +576,13 @@ int one_patch_game(int pid) {
             snprintf(off, sizeof(off), "%s-off", id);
             if (gp_on(off)) {
                 if (!said)
-                    out("game patches: \"%s\" off (/data/viceFx/ps5-fg-patch-%s)\n", GP_PATCHES[i].name, off);
+                    out("game patches: \"%s\" off (/data/viceFx/ps5-fg-patch-%s)\n", GP_NOW[i].name, off);
                 want[i] = 0;
             } else if (!want[i]) {
                 want[i] = 1;
                 if (!said)
                     out("game patches: \"%s\" on by default (/data/viceFx/ps5-fg-patch-%s turns it off)\n",
-                        GP_PATCHES[i].name, off);
+                        GP_NOW[i].name, off);
             }
         }
         /* the close game fix: on unless /data/viceFx/ps5-fg-patch-closefix-off (no menu row since v0.7 - it only fixes
@@ -570,7 +591,7 @@ int one_patch_game(int pid) {
             want[i] = 1;
             if (!said)
                 out("game patches: \"%s\" on by default (/data/viceFx/ps5-fg-patch-closefix-off turns it off)\n",
-                    GP_PATCHES[i].name);
+                    GP_NOW[i].name);
         }
         /* PSSR off, always (unless /data/viceFx/ps5-fg-keep-pssr): frame generation reads its motion vectors from the
          * non-PSSR upscaler by default, and with PSSR live a Pro has ~1 GiB less free after the game's GPU block (a
@@ -580,14 +601,19 @@ int one_patch_game(int pid) {
             if (keep) {
                 if (want[i] && !said)
                     out("game patches: \"%s\" is switched on, but /data/viceFx/ps5-fg-keep-pssr is there - not applied\n",
-                        GP_PATCHES[i].name);
+                        GP_NOW[i].name);
                 want[i] = 0;
             } else if (!want[i]) {
                 want[i] = 1;
                 if (!said)
                     out("game patches: \"%s\" switched on automatically (frame generation uses the non-PSSR upscaler; "
-                        "/data/viceFx/ps5-fg-keep-pssr turns this off, experimental)\n", GP_PATCHES[i].name);
+                        "/data/viceFx/ps5-fg-keep-pssr turns this off, experimental)\n", GP_NOW[i].name);
             }
+        }
+        if (want[i] && !GP_NOW[i].nlines) {
+            if (!said)
+                out("game patches: \"%s\" is not there for build %s yet - not applied\n", GP_NOW[i].name, gb_version());
+            want[i] = 0;
         }
         n += want[i];
     }
@@ -597,15 +623,15 @@ int one_patch_game(int pid) {
      * player's own XML is switched on (every one writes the game's frame step at GP_STEP_SITE; since V0.9 TEST 7 such
      * entries run only with /data/viceFx/ps5-fg-allow-res-patches, user_patches.inc up_res_entry). The module keeps the
      * game at the rate it is timed for either way (loop_label_inline.inc, game_fps_read). */
-    if (!fps && gp_on("120hz") && !up_wants_site(GP_STEP_SITE, 4))
+    if (!fps && gp_on("120hz") && !up_wants_site(GP_BASE + GB(GP_STEP_SITE - GP_BASE), 4))
         for (int i = 0; i < GP_COUNT; i++)
-            if (strcmp(GP_PATCHES[i].id, "fps-40") == 0 && !want[i]) {
+            if (strcmp(GP_NOW[i].id, "fps-40") == 0 && !want[i]) {
                 want[i] = 1;
                 n++;
                 if (!said)
                     out("game patches: 120 Hz output is FORCED and no frame-rate patch is on: \"%s\" switched on "
                         "automatically - as shipped the game is timed for 30 fps and runs fast at 40 (the menu's Frame "
-                        "rate picks another)\n", GP_PATCHES[i].name);
+                        "rate picks another)\n", GP_NOW[i].name);
             }
     if (!said) {
         out("game patches: this console's direct memory %lld MiB -> %s\n", (long long)dms_mib,
@@ -632,12 +658,12 @@ int one_patch_game(int pid) {
     }
     uint8_t cur[512]; /* a line of a game patch at a time (the Field of view's code: 302 bytes) */
     _Static_assert(GP_LINE_MAX <= sizeof(cur), "a game patch line is longer than the compare buffer");
-    if (rd((pid_t)pid, base + GP_PSSR_STUB, cur, 16) != 0) /* readable yet? (the code; the patches' sites are in it) */
+    if (rd((pid_t)pid, base + GB(GP_PSSR_STUB), cur, 16) != 0) /* readable yet? (the code; the patches' sites are in it) */
         return 0;
-    if (res_prof && rd((pid_t)pid, base + GP_TAA2U_RES_RVA, cur, sizeof(GP_TAA2U_ORIG)) != 0)
+    if (res_prof && rd((pid_t)pid, base + GB(GP_TAA2U_RES_RVA), cur, sizeof(GP_TAA2U_ORIG)) != 0)
         return 0;
     for (int i = 0; i < GP_COUNT; i++)
-        if (want[i] && rd((pid_t)pid, base + GP_PATCHES[i].lines[0].addr - GP_BASE, cur, GP_PATCHES[i].lines[0].len) != 0)
+        if (want[i] && rd((pid_t)pid, base + GP_NOW[i].lines[0].addr - GP_BASE, cur, GP_NOW[i].lines[0].len) != 0)
             return 0;
     up_snapshot_padding((pid_t)pid, base); /* before anything is written: the VI-Patch list's #taken */
     const int stopped = (kill(pid, SIGSTOP) == 0);
@@ -649,7 +675,7 @@ int one_patch_game(int pid) {
     for (int i = 0; i < GP_COUNT; i++) {
         if (!want[i])
             continue;
-        const struct gp_patch *p = &GP_PATCHES[i];
+        const struct gp_patch *p = &GP_NOW[i];
         uint32_t orig = 0, already = 0;
         for (uint32_t l = 0; l < p->nlines; l++) {
             const struct gp_line *ln = &p->lines[l];
@@ -705,7 +731,7 @@ int one_patch_game(int pid) {
     if (res_prof) {
         int keep_pssr = 0;
         for (int i = 0; i < GP_COUNT; i++)
-            if (want[i] && strcmp(GP_PATCHES[i].id, "pssr-35") == 0)
+            if (want[i] && strcmp(GP_NOW[i].id, "pssr-35") == 0)
                 keep_pssr = 1;
         gp_apply_res_profile((pid_t)pid, base, res_prof, keep_pssr, gp_res_upscale_want(), &applied, done,
                              sizeof(done));

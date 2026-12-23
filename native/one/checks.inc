@@ -14,6 +14,17 @@
 #include "fingerprint_bytes.h" /* raw game bytes, git-ignored (eboot_fingerprint.py); diagnostic build only */
 #endif
 
+/* what a region hashes to on the running build (01.002.001: fingerprint.h; the others: game_build.h, the same regions) */
+static uint64_t fp_region_fnv(size_t r) {
+#if GB_HAVE_0103
+    if (g_gb == GB_0103)
+        for (size_t i = 0; i < sizeof(GB_0103_FP) / sizeof(GB_0103_FP[0]); i++)
+            if (GB_0103_FP[i].was == FP_REGIONS[r].va && GB_0103_FP[i].len == FP_REGIONS[r].len)
+                return GB_0103_FP[i].fnv;
+#endif
+    return FP_REGION_FNV[r];
+}
+
 int one_verify_game(int pid, uintptr_t base);
 int one_verify_game(int pid, uintptr_t base) {
     static uint8_t buf[0x1000];
@@ -25,8 +36,9 @@ int one_verify_game(int pid, uintptr_t base) {
 #endif
     for (size_t r = 0; r < NREG; r++) {
         const uint32_t n = FP_REGIONS[r].len; /* every region fits in one buf (<= 0xe00) */
-        if (n > sizeof(buf) || rd((pid_t)pid, base + FP_REGIONS[r].va, buf, n) != 0) {
-            out("game check: could not read the game's code at %#x\n", FP_REGIONS[r].va);
+        const uint32_t va = GB(FP_REGIONS[r].va);
+        if (n > sizeof(buf) || rd((pid_t)pid, base + va, buf, n) != 0) {
+            out("game check: could not read the game's code at %#x\n", va);
             return 0;
         }
         uint64_t rh = 0xcbf29ce484222325ull;
@@ -34,10 +46,12 @@ int one_verify_game(int pid, uintptr_t base) {
             rh = (rh ^ buf[i]) * 0x100000001b3ull;
             h = (h ^ buf[i]) * 0x100000001b3ull;
         }
-        if (rh != FP_REGION_FNV[r]) {
+        if (rh != fp_region_fnv(r)) {
             mismatch++;
-            out("game check: region %u at %#x (+%#x) differs\n", (unsigned)r, FP_REGIONS[r].va, n);
+            out("game check: region %u at %#x (+%#x) differs\n", (unsigned)r, va, n);
 #if ONE_DIAG
+            if (g_gb != GB_0102) /* the raw bytes are 01.002.001's */
+                continue;
             uint32_t d = 0;
             while (d < n && buf[d] == FP_BYTES[cum + d])
                 d++;
@@ -56,11 +70,12 @@ int one_verify_game(int pid, uintptr_t base) {
     /* v0.6: our code no longer needs the whole 8 KiB cave empty - it goes around other mods already in the game's text
      * padding (cave.inc). A module already resident is told by our shared struct's marker. */
     uint64_t magic = 0;
-    const int resident = rd((pid_t)pid, base + VA_REG_DATA, &magic, sizeof(magic)) == 0 && magic == REG_MAGIC;
+    const int resident = rd((pid_t)pid, base + GB(VA_REG_DATA), &magic, sizeof(magic)) == 0 && magic == REG_MAGIC;
     const int cave_ok = !resident && one_cave_compute((pid_t)pid, base);
-    const int fp_ok = h == FP_HASH && mismatch == 0;
-    out("game check: code fingerprint %016lx (expected %016lx), %d region(s) differ, code area %s\n",
-        (unsigned long)h, (unsigned long)FP_HASH, mismatch,
+    const uint64_t want = g_gb == GB_0102 ? FP_HASH : 0; /* the hash over all regions is only kept for 01.002.001 */
+    const int fp_ok = mismatch == 0 && (!want || h == want);
+    out("game check: %s %s, code fingerprint %016lx (%s%016lx), %d region(s) differ, code area %s\n", gb_title(),
+        gb_version(), (unsigned long)h, want ? "expected " : "each region by its own hash; ", (unsigned long)want, mismatch,
         resident ? "ALREADY HOLDS frame generation" : cave_ok ? "has room for ours" : "has NO ROOM for ours");
     /* The fingerprint is a REPORT now, not a gate (2026-11-30): a backport patches bytes in place, so every address we
      * write stays valid while the fingerprints differ. What must hold is (a) no module already resident, and room for
@@ -81,13 +96,13 @@ int one_verify_game(int pid, uintptr_t base) {
         out("game check: a different build or backport (the fingerprint differs). Continuing: every write is checked\n"
             "  against its own original bytes first; unrecognised sites are skipped.\n");
     else
-        out("game check: the build this was made for\n");
+        out("game check: a build this was made for\n");
     return 1;
 #else
     if (!fp_ok)
         out("game check: DIAGNOSTIC BUILD - the code differs, continuing anyway (per-site guards still apply).\n");
     else
-        out("game check: the build this was made for\n");
+        out("game check: a build this was made for\n");
     return 1;
 #endif
 }

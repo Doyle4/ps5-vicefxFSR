@@ -39,14 +39,15 @@
   <h1>User guide</h1>
   <div class="sub">FSR4-SOLIZ upscaling, frame generation, film, lens and depth of field for GTA VI on PS5 and PS5 Pro</div>
   <img src="../readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI at night on a base PS5 with ViceFX 1.0.0: depth of field with lens bokeh and lens-flare streaks">
-  <div class="meta">Version 1.0.0 (release <code>v1.0.0</code>) · 20 December 2026, hotfix 21 December 2026 ·
+  <div class="meta">Version 1.1.0 (release <code>v1.1.0</code>) · 23 December 2026 ·
     numbers measured on a base PS5, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
 <h2>1. What you need</h2>
 <ul>
   <li>A jailbroken PS5 or PS5 Pro with an ELF loader on port 9021 (kstuff running), or a payload manager.</li>
-  <li>GTA VI at version <b>01.002.001</b> (PPSA38500). Other game versions are not supported. Any firmware runs.</li>
+  <li>GTA VI at version <b>01.003.001</b> (PPSA38500 or PPSA01547) or <b>01.002.001</b> (PPSA38500). Other game versions are not
+    supported. Any firmware runs.</li>
   <li>For the LSFG generator only: your own <code>Lossless.dll</code> (Lossless Scaling 3.2.2.0) in <code>/data/viceFx/ps5-lsfg/</code>.</li>
   <li>If no logs appear in <code>/data/viceFx/ps5-framegen-logs/</code> after a launch, the game cannot reach <code>/data</code> on
     your setup: start ShadowMount+ first.</li>
@@ -54,7 +55,7 @@
 
 <h2>2. Install and update</h2>
 <ol>
-  <li>Download <code>ps5-vicefx-1.0.0.elf</code> from this fork's releases
+  <li>Download <code>ps5-vicefx-1.1.0.elf</code> from this fork's releases
     (<code>github.com/windystrife/ps5-vicefx/releases</code>), or add the PS5 Payload Manager source
     <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
     Source) and install <b>ViceFX for GTA VI</b> from there.</li>
@@ -68,8 +69,8 @@
 </ol>
 <p><b>Updating:</b> send the new file in place of the old one (keep only one frame-gen payload entry). Settings, presets
   and XML patches are kept.</p>
-<div class="note"><b>Hotfix (21 December 2026):</b> the release's <code>ps5-vicefx-1.0.0.elf</code> was replaced (same name,
-  SHA-256 <code>9f2f118c…</code>); if you downloaded it on 20 December, download it again. After the update every film and lens
+<div class="note"><b>1.1.0 (23 December 2026)</b> adds game version 01.003.001, LSFG x3 / x4 and a Language row. Coming from the
+  first 1.0.0 file (20 December 2026): after the update every film and lens
   effect starts <b>OFF</b> once (film, grain, halation, bloom, streak, mist, lens, depth of field, lens effects; your picks are
   kept, turn them back on in the menu) and <b>WINDY NATURAL</b> lighting starts ON: render 1080p → 4K runs about 33 fps on a base
   PS5. Turning the lens OFF now also turns its vignette, chromatic aberration and softness OFF.</div>
@@ -91,7 +92,7 @@
 <table>
   <tr><th style="width:17%">Page</th><th>Rows</th></tr>
   <tr><td><b>Main</b></td><td>Preset · Mode · Frame gen · Multiplier · Generator · Sharpness · Color &amp; contrast ·
-    links to Tuning, Upscaling and Game patches</td></tr>
+    links to Tuning, Upscaling and Game patches · Language (<code>ENGLISH</code> / <code>CHINESE</code>)</td></tr>
   <tr><td><b>Tuning</b></td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan · Overlay position ·
     Save as preset · Original game (a generator's own rows show only while it is picked)</td></tr>
   <tr><td><b>Upscaling</b></td><td>Upscaler · Output · Render resolution · Texture detail · Keep after restart · Graphics menu ·
@@ -101,7 +102,7 @@
   <tr><td><b>WINDYLIGHTING</b></td><td><span class="k">Square</span> from any page: film, lens and depth of field (section 6);
     Square again steps through its pages, Circle goes back</td></tr>
   <tr><td><b>Trainer</b></td><td><span class="k">Triangle</span> from any page: PLAYER, WEAPONS, VEHICLE, WORLD (story mode,
-    01.002.001 only; back up your save first)</td></tr>
+    01.002.001 and 01.003.001, not tried on 01.003.001 yet; back up your save first)</td></tr>
 </table>
 
 <h2 class="pb">4. Recommended setup on a base PS5</h2>
@@ -184,7 +185,7 @@
   <tr><th style="width:17%">Generator</th><th>What it is</th></tr>
   <tr><td><code>MOTION</code></td><td>Built in, uses the game's motion vectors; one generated frame.</td></tr>
   <tr><td><code>FSR3</code></td><td>AMD FSR 3.1 optical flow and interpolation (MIT); makes the extra frames for X3 / X4.</td></tr>
-  <tr><td><code>LSFG</code></td><td>Lossless Scaling's LSFG 3.1, x2, at Output 1440p and 4K (about 1.75 ms a generated frame at 4K).
+  <tr><td><code>LSFG</code></td><td>Lossless Scaling's LSFG 3.1, x2 at Output 1440p and 4K, x3 / x4 at 1440p (about 1.75 ms a generated frame at 4K).
     Needs your own <code>Lossless.dll</code> in <code>/data/viceFx/ps5-lsfg/</code> (FTP); without it a session shows real frames only.
     The pick applies at the next launch; one generator runs a session. Made from the picture alone: the cleanest HUD of the three.
     Tuning has <b>LSFG flow scale</b> (<code>AUTO</code> / <code>50%</code> / <code>75%</code> / <code>100%</code>, lower is faster, next launch),
@@ -244,7 +245,7 @@
     the cars' own paint; roads, people and buildings stay as they are.</li>
   <li><b>The game's Settings menu</b> gets ViceFX's tabs, drawn by the game: WindyLighting, WindyLighting advanced, VI-Patch and
     ViceTuner, as on the PC.</li>
-  <li><b>The game's Graphics settings tab is hidden</b> in 1.0.0 until it is shown to work.</li>
+  <li><b>The game's Graphics settings tab is hidden</b> until it is shown to work.</li>
 </ul>
 
 <h2>7. Presets and the settings file</h2>
@@ -260,7 +261,8 @@
   VI-Patch's own file on its own page; nothing of VI-Patch ships with this mod.</p>
 <ul>
   <li><b>Get it:</b> VI-Patch's <code>PPSA38500.xml</code> from github.com/ZiZc3/VI-Patch (a release or <code>src/</code>). Put it at
-    <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), launch, then open Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
+    <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), launch, then open Game patches › VI-Patch &amp; XML patches › VI-Patch.
+    The file must be made for the game version that runs: 1.9.5 is for 01.002.001, and on 01.003.001 its entries stay off.</li>
   <li>Picks apply at the <b>next launch</b> and stay when you replace the file with a newer VI-Patch. A changed pick is tried for
     one launch: if the game does not get to the world with it, the next launch leaves it off (<code>Held</code>).</li>
   <li>The page also has <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) and <b>Code room</b>

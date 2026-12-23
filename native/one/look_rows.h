@@ -17,6 +17,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "tc_layout.h"  /* a variable's number and the arrays' distance in the running build */
+#include "game_build.h" /* the addresses below are 01.002.001's: GB(x) is x in the running build */
+
 #define LK_VA_SITE 0x64B3F68u   /* the first instruction after the function's prologue (eboot base 0) */
 #define LK_SITE_LEN 18u         /* three whole instructions */
 #define LK_VA_RESUME (LK_VA_SITE + LK_SITE_LEN) /* 0x64b3f7a: cmp byte [rip + ...], 1 (sets the flags anew) */
@@ -63,19 +66,22 @@ static inline uint32_t lk_apply_entries(float *upd, const struct lk_entry *e, ui
 {
     if (n > LK_MAX_ENTRIES)
         n = LK_MAX_ENTRIES;
+    if (!tc_lay_known())
+        return 0; /* the numbers would name other variables there */
+    const uint32_t ren = tc_lay_now()->ren_off / 4u;
     uint32_t done = 0;
     for (uint32_t i = 0; i < n; i++)
     {
-        const uint32_t k = e[i].idx;
-        if (k >= LK_VAR_COUNT)
+        if (e[i].idx >= LK_VAR_COUNT)
             continue;
+        const uint32_t k = tc_var_now(e[i].idx);
         float v = e[i].val;
         if (e[i].mode == LK_MODE_MUL)
             v *= upd[k];
         else if (e[i].mode == LK_MODE_ADD)
             v += upd[k];
         upd[k] = v;
-        upd[k + LK_REN_OFF / 4u] = v;
+        upd[k + ren] = v;
         done++;
     }
     return done;
@@ -93,7 +99,7 @@ static inline int lk_site_check(const uint8_t cur[LK_SITE_LEN], const uint8_t ou
 {
     if (!memcmp(cur, ours, LK_SITE_LEN))
         return LK_SITE_OURS;
-    if (!memcmp(cur, LK_SITE_BYTES, LK_SITE_LEN))
+    if (gb_same(cur, LK_VA_SITE, LK_SITE_BYTES, LK_SITE_LEN))
         return LK_SITE_ORIG;
     if (cur[0] == 0x49 && cur[1] == 0xBB)
         return LK_SITE_ELSEWHERE;
@@ -104,13 +110,16 @@ static inline int lk_site_check(const uint8_t cur[LK_SITE_LEN], const uint8_t ou
 #define LK_THUNK_FILE "/data/viceFx/ps5-framegen-logs/ps5-look-thunk.txt"
 #define LK_THUNK_MAGIC 0x314B4E4854544B4Cull  /* "LKTTHNK1": the 8 bytes right before lk_thunk */
 #define LK_SHARED_MAGIC 0x3152485354544B4Cull /* "LKTTSHR1": the first word of the module's lk_shared */
-/* lk_thunk's first 10 bytes: movabs rax, GAME_BASE + LK_VA_GUARD (the game at 0x400000) */
+/* lk_thunk's first 10 bytes: mov rax, [rip -> the module's word] ; mov rax, [rax]. Returns where that word is (the
+ * payload reads it: it must be the game's base + GB(LK_VA_GUARD)), 0 = these are not lk_thunk's bytes */
 #define LK_THUNK_HEAD_LEN 10u
-static inline void lk_thunk_head(uint8_t out[LK_THUNK_HEAD_LEN], uint64_t game_base)
+static inline uint64_t lk_thunk_word(uint64_t thunk, const uint8_t head[LK_THUNK_HEAD_LEN])
 {
-    const uint64_t a = game_base + LK_VA_GUARD;
-    out[0] = 0x48, out[1] = 0xB8;
-    memcpy(out + 2, &a, 8);
+    int32_t rel;
+    memcpy(&rel, head + 3, 4);
+    return head[0] == 0x48 && head[1] == 0x8B && head[2] == 0x05 && head[7] == 0x48 && head[8] == 0x8B && head[9] == 0x00
+               ? thunk + 7u + (uint64_t)(int64_t)rel
+               : 0;
 }
 /* in the module's data; the payload writes seen when it starts, then fail, or anchor once the jump is in */
 struct lk_shared

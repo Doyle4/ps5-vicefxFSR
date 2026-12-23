@@ -102,12 +102,12 @@ static inline bool stab_ready(void)
 }
 static inline uint32_t stab_game_u32(uint32_t va)
 {
-    return *(volatile const uint32_t *)(uintptr_t)(GAME_BASE + va);
+    return *(volatile const uint32_t *)(uintptr_t)(GAME_BASE + GB(va));
 }
 /* the menu's row pool: false when it does not read sanely */
 static bool stab_pool(uint32_t *cap, uint32_t *taken, uint64_t *pool_out = nullptr)
 {
-    const uint64_t pool = *(volatile const uint64_t *)(uintptr_t)(GAME_BASE + STAB_VA_POOL);
+    const uint64_t pool = *(volatile const uint64_t *)(uintptr_t)(GAME_BASE + GB(STAB_VA_POOL));
     *cap = *taken = 0;
     if (pool_out)
         *pool_out = pool;
@@ -175,9 +175,9 @@ extern "C" __attribute__((visibility("hidden"))) void stab_visit_entry(void);
 extern "C" __attribute__((visibility("hidden"))) void stab_collect_entry(void);
 extern "C" __attribute__((visibility("hidden"))) void stab_tab_entry(void);
 /* where the trampolines go back to: the game's instruction after the bytes they replay */
-extern "C" __attribute__((used)) uint64_t stab_text_resume = GAME_BASE + STAB_VA_TEXT + STAB_TEXT_LEN;
-extern "C" __attribute__((used)) uint64_t stab_collect_resume = GAME_BASE + STAB_VA_COLLECT + STAB_ENTRY_LEN;
-extern "C" __attribute__((used)) uint64_t stab_visit_resume = GAME_BASE + STAB_VA_VISIT + STAB_ENTRY_LEN;
+extern "C" __attribute__((used)) uint64_t stab_text_resume = GAME_BASE + GB(STAB_VA_TEXT) + STAB_TEXT_LEN;
+extern "C" __attribute__((used)) uint64_t stab_collect_resume = GAME_BASE + GB(STAB_VA_COLLECT) + STAB_ENTRY_LEN;
+extern "C" __attribute__((used)) uint64_t stab_visit_resume = GAME_BASE + GB(STAB_VA_VISIT) + STAB_ENTRY_LEN;
 static_assert(STAB_MAGIC_TXT == 0x3154585442415453ull && STAB_MAGIC_VIS == 0x3153495642415453ull &&
                   STAB_MAGIC_COL == 0x314C4F4342415453ull && STAB_MAGIC_TAB == 0x3142415442415453ull,
               "the marks in the asm below are stab_rows.h's");
@@ -810,6 +810,9 @@ static void stab_relock(void)
 static bool stab_build_now(void)
 {
     stab_env e{};
+    if (g_gb != GB_0102) /* the file has to be VI-Patch's for this version; the title id is not the only one */
+        e.nofile_about = "No VI-Patch file. Put VI-Patch's file for game version 01.003.001 in /data/viceFx/ps5-fg-patches/ and "
+                         "launch the game again.";
     e.lock_keep = !STAB_LOCK_ONE; /* the fallback (K1): a locked row keeps its values */
     const wfw_ev_list evl; /* O17: the EV words' pointers on the stack (no static table) */
     /* PCTAB P2: the PC's words (wf_words.h WFW_*), not the pills' capitals; the rows not there yet keep the pills' */
@@ -903,7 +906,7 @@ static bool stab_build_now(void)
     /* the new labels' text objects, before the lookup may answer them */
     const uint32_t from = __atomic_load_n(&g_stab_nlab, __ATOMIC_ACQUIRE), to = g_stab_pages.L.n;
     for (uint32_t i = from; i < to && i < STAB_LAB_MAX; i++)
-        g_stab_text[i][0] = GAME_BASE + STAB_VA_TEXT_VT, g_stab_text[i][1] = (uint64_t)(uintptr_t)g_stab_pages.L.s[i];
+        g_stab_text[i][0] = GAME_BASE + GB(STAB_VA_TEXT_VT), g_stab_text[i][1] = (uint64_t)(uintptr_t)g_stab_pages.L.s[i];
     if (to > from)
         __atomic_store_n(&g_stab_nlab, to, __ATOMIC_RELEASE);
     mpad_unlock();
@@ -921,9 +924,9 @@ extern "C" __attribute__((used)) void stab_tabs_c(void *list, const uint32_t *se
     typedef void *(*alloc_fn)(uint64_t);
     typedef void (*ctor_fn)(void *);
     typedef void (*add_fn)(void *, void *);
-    const alloc_fn alloc = (alloc_fn)(uintptr_t)(GAME_BASE + STAB_VA_ALLOC);
-    const ctor_fn ctor = (ctor_fn)(uintptr_t)(GAME_BASE + STAB_VA_TAB_CTOR);
-    const add_fn add = (add_fn)(uintptr_t)(GAME_BASE + STAB_VA_TAB_ADD);
+    const alloc_fn alloc = (alloc_fn)(uintptr_t)(GAME_BASE + GB(STAB_VA_ALLOC));
+    const ctor_fn ctor = (ctor_fn)(uintptr_t)(GAME_BASE + GB(STAB_VA_TAB_CTOR));
+    const add_fn add = (add_fn)(uintptr_t)(GAME_BASE + GB(STAB_VA_TAB_ADD));
     uint32_t added = 0, count0 = 0, sel = selected ? *selected : 0xFFFFFFFFu;
     for (int p = 0; p < STAB_NTABS; p++) /* all39d: a tab each part of a page (stab.h STAB_PARTS) */
     {
@@ -943,7 +946,7 @@ extern "C" __attribute__((used)) void stab_tabs_c(void *list, const uint32_t *se
         ctor(o);
         uint32_t desc[4];
         stab_desc(g_stab_pages, p, desc, g_stab_shared.tab_site == 1); /* VPVT 1: "VI-Patch (ViceFX)" beside VI-Patch's */
-        stab_tab_fill(o, GAME_BASE + STAB_VA_TAB_VT, GAME_BASE + STAB_VA_TAB_VT10, desc, sel == count);
+        stab_tab_fill(o, GAME_BASE + GB(STAB_VA_TAB_VT), GAME_BASE + GB(STAB_VA_TAB_VT10), desc, sel == count);
         add(list, o);
         added++;
     }

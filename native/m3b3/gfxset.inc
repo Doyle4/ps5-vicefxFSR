@@ -117,7 +117,7 @@ static void gs_fmt(char *b, size_t n, const gs_row &r, uint32_t v)
 }
 static void gs_where(char *b, size_t n, uint64_t p) /* eboot+0x... for an address in the image */
 {
-    if (p >= GAME_BASE && p < GAME_BASE + GS_IMAGE_END)
+    if (p >= GAME_BASE && p < GAME_BASE + GB(GS_IMAGE_END))
         snprintf(b, n, "eboot+%#llx", (unsigned long long)(p - GAME_BASE));
     else
         snprintf(b, n, "%#llx", (unsigned long long)p);
@@ -282,11 +282,11 @@ static void ss_list_add(ss_list &l, const char *item)
 /* the words: read only after SS_SLOT_ROWS says the payload installed this launch's piece */
 static uint32_t ss_word(uint32_t va)
 {
-    return *(const volatile uint32_t *)(uintptr_t)(GAME_BASE + va);
+    return *(const volatile uint32_t *)(uintptr_t)(GAME_BASE + GB(va));
 }
 static uint64_t ss_qword(uint32_t va)
 {
-    return *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + va);
+    return *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(va));
 }
 /* F4z3: which piece the payload installed (its magic), 0 = none */
 static int ss_ver_now(void)
@@ -316,9 +316,9 @@ static const uint8_t *ss_table(void)
     if (!g_ss.ver)
         return nullptr;
     const uint32_t tva = ss_word(SS_SLOT_TAB), len = g_ss.ver == 3 ? SS3_TAB_LEN : SS_TAB_LEN;
-    if (tva < GS_SS_TAB_LO || (uint64_t)tva + len > GS_SS_TAB_HI || !gs_readable(GAME_BASE + tva, len))
+    if (tva < GS_SS_TAB_LO || (uint64_t)tva + len > GS_SS_TAB_HI || !gs_readable(GAME_BASE + GB(tva), len))
         return nullptr;
-    return (const uint8_t *)(uintptr_t)(GAME_BASE + tva);
+    return (const uint8_t *)(uintptr_t)(GAME_BASE + GB(tva));
 }
 static void ss_tab_row(const uint8_t *t, int i, uint8_t *kind, uint8_t *bit, uint32_t *value, uint32_t *max)
 {
@@ -649,7 +649,7 @@ static void ss_probe_keys(uint64_t mgr)
 }
 static void ss_tick_keys(uint64_t mgr)
 {
-    const uint8_t kh = *(const volatile uint8_t *)(uintptr_t)(GAME_BASE + SSK_KEYHIT);
+    const uint8_t kh = *(const volatile uint8_t *)(uintptr_t)(GAME_BASE + GB(SSK_KEYHIT));
     if (kh && kh != g_ss.keyhit_said)
     {
         g_ss.keyhit_said = kh;
@@ -716,7 +716,7 @@ static void gs_up_write(const char *path, const char *text)
     if (!g_gs_up.armed) /* a launch without anything above the console's own: its memory is the baseline */
     {
         char t[96];
-        snprintf(t, sizeof(t), "%u PPSA38500 01.002.003\n", k10);
+        snprintf(t, sizeof(t), "%u %s\n", k10, gb_kbase_label());
         gs_up_write(GS_UP_KBASE, t);
         gs_log("gfx-up: memory baseline %.1f MiB free at module start (written to " GS_UP_KBASE ")\n", k10 / 10.0);
         return;
@@ -911,8 +911,8 @@ static void gfxset_tick(const char *rkeys, unsigned real_x100)
             gs_log("gfxset: no probe (patch-gfxprobe off: /data/viceFx/ps5-fg-patch-gfxprobe, next launch)\n"), g_gs.said_off = true;
         return;
     }
-    const uint64_t obj = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GS_SLOT_PTR);
-    const uint64_t calls = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GS_SLOT_CNT);
+    const uint64_t obj = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(GS_SLOT_PTR));
+    const uint64_t calls = *(const volatile uint64_t *)(uintptr_t)(GAME_BASE + GB(GS_SLOT_CNT));
     if (!obj)
     {
         if (++g_gs.zero_sec == 60u && !g_gs.said_zero)
@@ -941,7 +941,7 @@ static void gfxset_tick(const char *rkeys, unsigned real_x100)
                 memcpy(&q0, (const void *)(uintptr_t)obj, 8);
             char w[40];
             gs_where(w, sizeof(w), q0);
-            const bool vt = q0 >= GAME_BASE && q0 < GAME_BASE + GS_IMAGE_END && gs_readable(q0, 12 * 8);
+            const bool vt = q0 >= GAME_BASE && q0 < GAME_BASE + GB(GS_IMAGE_END) && gs_readable(q0, 12 * 8);
             gs_log("gfxset: [object] = %s%s\n", w, vt ? " - a table in the image: a vtable, the object a settings manager"
                                                        : "");
             if (vt)

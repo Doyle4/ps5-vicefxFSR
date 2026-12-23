@@ -20,6 +20,7 @@
  * goes through the fit check.
  * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
 #include <chrono>
+#include <fcntl.h>
 #include <stdlib.h>
 
 #include "menu_draw.h"
@@ -254,6 +255,18 @@ int main(int argc, char **argv)
         return 2;
     }
     md_init_tiling();
+    if (const char *pack = getenv("MD_LANG")) /* a language pack (lang/zh-Hans.bin): the menu in it */
+    {
+        const int fd = open(pack, O_RDONLY);
+        const char *const bad = fd < 0 ? "not there" : lang_read(fd, g_lang);
+        if (bad)
+        {
+            fprintf(stderr, "%s: %s\n", pack, bad);
+            return 2;
+        }
+        close(fd);
+        g_lang_on = 1;
+    }
     md_view v = {};
     v.sel = atoi(argv[1]);
     v.hdr = atoi(argv[2]) != 0;
@@ -355,8 +368,6 @@ int main(int argc, char **argv)
 #if G6_FSR4_F4
     check("sharpness fsr4", 0, MD_RCAS_F4_HELP); /* F4l */
     check("sharpness greyed", 0, MD_RCAS_F4_OFF_HELP);
-    check("color fsr4", 0, MD_COLOR_F4_HELP); /* F4u */
-    check("color greyed", 0, MD_COLOR_F4_OFF_HELP);
     for (int i = 0; i < F4S_MS_COUNT; i++) /* F4s step 4: the Generator row beside FSR4 */
         check("generator fsr3 f4", i, MD_GEN_F4_FSR3_HELP[i]);
     check("generator motion f4", 0, MD_GEN_F4_MOTION_HELP);

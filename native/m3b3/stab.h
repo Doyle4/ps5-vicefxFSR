@@ -534,6 +534,7 @@ struct stab_env
     uint32_t caps;              /* WF_CAP_* */
     bool light;                 /* a lighting table in this build: the Lighting row */
     int nfilm;                  /* films read (0: the film rows are not listed) */
+    const char *nofile_about;   /* the about of a row with no VI-Patch file on another game build; null: 01.002.001's */
     bool dof_ok;                /* FILM3 8: the depth of field was made this session (g_wd_live_ok): its rows */
     stab_names names[STAB_NF];  /* a STAB_LIST field's names; a STAB_DYN field's current list */
     uint8_t lock[STAB_NDEFS];   /* VPVT 2: each row's lock word (STAB_LK_*), 0 none */
@@ -967,7 +968,7 @@ static inline bool stab_build(stab_pages &P, const stab_env &e, const void *cons
         for (int k = 1; k < STAB_LK_N; k++)
             P.lock_lab[k] = stab_label(P.L, STAB_LOCK_NAMES[k]);
         for (int k = 1; k < STAB_LK_N; k++)
-            P.lock_about_lab[k] = stab_lock_reason(k) ? stab_label(P.L, STAB_LOCK_ABOUTS[k]) : -1;
+            P.lock_about_lab[k] = stab_lock_reason(k) ? stab_label(P.L, k == STAB_LK_NOFILE && e.nofile_about ? e.nofile_about : STAB_LOCK_ABOUTS[k]) : -1;
         if (P.L.n >= STAB_LAB_MAX)
             return false;
         P.fixed = true;

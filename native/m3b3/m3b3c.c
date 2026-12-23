@@ -42,6 +42,8 @@
 #include "modregion.h" /* where the image goes, and the flip-hook pool by direct memory (host-tested) */
 int64_t sceKernelGetDirectMemorySize(void); /* libkernel: base PS5 or Pro (the flip-hook pool) */
 #include "proc_write.h"
+#include "../one/game_build.h" /* the game builds known; GB(address of 01.002.001) = its place in the running one */
+#include "sbxdata.h" /* issue 30: /data/viceFx into the game's sandbox where the game cannot see it (host-tested) */
 
 /* the embedded ps5vk module (mod-native.elf) as a raw binary object (ld -r -b binary) */
 extern const unsigned char _binary_vk_bin_start[];
@@ -56,7 +58,6 @@ extern const unsigned char _binary_lossless_bin_start[];
 extern const unsigned char _binary_lossless_bin_end[];
 #endif
 
-#define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_SF_STUB 0x8f69210u
 #define VA_SF_GOT 0xa3eb6c0u
@@ -214,6 +215,27 @@ static void raise_rights(void) {
         (void)kernel_set_ucred_caps(self, caps);
     }
 }
+/* issue 30: the mount this payload made in the game's sandbox. The payload that stays while the game runs takes it away
+ * again (ps5fg.c); a mount an ended one left goes at the next start, with the game closed. */
+static struct sbx_state g_sbx;
+int m3b3c_sbx_held(void);
+int m3b3c_sbx_held(void) { return g_sbx.on[0] != 0; }
+void m3b3c_sbx_release(void);
+void m3b3c_sbx_release(void) {
+    if (!g_sbx.on[0])
+        return;
+    (void)sbx_release(&g_sbx, 25, sleep_ms); /* 5 s; the last try by force */
+    out("%s\n", g_sbx.note);
+}
+int m3b3c_sbx_sweep(void);
+int m3b3c_sbx_sweep(void) {
+    int n = 0; /* the game is closed: any of the titles can have been the last */
+    for (int i = 0; i < GB_NTITLES; i++) {
+        const int k = sbx_sweep(GB_TITLES[i]);
+        n += k > 0 ? k : 0;
+    }
+    return n;
+}
 static pid_t find_game(void) {
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
     size_t len = 0;
@@ -234,8 +256,11 @@ static pid_t find_game(void) {
         memset(&ai, 0, sizeof(ai));
         if (sceKernelGetAppInfo(ki->ki_pid, &ai) == 0 && strstr(ki->ki_comm, "eboot") != NULL)
             for (size_t o = 0; o + 9 <= sizeof(ai); o++)
-                if (memcmp((const char *)&ai + o, TITLE_ID, 9) == 0)
-                    found = ki->ki_pid;
+                {
+                    const int t = gb_title_index((const char *)&ai + o);
+                    if (t >= 0)
+                        found = ki->ki_pid, g_gb_title = t;
+                }
         p += ki->ki_structsize;
     }
     free(buf);
@@ -447,30 +472,30 @@ dyn_done:
     const uintptr_t base = (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0);
     uint8_t stub[6];
     int32_t disp = 0;
-    if (!base || rd(pid, base + VA_SF_STUB, stub, 6) != 0 || stub[0] != 0xff || stub[1] != 0x25) {
+    if (!base || rd(pid, base + GB(VA_SF_STUB), stub, 6) != 0 || stub[0] != 0xff || stub[1] != 0x25) {
         out("ABORT: SetFlip stub not found\nm3b2c: done\n");
         return 1;
     }
     memcpy(&disp, stub + 2, 4);
-    const uintptr_t got = base + VA_SF_STUB + 6 + (intptr_t)disp;
-    if (got != base + VA_SF_GOT) {
+    const uintptr_t got = base + GB(VA_SF_STUB) + 6 + (intptr_t)disp;
+    if (got != base + GB(VA_SF_GOT)) {
         out("ABORT: SetFlip GOT mismatch\nm3b2c: done\n");
         return 1;
     }
 #ifdef M3B3C_CAVE
     /* the one payload (v0.6, cave.inc): the threadblob's place in the text padding, chosen at the launch hook around
      * other mods already there (its usual 0x8f6b000 when free) and checked again here: still all zero */
-    const uintptr_t cave = M3B3C_CAVE((int)pid, base), data = base + VA_DATA;
+    const uintptr_t cave = M3B3C_CAVE((int)pid, base), data = base + GB(VA_DATA);
     if (!cave) {
         out("ABORT: no free place for the module loader in the game's code area (see the code area lines)\nm3b2c: done\n");
         return 1;
     }
 #else
-    const uintptr_t cave = base + VA_CAVE, data = base + VA_DATA;
+    const uintptr_t cave = base + GB(VA_CAVE), data = base + GB(VA_DATA);
 #endif
     uint64_t cur = 0;
     rd(pid, got, &cur, 8);
-    if (cur == cave || !cur || (cur >= base && cur < base + VA_EBOOT_END)) {
+    if (cur == cave || !cur || (cur >= base && cur < base + GB(VA_EBOOT_END))) {
         out("ABORT: SetFlip GOT in an unexpected state (%#lx)\nm3b2c: done\n", (unsigned long)cur);
         return 1;
     }
@@ -584,7 +609,7 @@ dyn_done:
         int64_t game_dms = 0;
         {
             struct reg_shared rs0;
-            if (rd(pid, base + VA_REG_DATA, &rs0, sizeof(rs0)) == 0 && rs0.magic == REG_MAGIC)
+            if (rd(pid, base + GB(VA_REG_DATA), &rs0, sizeof(rs0)) == 0 && rs0.magic == REG_MAGIC)
                 game_dms = (int64_t)rs0.dms;
         }
         /* (review) by hand when the reading is wrong: /data/viceFx/ps5-fg-nopool = a base PS5's (none), /data/viceFx/ps5-fg-pool =
@@ -639,7 +664,7 @@ dyn_done:
      * searchEnd = dms, after the game's 6.2 GiB block exists. */
     {
         struct reg_shared rs;
-        if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC) {
+        if (rd(pid, base + GB(VA_REG_DATA), &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC) {
             s.dms = (uint64_t)rs.dms;
             const struct m3_place pl = m3_place(rs.mod_region, rs.mod_region_bytes, rs.pool_base, rs.pool_bytes, total_size);
             if (pl.how == M3_PLACE_POOL_HEAD) {
@@ -935,6 +960,10 @@ dyn_done:
         free(img);
         out("  image: %lu bytes -> %s, fnv1a %#lx; signalling the thread to read it\n",
             (unsigned long)total_size, IMAGE_PATH, (unsigned long)sum);
+        /* issue 30: the game opens this file by its own root directory - make sure it can see it there */
+        (void)sbx_open(&g_sbx, (int)pid, gb_title(), IMAGE_PATH, total_size, kernel_get_ucred_uid(pid) == 0);
+        if (g_sbx.note[0])
+            out("  %s\n", g_sbx.note);
         const uint64_t one = 1;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, image_ready), &one, 8, NULL);
         int w2 = 0;

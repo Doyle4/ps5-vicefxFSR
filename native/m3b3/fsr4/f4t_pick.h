@@ -12,6 +12,7 @@
  *   - f4t_pick: the generator of the block about to be recorded - f4s_block_gen's rule (fsr4_f4s.inc as of 6c716a8)
  *     with LSFG beside FSR3, the same rule to the value while LSFG is not offered (design 4.3);
  *   - f4t_reset_due: LSFG's history starts again (design 2.2 step 1);
+ *   - f4t_scene_restart / _hold: no generated frame across a menu's end or a camera cut;
  *   - f4t_menu_state: the Generator row's LSFG help (F4S_MS_* values, as FSR3's, and two of LSFG's own);
  *   - f4t_verdict: the dry measure's verdict (design 3.3).
  * No console header, no globals. */
@@ -285,6 +286,34 @@ static inline int f4t_pick(uint32_t gens, int win_gen, bool freezing, int row, b
 static inline bool f4t_reset_due(uint64_t seq, uint64_t last_seq, bool prev_ok, uint32_t target, uint32_t last_target)
 {
     return !prev_ok || last_seq == ~0ull || last_seq + 1u != seq || target != last_target;
+}
+
+/* ---- LSFG across a menu or a camera cut ----
+ * A generated frame of block seq lies between the real frames seq - 1 and seq. The game's calls and cuts are counted
+ * when the block is recorded: what they say may be about frame seq or, the game's render thread being ahead, about
+ * frame seq + 1 already. MOTION and FSR3 ask both real frames' tags; LSFG asked this block only, so the first block
+ * after a menu showed the menu's still picture blended into the live scene (all39u, 12-23: the pause screen in the
+ * frame after it), and a cut counted one frame early let the pair across it through.
+ * stale: this block is in a run without new motion (a menu); cut: a cut was counted in this block. hold: not shown;
+ * restart (kept for the next block): LSFG's history starts again there, so the pair across the change - this block's or
+ * the next one's - is never shown and nothing from before it stays in the flow's history. */
+struct f4t_scene
+{
+    bool stale;   /* the last block's */
+    bool restart; /* the next block starts the history again */
+};
+static inline bool f4t_scene_restart(f4t_scene *s) /* at the block's start: once */
+{
+    const bool r = s->restart;
+    s->restart = false;
+    return r;
+}
+static inline bool f4t_scene_hold(f4t_scene *s, bool stale, bool cut) /* once stale / cut are known */
+{
+    const bool resumed = s->stale && !stale;
+    s->stale = stale;
+    s->restart = cut || resumed;
+    return stale || cut || resumed;
 }
 
 /* ---- the Generator row's LSFG help: menu_draw.h's F4S_MS_* values, then two of LSFG's own (menu_draw.h F4T_MS_*) */

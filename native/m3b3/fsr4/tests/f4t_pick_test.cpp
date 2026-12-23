@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 static int g_checks = 0, g_failed = 0;
 #define CHECK(c, what)                                                                                                 \
@@ -143,6 +144,41 @@ static void test_reset(void)
     CHECK(f4t_reset_due(11, 10, false, 0, 0), "reset: P not filled by the last block");
     CHECK(f4t_reset_due(11, 10, true, 1, 0), "reset: HDR changed (the view set)");
     CHECK(!f4t_reset_due(11, 10, true, 1, 1), "reset: the same raw set");
+}
+
+/* one run of blocks: what each block's counters say ('.' live, 's' no new motion for long, 'c' a cut); a block is shown
+ * when it is not held and LSFG's history is long enough (count >= 2: f4t_reset_due's two blocks after a reset). Returns
+ * the blocks shown */
+static std::string scene_run(const char *in)
+{
+    f4t_scene s = {};
+    std::string out;
+    int count = 100; /* a long history */
+    for (const char *p = in; *p; p++)
+    {
+        if (f4t_scene_restart(&s))
+            count = 0;
+        const bool made = count >= 2;
+        count++;
+        out += !f4t_scene_hold(&s, *p == 's', *p == 'c') && made ? '1' : '0';
+    }
+    return out;
+}
+static void test_scene(void)
+{
+    CHECK(scene_run("......") == "111111", "scene: play - every block shown");
+    /* the live picture comes in the block that ends the run or in the next one: neither pair is shown */
+    CHECK(scene_run("..sss.....") == "1100000011", "scene: a menu's end - held, then the history starts again");
+    CHECK(scene_run("..c.....") == "11000111", "scene: a cut - held, then the history starts again");
+    CHECK(scene_run("..cc.....") == "110000111", "scene: two cuts in a row");
+    CHECK(scene_run("..sc.....") == "110000111", "scene: a menu left with a cut");
+    CHECK(scene_run("..s.s.....") == "1100000011", "scene: a short live block between two menus");
+    CHECK(scene_run("ssss") == "0000", "scene: a menu alone never starts the history again");
+    f4t_scene s = {};
+    CHECK(f4t_scene_hold(&s, true, false) && !s.restart, "scene: in a menu held, no restart asked");
+    CHECK(f4t_scene_hold(&s, false, false) && s.restart && f4t_scene_restart(&s) && !f4t_scene_restart(&s),
+          "scene: the restart is asked once");
+    CHECK(!f4t_scene_hold(&s, false, false) && !s.restart, "scene: play goes on");
 }
 
 static void test_menu(void)
@@ -306,6 +342,7 @@ int main()
     test_guard();
     test_can();
     test_reset();
+    test_scene();
     test_menu();
     test_verdict();
     test_placed();

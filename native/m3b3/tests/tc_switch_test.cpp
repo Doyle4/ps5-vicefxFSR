@@ -26,12 +26,12 @@ struct fake_store
 {
     std::vector<uint8_t> mem;
     uint8_t *store() { return mem.data() + 0x20; }
-    explicit fake_store(uint32_t cap) : mem(0x20 + (size_t)cap * TC_CYCLE_SIZE, 0)
+    explicit fake_store(uint32_t cap) : mem(0x20 + (size_t)cap * tc_lay_now()->cycle, 0)
     {
         const uint64_t c = TC_STORE_CAP;
         memcpy(mem.data() + 0x18, &c, 8);
     }
-    void hash(uint32_t i, uint32_t h) { memcpy(store() + (uint64_t)i * TC_CYCLE_SIZE + TC_CYCLE_HASH, &h, 4); }
+    void hash(uint32_t i, uint32_t h) { memcpy(store() + (uint64_t)i * tc_lay_now()->cycle + tc_lay_now()->hash_at, &h, 4); }
     void put(uint32_t ci, const tc_entry &e, uint16_t v) { memcpy(store() + tc_offset(ci, e), &v, 2); }
     uint16_t get(uint32_t ci, const tc_entry &e)
     {
@@ -48,11 +48,16 @@ static void test_hash_and_shape(void)
     CHECK(tc_joaat("The quick brown fox jumps over the lazy dog") == 0x2D1643CEu);
     CHECK(tc_joaat("") == 0u);
     const tc_entry urban0 = {0, 0, 1u << 4 | 0u, 1, 2};
-    CHECK(tc_offset(0, urban0) == 0x8F20u); /* region 1 starts where the blend reads it */
+    const tc_lay &l = *tc_lay_now();
+    CHECK(tc_lay_known());
+    CHECK(tc_offset(0, urban0) == 0x20u + l.region); /* region 1 starts where the blend reads it */
     const tc_entry last = {TC_VAR_COUNT - 1u, 0, 1u << 4 | 12u, 1, 2};
     CHECK(tc_fits(last, 1));
-    CHECK(tc_offset(0, last) + 2u <= TC_CYCLE_HASH); /* the last value ends before the cycle's hash */
-    CHECK(tc_offset(3, urban0) == 3u * TC_CYCLE_SIZE + 0x8F20u);
+    CHECK(tc_offset(0, last) + 2u <= l.hash_at); /* the last value ends before the cycle's hash */
+    CHECK(tc_offset(3, urban0) == 3u * l.cycle + 0x20u + l.region);
+    if (g_gb == GB_0102) /* the sizes measured on 01.002.001, as before the second build */
+        CHECK(l.vars == TC_VAR_COUNT && l.sample == TC_SAMPLE_SIZE && l.region == TC_REGION_SIZE &&
+              l.hash_at == TC_CYCLE_HASH && l.cycle == TC_CYCLE_SIZE && l.ren_off == 0x16C0u);
     CHECK(!tc_fits(tc_entry{0, 0, 2u << 4, 1, 2}, 1));          /* region 2 */
     CHECK(!tc_fits(tc_entry{0, 0, 13u, 1, 2}, 1));              /* sample 13 */
     CHECK(!tc_fits(tc_entry{TC_VAR_COUNT, 0, 0, 1, 2}, 1));     /* var 1407 */
@@ -254,21 +259,47 @@ static void test_guard(void)
     CHECK(tc_guard_after(false, -1) == TC_G_DROP);
 }
 
-static void test_vars(void)
+/* a variable's number in the running build: in order, inside the table, never one the build added */
+static void test_var_numbers(void)
 {
-    std::vector<uint8_t> vt((size_t)TC_VAR_COUNT * TC_VAR_ROW, 0);
+    uint32_t prev = 0;
     for (uint32_t i = 0; i < TC_VAR_COUNT; i++)
     {
-        const uint32_t h = 0x1000u + i * 7u;
-        memcpy(&vt[(size_t)i * TC_VAR_ROW], &i, 4);
-        memcpy(&vt[(size_t)i * TC_VAR_ROW + 4], &h, 4);
+        const uint32_t n = tc_var_now(i);
+        CHECK(n < tc_lay_now()->vars && (i == 0 || n > prev));
+        if (g_gb == GB_0102)
+            CHECK(n == i);
+        prev = n;
+    }
+    CHECK(prev == tc_lay_now()->vars - 1u); /* the last is the last */
+#if GB_HAVE_TC_0103
+    if (g_gb == GB_0103)
+    {
+        uint32_t skipped = 0, want = 0;
+        for (uint32_t i = 0; i < TC_VAR_COUNT; i++)
+            for (want = i ? tc_var_now(i - 1) + 1u : 0u; want < tc_var_now(i); want++, skipped++)
+                CHECK(GB_0103_TC_ADDED[skipped] == want);
+        CHECK(skipped == sizeof(GB_0103_TC_ADDED) / sizeof(GB_0103_TC_ADDED[0]) && TC_VAR_COUNT + skipped == GB_0103_TC_VARS);
+        CHECK(2u * GB_0103_TC_VARS <= GB_0103_TC_SAMPLE);
+    }
+#endif
+}
+
+static void test_vars(void)
+{
+    std::vector<uint8_t> vt((size_t)tc_lay_now()->vars * TC_VAR_ROW, 0);
+    for (uint32_t i = 0; i < TC_VAR_COUNT; i++)
+    {
+        const uint32_t h = 0x1000u + i * 7u, at = tc_var_now(i);
+        memcpy(&vt[(size_t)at * TC_VAR_ROW], &at, 4);
+        memcpy(&vt[(size_t)at * TC_VAR_ROW + 4], &h, 4);
     }
     const tc_var vars[3] = {{0, 0x1000u}, {700, 0x1000u + 4900u}, {1406, 0x1000u + 1406u * 7u}};
     tc_table t = {"v", nullptr, 0, nullptr, 0, vars, 3};
     uint32_t bad = 99;
     CHECK(tc_vars_agree(vt.data(), t, &bad));
     const uint32_t wrong = 0xdead;
-    memcpy(&vt[700u * TC_VAR_ROW + 4], &wrong, 4);
+    memcpy(&vt[(size_t)tc_var_now(700) * TC_VAR_ROW + 4], &wrong, 4);
     CHECK(!tc_vars_agree(vt.data(), t, &bad) && bad == 1);
     const tc_var out[1] = {{TC_VAR_COUNT, 0}};
     t.vars = out, t.nvars = 1;
@@ -313,15 +344,20 @@ static void test_generated(void)
 
 int main(void)
 {
-    test_hash_and_shape();
-    test_look();
-    test_set();
-    test_decide();
-    test_guard();
-    test_vars();
+    for (g_gb = 0; g_gb < 1 + GB_HAVE_TC_0103; g_gb++) /* every build whose shape is known: all of it on each */
+    {
+        test_hash_and_shape();
+        test_look();
+        test_set();
+        test_decide();
+        test_guard();
+        test_var_numbers();
+        test_vars();
 #if defined(TC_GEN) || defined(TC_EMPTY)
-    test_generated();
+        test_generated();
 #endif
+    }
+    printf("game builds tested: %d; ", g_gb);
     printf("tc_switch_test: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

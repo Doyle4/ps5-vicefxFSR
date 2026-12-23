@@ -39,14 +39,15 @@
   <h1>Hướng dẫn sử dụng</h1>
   <div class="sub">Upscale FSR4-SOLIZ, frame generation, film, ống kính và xoá phông cho GTA VI trên PS5 và PS5 Pro</div>
   <img src="../readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI ban đêm trên PS5 thường với ViceFX 1.0.0: xoá phông có bokeh theo ống kính và vệt lens flare">
-  <div class="meta">Phiên bản 1.0.0 (release <code>v1.0.0</code>) · 20 tháng 12 năm 2026, hotfix 21 tháng 12 năm 2026 ·
+  <div class="meta">Phiên bản 1.1.0 (release <code>v1.1.0</code>) · 23 tháng 12 năm 2026 ·
     số liệu đo trên PS5 thường, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
 <h2>1. Cần chuẩn bị</h2>
 <ul>
   <li>PS5 hoặc PS5 Pro đã jailbreak, có ELF loader ở cổng 9021 (đang chạy kstuff), hoặc một payload manager.</li>
-  <li>GTA VI phiên bản <b>01.002.001</b> (PPSA38500). Các phiên bản game khác không được hỗ trợ. Firmware nào cũng chạy.</li>
+  <li>GTA VI phiên bản <b>01.003.001</b> (PPSA38500 hoặc PPSA01547) hoặc <b>01.002.001</b> (PPSA38500). Các phiên bản game khác không
+    được hỗ trợ. Firmware nào cũng chạy.</li>
   <li>Chỉ khi dùng generator LSFG: <code>Lossless.dll</code> của riêng bạn (Lossless Scaling 3.2.2.0) trong <code>/data/viceFx/ps5-lsfg/</code>.</li>
   <li>Nếu sau khi mở game không thấy log nào trong <code>/data/viceFx/ps5-framegen-logs/</code>, game không truy cập được <code>/data</code> trên
     máy của bạn: hãy chạy ShadowMount+ trước.</li>
@@ -54,7 +55,7 @@
 
 <h2>2. Cài đặt và cập nhật</h2>
 <ol>
-  <li>Tải <code>ps5-vicefx-1.0.0.elf</code> từ mục releases của fork này
+  <li>Tải <code>ps5-vicefx-1.1.0.elf</code> từ mục releases của fork này
     (<code>github.com/windystrife/ps5-vicefx/releases</code>), hoặc thêm nguồn PS5 Payload Manager
     <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
     Source) rồi cài <b>ViceFX for GTA VI</b> từ đó.</li>
@@ -68,8 +69,8 @@
 </ol>
 <p><b>Cập nhật:</b> gửi file mới thay cho file cũ (chỉ giữ một mục payload frame-gen). Cài đặt, preset
   và các bản vá XML được giữ nguyên.</p>
-<div class="note"><b>Hotfix (21 tháng 12 năm 2026):</b> file <code>ps5-vicefx-1.0.0.elf</code> trong release đã được thay (vẫn tên
-  cũ, SHA-256 <code>9f2f118c…</code>); ai đã tải ngày 20/12 thì tải lại. Sau khi cập nhật, mọi hiệu ứng film và ống kính tự
+<div class="note"><b>1.1.0 (23 tháng 12 năm 2026)</b> thêm game bản 01.003.001, LSFG x3 / x4 và dòng Language. Nếu bạn đang dùng
+  file 1.0.0 đầu tiên (20/12/2026): sau khi cập nhật, mọi hiệu ứng film và ống kính tự
   <b>TẮT</b> một lần (film, grain, halation, bloom, streak, mist, ống kính, xoá phông, hiệu ứng ống kính; lựa chọn cũ vẫn được
   nhớ, bật lại trong menu) và ánh sáng <b>WINDY NATURAL</b> được bật: render 1080p → 4K chạy khoảng 33 fps trên PS5 thường.
   Tắt ống kính giờ cũng tắt luôn vignette, quang sai màu và độ mềm của nó.</div>
@@ -91,7 +92,7 @@
 <table>
   <tr><th style="width:17%">Trang</th><th>Các hàng</th></tr>
   <tr><td><b>Main</b> (trang chính)</td><td>Preset · Mode · Frame gen · Multiplier · Generator · Sharpness · Color &amp; contrast ·
-    liên kết tới Tuning, Upscaling và Game patches</td></tr>
+    liên kết tới Tuning, Upscaling và Game patches · Language (<code>ENGLISH</code> / <code>CHINESE</code>: tiếng Trung)</td></tr>
   <tr><td><b>Tuning</b> (tinh chỉnh)</td><td>HUD · UI masks · Scene changes · Character guard · Anti-Lag · Menu button · Fan · Overlay position ·
     Save as preset · Original game (hàng riêng của một generator chỉ hiện khi đang chọn nó)</td></tr>
   <tr><td><b>Upscaling</b> (nâng độ phân giải)</td><td>Upscaler · Output · Render resolution · Texture detail · Keep after restart · Graphics menu ·
@@ -101,7 +102,7 @@
   <tr><td><b>WINDYLIGHTING</b></td><td><span class="k">Vuông</span> từ trang nào cũng được: film, ống kính và xoá phông (mục 6);
     bấm Vuông tiếp để qua các trang của nó, Tròn để quay lại</td></tr>
   <tr><td><b>Trainer</b></td><td><span class="k">Tam giác</span> từ trang nào cũng được: PLAYER, WEAPONS, VEHICLE, WORLD (story mode,
-    chỉ 01.002.001; hãy sao lưu save trước)</td></tr>
+    01.002.001 và 01.003.001, chưa thử trên 01.003.001; hãy sao lưu save trước)</td></tr>
 </table>
 
 <h2 class="pb">4. Thiết lập khuyên dùng trên PS5 thường</h2>
@@ -184,7 +185,7 @@
   <tr><th style="width:17%">Generator</th><th>Là gì</th></tr>
   <tr><td><code>MOTION</code></td><td>Có sẵn, dùng motion vector của game; sinh một khung.</td></tr>
   <tr><td><code>FSR3</code></td><td>Optical flow và nội suy của AMD FSR 3.1 (MIT); sinh các khung thêm cho X3 / X4.</td></tr>
-  <tr><td><code>LSFG</code></td><td>LSFG 3.1 của Lossless Scaling, x2, ở Output 1440p và 4K (khoảng 1,75 ms mỗi khung sinh ra ở 4K).
+  <tr><td><code>LSFG</code></td><td>LSFG 3.1 của Lossless Scaling, x2 ở Output 1440p và 4K, x3 / x4 ở 1440p (khoảng 1,75 ms mỗi khung sinh ra ở 4K).
     Cần <code>Lossless.dll</code> của riêng bạn trong <code>/data/viceFx/ps5-lsfg/</code> (FTP); thiếu nó thì phiên chỉ hiện khung thật.
     Lựa chọn áp dụng ở lần mở game sau; mỗi phiên chạy một generator. Sinh từ hình ảnh thôi: HUD sạch nhất trong ba generator.
     Tuning có <b>LSFG flow scale</b> (<code>AUTO</code> / <code>50%</code> / <code>75%</code> / <code>100%</code>, thấp hơn thì nhanh hơn, lần mở sau),
@@ -243,7 +244,7 @@
     sơn xe; đường, người và nhà cửa giữ nguyên.</li>
   <li><b>Menu Settings của game</b> có thêm các tab của ViceFX, do chính game vẽ: WindyLighting, WindyLighting advanced, VI-Patch và
     ViceTuner, giống bản PC.</li>
-  <li><b>Tab Graphics settings của game được ẩn</b> trong 1.0.0 cho tới khi chứng minh được nó hoạt động.</li>
+  <li><b>Tab Graphics settings của game được ẩn</b> cho tới khi chứng minh được nó hoạt động.</li>
 </ul>
 
 <h2>7. Preset và file cài đặt</h2>
@@ -259,7 +260,8 @@
   chính file của VI-Patch trên một trang riêng; mod này không kèm theo bất cứ phần nào của VI-Patch.</p>
 <ul>
   <li><b>Lấy file:</b> <code>PPSA38500.xml</code> của VI-Patch từ github.com/ZiZc3/VI-Patch (bản release hoặc <code>src/</code>). Đặt nó ở
-    <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), mở game, rồi vào Game patches › VI-Patch &amp; XML patches › VI-Patch.</li>
+    <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), mở game, rồi vào Game patches › VI-Patch &amp; XML patches › VI-Patch.
+    File phải làm cho đúng phiên bản game đang chạy: 1.9.5 là cho 01.002.001, còn trên 01.003.001 các mục của nó để tắt.</li>
   <li>Lựa chọn áp dụng ở <b>lần mở game sau</b> và vẫn giữ khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn vừa đổi được
     chạy thử một lần: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (<code>Held</code>).</li>
   <li>Trang còn có <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) và <b>Code room</b>

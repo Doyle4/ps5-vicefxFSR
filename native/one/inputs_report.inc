@@ -39,7 +39,7 @@ static void report_inputs(pid_t pid, uintptr_t base) {
         sleep_ms(500);
         waited = (i + 1) / 2;
         uint64_t s1 = 0;
-        if (rd(pid, base + VA_PUB, &pv, sizeof(pv)) != 0 || rd(pid, base + VA_PUB + 8, &s1, 8) != 0)
+        if (rd(pid, base + GB(VA_PUB), &pv, sizeof(pv)) != 0 || rd(pid, base + GB(VA_PUB) + 8, &s1, 8) != 0)
             continue;
         ok = pv.magic == PUB_MAGIC && (pv.seq & 1u) == 0 && pv.seq == s1 && pv.calls >= 40;
     }

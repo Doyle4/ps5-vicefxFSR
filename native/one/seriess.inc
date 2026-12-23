@@ -46,7 +46,6 @@ _Static_assert(GX_DATA_MAX + SS3_TAB_LEN + 4u * GX_MARGIN <= GX_HI - GX_LO, "the
 #define SS_UP_ARMED "/data/viceFx/ps5-fg-gfx-up-armed.txt"
 #define SS_UP_TRIPPED "/data/viceFx/ps5-fg-gfx-up-tripped.txt"
 #define SS_UP_KBASE "/data/viceFx/ps5-fg-gfx-kbase.txt"
-#define SS_GAME_ID "PPSA38500 01.002.003"
 
 static int ss_file_on(const char *path) {
     struct stat st;
@@ -200,7 +199,7 @@ static void ss_up_check(struct ss_up *u, int wanted) {
         out("gfx-up: off (%s) - delete " SS_UP_TRIPPED " or pick SERIES X again\n", u->why);
         return;
     }
-    if (!ss_read_line(SS_UP_KBASE, line, sizeof(line)) || atoi(line) <= 0 || !strstr(line, SS_GAME_ID)) {
+    if (!ss_read_line(SS_UP_KBASE, line, sizeof(line)) || atoi(line) <= 0 || !strstr(line, gb_kbase_label())) {
         snprintf(u->why, sizeof(u->why), "no memory baseline yet");
         out("gfx-up: no memory baseline yet - play one launch without SERIES X / raise first\n");
         return;
@@ -241,7 +240,7 @@ static uint32_t ss_table_place(pid_t pid, uintptr_t base, uint32_t tab_len) {
     enum { SS_TEXT_STARTS = (GX_HI - GX_LO) / GX_ALIGN };
     static uint8_t area[GX_HI - GX_LO], data[GX_DATA_MAX];
     static uint32_t va[2 * CL_MAX_EXTRA + 1 + SS_TEXT_STARTS], len[2 * CL_MAX_EXTRA + 1 + SS_TEXT_STARTS];
-    if (rd(pid, base + GX_LO, area, sizeof(area)) != 0)
+    if (gx_read_area(pid, base, area) != 0)
         return 0;
     int nt = up_written_ranges(va, len, CL_MAX_EXTRA, GX_LO, GX_HI);
     nt += up_psp_padding_ranges(va + nt, len + nt, CL_MAX_EXTRA, GX_LO, GX_HI, 0);
@@ -302,7 +301,7 @@ static int ss_words_taken(char *who, size_t n, const uint32_t (*rng)[2], int nrn
 static uint32_t ss_first_set(pid_t pid, uintptr_t base, uint32_t va, uint32_t len, uint8_t *val, int *bad) {
     uint8_t b[0x210];
     *bad = 0;
-    if (len > sizeof(b) || rd(pid, base + va, b, len) != 0) {
+    if (len > sizeof(b) || rd(pid, base + GB(va), b, len) != 0) {
         *bad = 1;
         return va;
     }
@@ -318,8 +317,8 @@ static uint32_t ss_first_set(pid_t pid, uintptr_t base, uint32_t va, uint32_t le
 static int ss_piece_at(pid_t pid, uintptr_t base, uint32_t t, uint32_t *tva_out) {
     static uint8_t cur[SS_LEN], code[SS_LEN];
     uint32_t tva = 0, rows = 0;
-    if (!t || t == SS_CALLEE || t < CL_LO || t + SS_LEN > CL_HI || rd(pid, base + t, cur, SS_LEN) != 0 ||
-        rd(pid, base + SS_SLOT_TAB, &tva, 4) != 0 || rd(pid, base + SS_SLOT_ROWS, &rows, 4) != 0)
+    if (!t || t == SS_CALLEE || t < CL_LO || t + SS_LEN > CL_HI || rd(pid, base + GB(t), cur, SS_LEN) != 0 ||
+        rd(pid, base + GB(SS_SLOT_TAB), &tva, 4) != 0 || rd(pid, base + GB(SS_SLOT_ROWS), &rows, 4) != 0)
         return 0;
     *tva_out = tva;
     if (tva >= GX_LO && tva + SS_TAB_LEN <= GX_HI) {
@@ -372,7 +371,7 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
         return;
     }
     uint8_t site[5], ctx[10], hook[5];
-    if (rd(pid, base + SS_SITE, site, sizeof(site)) != 0 || rd(pid, base + SS_CTX, ctx, sizeof(ctx)) != 0) {
+    if (rd(pid, base + GB(SS_SITE), site, sizeof(site)) != 0 || rd(pid, base + GB(SS_CTX), ctx, sizeof(ctx)) != 0) {
         out("game patches: " SS_NAME ": SKIPPED, the game's code cannot be read\n");
         return;
     }
@@ -380,7 +379,7 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
      * write for its table */
     uint32_t t = ss_hook_target(site);
     int had_ssk = 0;
-    if (t && t != SS_CALLEE && t >= CL_LO && t + SSK_LEN <= CL_HI && rd(pid, base + t, ssk, SSK_LEN) == 0 &&
+    if (t && t != SS_CALLEE && t >= CL_LO && t + SSK_LEN <= CL_HI && rd(pid, base + GB(t), ssk, SSK_LEN) == 0 &&
         ssk_is_ours(ssk, t))
         had_ssk = 1, t = ssk_go_target(ssk, t);
     {
@@ -388,7 +387,7 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
         const int ver = ss_piece_at(pid, base, t, &tva);
         if (ver) { /* its table stays: OLD and MASK belong to it (F4z2 critique 2 M2); no v2 <-> v3 switch mid-game */
             const uint32_t tlen = ver == 3 ? SS3_TAB_LEN : SS_TAB_LEN;
-            const int same = (ver == 3) == (v3 != 0) && rd(pid, base + tva, cur_tab, tlen) == 0 &&
+            const int same = (ver == 3) == (v3 != 0) && rd(pid, base + GB(tva), cur_tab, tlen) == 0 &&
                              memcmp(cur_tab, tab, tlen) == 0;
             if (ver == 2 && v3)
                 out("series-s: v2 piece already installed, the full list starts at the next launch\n");
@@ -405,7 +404,7 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
         }
     }
     /* (2) the game's bytes */
-    if (memcmp(ctx, SS_CTX_ORIG, sizeof(ctx)) != 0) {
+    if (!gb_same(ctx, SS_CTX, SS_CTX_ORIG, sizeof(ctx))) {
         out("game patches: " SS_NAME ": SKIPPED: the game's bytes at %#x differ (another build or another patch)\n",
             SS_CTX);
         return;
@@ -452,8 +451,8 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
     if (!v3) {
         static uint8_t words[SS_WORDS_A_LEN];
         uint8_t words_b[SS_WORDS_B_LEN];
-        if (rd(pid, base + SS_WORDS_A, words, sizeof(words)) != 0 ||
-            rd(pid, base + SS_WORDS_B, words_b, sizeof(words_b)) != 0)
+        if (rd(pid, base + GB(SS_WORDS_A), words, sizeof(words)) != 0 ||
+            rd(pid, base + GB(SS_WORDS_B), words_b, sizeof(words_b)) != 0)
             return;
         if (memcmp(words, zero, sizeof(words)) != 0 || memcmp(words_b, zero, sizeof(words_b)) != 0) {
             out("game patches: " SS_NAME ": SKIPPED: its words at %#x..%#x are not empty (another mod uses them)\n",
@@ -466,7 +465,7 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
             return;
         }
     }
-    if (rd(pid, base + g_ss_va, cur, SS_LEN) != 0)
+    if (rd(pid, base + GB(g_ss_va), cur, SS_LEN) != 0)
         return;
     for (uint32_t i = 0; i < SS_LEN; i++)
         if (cur[i] != g_cl_pad) {
@@ -489,13 +488,13 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
             no = "the fuse does not allow it (gfx-up above)";
         else if (!g_ssk_va)
             no = "no room for its 51 bytes in the game's code padding";
-        else if (rd(pid, base + SS_KEYTEST_SITE, k5, 5) != 0 || memcmp(k5, SS_KEYTEST_ORIG, 5) != 0)
+        else if (rd(pid, base + GB(SS_KEYTEST_SITE), k5, 5) != 0 || memcmp(k5, SS_KEYTEST_ORIG, 5) != 0)
             snprintf(nob, sizeof(nob), "the game's bytes at %#x differ", SS_KEYTEST_SITE), no = nob;
         else if (ss_first_set(pid, base, SSK_KEYHIT, 4, &val, &bad) || bad)
             snprintf(nob, sizeof(nob), "its word at %#x is not empty", SSK_KEYHIT), no = nob;
         else if (ss_words_taken(who, sizeof(who), SSK_RNG, 1))
             snprintf(nob, sizeof(nob), "%s uses its word at %#x", who, SSK_KEYHIT), no = nob;
-        else if (rd(pid, base + g_ssk_va, ssk, SSK_LEN) != 0)
+        else if (rd(pid, base + GB(g_ssk_va), ssk, SSK_LEN) != 0)
             no = "its place cannot be read";
         else
             for (uint32_t i = 0; i < SSK_LEN && !no; i++)
@@ -507,18 +506,18 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
         }
     }
     /* the writes: the table (read back whole), the two words, the piece, [the net], the site, [the key] */
-    if (gt_write(pid, base + tva, tab, tlen) != 0 || rd(pid, base + tva, cur_tab, tlen) != 0 ||
+    if (gt_write(pid, base + GB(tva), tab, tlen) != 0 || rd(pid, base + GB(tva), cur_tab, tlen) != 0 ||
         memcmp(cur_tab, tab, tlen) != 0) {
-        const int back = gt_write(pid, base + tva, zero, tlen) == 0;
+        const int back = gt_write(pid, base + GB(tva), zero, tlen) == 0;
         out("game patches: " SS_NAME ": FAILED to write its table%s\n",
             back ? " - put back as it was" : ", and putting it back FAILED");
         return;
     }
     const uint32_t rows = v3 ? SS3_ROWS_MAGIC : SS_ROWS_MAGIC;
-    if (up_write(pid, base + SS_SLOT_ROWS, (const uint8_t *)&rows, 4) != 0 ||
-        up_write(pid, base + SS_SLOT_TAB, (const uint8_t *)&tva, 4) != 0) {
-        int back = gt_write(pid, base + tva, zero, tlen) == 0;
-        back &= up_write(pid, base + SS_WORDS_B, zero, SS_WORDS_B_LEN) == 0;
+    if (up_write(pid, base + GB(SS_SLOT_ROWS), (const uint8_t *)&rows, 4) != 0 ||
+        up_write(pid, base + GB(SS_SLOT_TAB), (const uint8_t *)&tva, 4) != 0) {
+        int back = gt_write(pid, base + GB(tva), zero, tlen) == 0;
+        back &= up_write(pid, base + GB(SS_WORDS_B), zero, SS_WORDS_B_LEN) == 0;
         out("game patches: " SS_NAME ": FAILED to write its words%s\n",
             back ? " - put back as it was" : ", and putting it back FAILED");
         return;
@@ -527,20 +526,20 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
         ss3_build(code, g_ss_va, tva);
     else
         ss_build(code, g_ss_va, tva);
-    if (up_write(pid, base + g_ss_va, code, SS_LEN) != 0) {
+    if (up_write(pid, base + GB(g_ss_va), code, SS_LEN) != 0) {
         memset(cur, g_cl_pad, SS_LEN);
-        int back = up_write(pid, base + g_ss_va, cur, SS_LEN) == 0;
-        back &= up_write(pid, base + SS_WORDS_B, zero, SS_WORDS_B_LEN) == 0;
-        back &= gt_write(pid, base + tva, zero, tlen) == 0;
+        int back = up_write(pid, base + GB(g_ss_va), cur, SS_LEN) == 0;
+        back &= up_write(pid, base + GB(SS_WORDS_B), zero, SS_WORDS_B_LEN) == 0;
+        back &= gt_write(pid, base + GB(tva), zero, tlen) == 0;
         out("game patches: " SS_NAME ": FAILED to write its code%s\n",
             back ? " - put back as it was" : ", and putting it back FAILED - close the game");
         return;
     }
     if (keyx) {
         ssk_build(ssk, g_ssk_va, g_ss_va);
-        if (up_write(pid, base + g_ssk_va, ssk, SSK_LEN) != 0) {
+        if (up_write(pid, base + GB(g_ssk_va), ssk, SSK_LEN) != 0) {
             memset(cur, g_cl_pad, SS_LEN);
-            const int back = up_write(pid, base + g_ssk_va, cur, SSK_LEN) == 0;
+            const int back = up_write(pid, base + GB(g_ssk_va), cur, SSK_LEN) == 0;
             out("game patches: TEST preset key x: FAILED to write its net%s - no key swap\n",
                 back ? " (put back)" : ", and putting it back FAILED - close the game");
             if (!back)
@@ -549,23 +548,23 @@ static void ss_apply(pid_t pid, uintptr_t base, int model) {
         }
     }
     ss_hook(hook, keyx ? g_ssk_va : g_ss_va);
-    if (up_write(pid, base + SS_SITE, hook, sizeof(hook)) != 0) {
-        int back = up_write(pid, base + SS_SITE, SS_SITE_ORIG, sizeof(SS_SITE_ORIG)) == 0;
+    if (up_write(pid, base + GB(SS_SITE), hook, sizeof(hook)) != 0) {
+        int back = up_write(pid, base + GB(SS_SITE), site, sizeof(site)) == 0;
         if (back) { /* nothing calls them now: the module and the page must not read the words as installed */
             memset(cur, g_cl_pad, SS_LEN);
-            back &= up_write(pid, base + SS_WORDS_B, zero, SS_WORDS_B_LEN) == 0;
-            back &= up_write(pid, base + g_ss_va, cur, SS_LEN) == 0;
+            back &= up_write(pid, base + GB(SS_WORDS_B), zero, SS_WORDS_B_LEN) == 0;
+            back &= up_write(pid, base + GB(g_ss_va), cur, SS_LEN) == 0;
             if (keyx)
-                back &= up_write(pid, base + g_ssk_va, cur, SSK_LEN) == 0;
-            back &= gt_write(pid, base + tva, zero, tlen) == 0;
+                back &= up_write(pid, base + GB(g_ssk_va), cur, SSK_LEN) == 0;
+            back &= gt_write(pid, base + GB(tva), zero, tlen) == 0;
         }
         out("game patches: " SS_NAME ": FAILED to write its call%s\n",
             back ? " - put back as it was" : ", and putting it back FAILED - close the game");
         return;
     }
     if (keyx) { /* last: the net is at the site, so a miss loads the base preset again */
-        if (up_write(pid, base + SS_KEYTEST_SITE, SS_KEY_X, 5) != 0) {
-            const int back = up_write(pid, base + SS_KEYTEST_SITE, SS_KEYTEST_ORIG, 5) == 0;
+        if (up_write(pid, base + GB(SS_KEYTEST_SITE), SS_KEY_X, 5) != 0) {
+            const int back = up_write(pid, base + GB(SS_KEYTEST_SITE), SS_KEYTEST_ORIG, 5) == 0;
             out("game patches: TEST preset key x: FAILED to write the key%s (its net stays: harmless, the base key "
                 "hits)\n", back ? " - put back as it was" : ", and putting it back FAILED");
         } else
@@ -611,7 +610,7 @@ static void ss_keytest_apply(pid_t pid, uintptr_t base, int model) {
         return;
     }
     uint8_t cur5[5];
-    if (rd(pid, base + SS_KEYTEST_SITE, cur5, 5) != 0)
+    if (rd(pid, base + GB(SS_KEYTEST_SITE), cur5, 5) != 0)
         return;
     if (memcmp(cur5, SS_KEYTEST_NEW, 5) == 0) {
         out("game patches: TEST preset key: already in place\n");
@@ -621,8 +620,8 @@ static void ss_keytest_apply(pid_t pid, uintptr_t base, int model) {
         out("game patches: TEST preset key: SKIPPED: the game's bytes at %#x differ\n", SS_KEYTEST_SITE);
         return;
     }
-    if (up_write(pid, base + SS_KEYTEST_SITE, SS_KEYTEST_NEW, 5) != 0) {
-        const int back = up_write(pid, base + SS_KEYTEST_SITE, SS_KEYTEST_ORIG, 5) == 0;
+    if (up_write(pid, base + GB(SS_KEYTEST_SITE), SS_KEYTEST_NEW, 5) != 0) {
+        const int back = up_write(pid, base + GB(SS_KEYTEST_SITE), SS_KEYTEST_ORIG, 5) == 0;
         out("game patches: TEST preset key: FAILED%s\n", back ? " - put back as it was" : ", and putting it back FAILED");
         return;
     }

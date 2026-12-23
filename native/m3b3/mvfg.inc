@@ -46,9 +46,10 @@
  * the generated frame showed A and B unwarped, blended - a band of double image (real frames, 11.60, 219 px/frame:
  * the band matched A unwarped). With 9 levels every hole gets the farthest motion around it. */
 #define FG_LEVELS 9
-#define FG_PASSES 14 /* 8 = the Guard (mvfg.comp, guard_dispatch below), 9 = the LSFG Guard (#153: head fix, HDR), 10 = the hole
+#define FG_PASSES 15 /* 8 = the Guard (mvfg.comp, guard_dispatch below), 9 = the LSFG Guard (#153: head fix, HDR), 10 = the hole
                      * motion check (#164), 11 = the UI mask (#138's 10, mvfg_uimask_pass), 12 = UI motion (#163's 11,
-                     * mvfg_record), 13 = the same on FSR3's vectors (#163's 12, fsr3_record; its sets are FSR3's) */
+                     * mvfg_record), 13 = the same on FSR3's vectors (#163's 12, fsr3_record; its sets are FSR3's), 14 =
+                     * the LSFG check (lsfg_check_dispatch: only in an LSFG session beside FSR4) */
 /* pass 7 half_ 1 (the HUD elements' votes): work groups of 64, one grid point per invocation (mvfg.comp, which has the
  * same number as its own FG_HUD_GROUPS: keep the two equal) - the boxes
  * hold 7233 points today (114 groups); more points than invocations are still all taken, a few per invocation */
@@ -213,6 +214,19 @@ static volatile bool g_fg_on = false;
 static bool g_fg_nomotion = false;
 static bool g_fg_store_ready = false;
 static const char *g_fg_store_missing = nullptr;
+/* issue 29 (12-23): the character Guard over LSFG's frames in such a session. g_fg_lguard_want: the Frame gen pool was
+ * sized for its parts (fsr4_f4.inc f4fg_build). g_fg_lguard: they are up - passes 0 and 9, the snapshot, the keys, the
+ * sets (lsfg_guard_build). Either false: LSFG runs without the Guard, nothing else changes */
+static bool g_fg_lguard_want = false;
+static bool g_fg_lguard = false;
+/* 12-23 (the owner's test of the above: in a fast turn LSFG carried the money away with the wall and drew lines twice):
+ * the exact UI masks in such a session too - their buffer in the same pool, pass 11 and pass 7's self-check, as MOTION
+ * has them (g_fg_lguard_uim) - and the LSFG check, mvfg.comp pass 14 (g_fg_lcheck): UI that stays put from the real
+ * frame, and LSFG's pixels that fit neither real frame replaced (this part with the Guard's row on; off, live, with
+ * /data/viceFx/ps5-fg-nolsfgcheck). A part refused: the Guard runs as before */
+static bool g_fg_lguard_uim = false;
+static bool g_fg_lcheck = false;
+static volatile bool g_fg_lcheck_on = true;
 static volatile bool g_fg_test_noresolve = false;
 /* dev builds only (G6_PROF=1 in front of build-m3b3c.sh): /data/viceFx/ps5-fg-prof-<name> leaves one part of the block out,
  * live, so its GPU time shows in the counters (real fps, marker wait). The picture is wrong while one is on. */
@@ -325,10 +339,11 @@ static VkDescriptorSet g_fg_set_snap, g_fg_set_prep, g_fg_set_scatter, g_fg_set_
  * (fsr3.inc), never MOTION (no down sets, nothing at level 0) */
 static VkDescriptorSet g_fg_set_down[3][FG_LEVELS], g_fg_set_up[3][FG_LEVELS];
 static VkDescriptorSet g_fg_set_hole[2]; /* pass 10 (the hole motion check), per generated frame */
-static VkDescriptorSet g_fg_set_resolve[3][2][2]; /* [frame count % 3][generation][output set] */
+/* [frame count % 3][generation][output set]; generation 2: LSFG's x4 only (lsfg_guard_build), null elsewhere */
+static VkDescriptorSet g_fg_set_resolve[3][3][2];
 /* the same sets with the sharpened real frames in place of the ring's (post_rcas.inc, "sharpened once"): made with
  * the sharpening pass; the resolves and the Guard's last step read them in the blocks that pass says so */
-static VkDescriptorSet g_fg_set_resolve_post[3][2][2];
+static VkDescriptorSet g_fg_set_resolve_post[3][3][2];
 static bool g_fg_post_sets = false; /* they exist */
 static bool g_fg_post_pre = false;  /* this block reads them */
 static inline VkDescriptorSet fg_resolve_set(uint32_t r, uint32_t g, uint32_t t)
@@ -1107,6 +1122,128 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
          sets ? "READY" : "not available");
 }
 
+/* issue 29: the Guard's parts in an LSFG session, after the store's own path passed its self check - the two pipelines
+ * (pass 0, the motion snapshot; pass 9, the Guard with the head fix: the FSR4 build's own copies in mvfg_spv.h), the
+ * snapshot and the keys from the Frame gen pool, two sets (x3 / x4: one more for each output by generation - the same
+ * but the output, read by the Guard's last step alone). Pass 9's layout is the resolve's: binding 2 (the pyramid's
+ * level 0) is never read by it and gets the output's view, binding 7 is the UI masks (refused: the snapshot, larger
+ * than the masks, never read then - hud_mask bit 12 stays clear). Its frames are P, the game's
+ * frame and the output, as MOTION's resolve set on the diet store. A part refused: g_fg_lguard stays false and says so -
+ * the store, LSFG and the copy into P do not depend on any of this */
+static void lsfg_guard_build(VkDevice device, VmaAllocator allocator, VkImageView p)
+{
+    uint32_t outs = 0; /* the store's outputs by generation: 1, x3 2, x4 3 */
+    VkImageView out[3] = {};
+    while (outs < 3u && (out[outs] = g_backend->OutputView(outs, 0)) != VK_NULL_HANDLE)
+        outs++;
+    const uint64_t c0 = tsc();
+    const VkDescriptorType SI = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                           ST = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    const VkDescriptorType t0[] = {SI, SI, SB, SB}, t9[] = {CS, CS, ST, SB, SB, SB, ST, SB}, t11[] = {SI, SB, SB};
+    const VkDeviceSize rn = (VkDeviceSize)FG_RW * FG_RH, snap_bytes = rn * 8u * 3u, keys_bytes = rn * 4u * 2u;
+    VkDescriptorPoolSize ps[4] = {{SI, 3}, {SB, 4u + 4u * outs}, {ST, 2u * outs}, {CS, 2u * outs}};
+    VkDescriptorPoolCreateInfo ci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    ci.maxSets = 2u + outs;
+    ci.poolSizeCount = 4;
+    ci.pPoolSizes = ps;
+    auto alloc_set = [&](int pass) {
+        VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = g_fg_pool;
+        ai.descriptorSetCount = 1;
+        ai.pSetLayouts = &g_fg_dsl[pass];
+        VkDescriptorSet s = VK_NULL_HANDLE;
+        return vkAllocateDescriptorSets(device, &ai, &s) == VK_SUCCESS ? s : VK_NULL_HANDLE;
+    };
+    const char *miss = nullptr;
+    VkDescriptorSet snap = VK_NULL_HANDLE, guard[3] = {};
+    if (outs == 0u)
+        miss = "the store's output";
+    else if (!g_mv_views[0] || !g_mv_views[1])
+        miss = "mvview's motion and depth views";
+    else if (!fg_pass(device, 0, t0, 4))
+        miss = "pass 0 (the motion snapshot)";
+    else if (!fg_pass(device, 9, t9, 8))
+        miss = "pass 9 (the Guard)";
+    else if (!(g_fg_snap = fg_buffer(allocator, snap_bytes, false, nullptr)))
+        miss = "the snapshot buffer";
+    else if (!(g_fg_keys = fg_buffer(allocator, keys_bytes, false, nullptr)))
+        miss = "the keys buffer";
+    else if (vkCreateDescriptorPool(device, &ci, nullptr, &g_fg_pool) != VK_SUCCESS)
+        miss = "the descriptor pool";
+    else if (!(snap = alloc_set(0)))
+        miss = "a descriptor set";
+    for (uint32_t g = 0; g < outs && !miss; g++)
+        if (!(guard[g] = alloc_set(9)))
+            miss = "a descriptor set";
+    /* the exact UI masks and the check: the Guard runs without them when a part is refused */
+    const char *umiss = nullptr;
+    VkDescriptorSet uim = VK_NULL_HANDLE;
+    if (miss)
+        umiss = "the Guard";
+    else if (!g_mv_views[2])
+        umiss = "mvview's colour view";
+    else if (!fg_pass(device, 7, t9, 8))
+        umiss = "pass 7 (their self-check)";
+    else if (!fg_pass(device, 11, t11, 3))
+        umiss = "pass 11 (the UI mask)";
+    else if (!(g_fg_masks = fg_buffer(allocator, FG_MASK_BYTES, false, nullptr)))
+        umiss = "the masks buffer";
+    else if (!(uim = alloc_set(11)))
+        umiss = "a descriptor set";
+    if (!miss)
+    {
+        fg_writer w;
+        w.begin(snap);
+        w.image(SI, g_mv_views[0]); /* the game's motion (raw words installed per block) */
+        w.image(SI, g_mv_views[1]); /* the game's depth */
+        w.buffer(g_fg_snap, snap_bytes);
+        w.buffer(g_fg_tags, FG_TAGS_BYTES);
+        w.commit(device);
+        for (uint32_t g = 0; g < outs; g++)
+        {
+            w.begin(guard[g]);
+            w.image(CS, p, g_fg_sampler);
+            w.image(CS, g_f4q_gview, g_fg_sampler);
+            w.image(ST, out[g]); /* unused by pass 9 */
+            w.buffer(g_fg_keys, keys_bytes);
+            w.buffer(g_fg_snap, snap_bytes);
+            w.buffer(g_fg_tags, FG_TAGS_BYTES);
+            w.image(ST, out[g]);
+            if (umiss)
+                w.buffer(g_fg_snap, snap_bytes); /* not read */
+            else
+                w.buffer(g_fg_masks, FG_MASK_BYTES);
+            w.commit(device);
+        }
+        if (!umiss)
+        {
+            w.begin(uim);
+            w.image(SI, g_mv_views[2]);
+            w.buffer(g_fg_masks, FG_MASK_BYTES);
+            w.buffer(g_fg_tags, FG_TAGS_BYTES);
+            w.commit(device);
+            g_fg_set_uimask = uim;
+            g_fg_lguard_uim = true;
+            g_fg_lcheck = fg_pass(device, 14, t9, 8);
+        }
+        g_fg_set_snap = snap;
+        for (int r = 0; r < 3; r++)
+            for (uint32_t g = 0; g < outs; g++)
+                for (int target = 0; target < 2; target++)
+                    g_fg_set_resolve[r][g][target] = guard[g];
+        g_fg_lguard = true;
+    }
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
+         "mvfg: issue 29 - the Guard over LSFG's frames: %s%s (passes 0 and 9, snapshot %.1f MiB, keys %.1f MiB, %u sets; "
+         "%llu ms)\n",
+         miss ? "NOT built, LSFG runs without it - refused: " : "READY", miss ? miss : "", (double)snap_bytes / 1048576.0,
+         (double)keys_bytes / 1048576.0, 1u + outs, (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
+    flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt",
+         "mvfg: the exact UI masks over LSFG's frames: %s%s (%.1f MiB); the LSFG check (pass 14): %s\n",
+         umiss ? "NOT built - refused: " : "READY", umiss ? umiss : "", (double)FG_MASK_BYTES / 1048576.0,
+         g_fg_lcheck ? "READY" : "NOT built");
+}
+
 /* F4W S3 (THIET-KE-F4W-ONE-GEN.md 7, S3): an LSFG session (g_fg_nomotion) - what LSFG's block and the diet store's head
  * and tail read of mvfg's, nothing else: the tags (FG_TAGS_BYTES from the pool, as f5_pick.h F5_PARTS_LSFG sized it:
  * the F4 lines' counters read them, all zero here), the sampler (the copy's set wants one), the game's raw view
@@ -1115,7 +1252,8 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
  * (made with its hook): without them LSFG's views are not usable (F4t: SDR only), nothing else. Then the self check
  * (design 8): every set, pipeline and view a block of this session binds outside LSFG's own chain is there - else
  * g_fg_store_missing names the first one missing and fsr4_f4.inc f4fg_build turns frame gen off this session. The
- * copy has no pass-6 fallback here: pass 6 is MOTION's */
+ * copy has no pass-6 fallback here: pass 6 is MOTION's. Issue 29: then the Guard's parts, when the pool was sized for
+ * them (g_fg_lguard_want) */
 static void mvfg_init_store(VkDevice device, VmaAllocator allocator)
 {
     const char *const L = "/data/viceFx/ps5-framegen-logs/ps5-worker.txt";
@@ -1160,11 +1298,13 @@ static void mvfg_init_store(VkDevice device, VmaAllocator allocator)
     g_fg_store_ready = miss == nullptr;
     flog(L, "mvfg: F4W - no MOTION this session (LSFG picked at launch): tags %p, sampler %p, the game's raw view %p, P %p, "
             "output %p, the copy into P (pipeline %p, set %p), LSFG's raw-view slots %p %p%s - %s (%llu ms; none of "
-            "MOTION's 14 pipelines, no snapshot, keys, masks, dilated image or pyramids)\n",
+            "MOTION's own pipelines, masks, dilated image or pyramids)\n",
          (void *)g_fg_tags, (void *)g_fg_sampler, (void *)g_f4q_gview, (void *)p, (void *)out, (void *)g_f4q_copy_pipe,
          (void *)g_f4q_copy_set, (void *)g_mv_views[0], (void *)g_mv_views[1],
          g_mv_views[0] && g_mv_views[1] ? "" : " (missing: LSFG SDR only)", miss ? "MISSING" : "READY",
          (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
+    if (!miss && g_fg_lguard_want)
+        lsfg_guard_build(device, allocator, p);
 }
 
 /* the resolve sets over the sharpening pass's three pictures (post_rcas.inc calls this once they exist) */
@@ -1290,8 +1430,8 @@ static bool mvfg_uimask_can(void)
  * 3 that do not. */
 static void mvfg_after_chain(uint64_t seq, bool ran)
 {
-    if (g_fg_nomotion)
-        return; /* F4W S3: MOTION's UI-mask self-check - no MOTION this session */
+    if (g_fg_nomotion && !g_fg_lguard_uim)
+        return; /* F4W S3: the UI masks' self-check - no masks this session */
     if (g_fg_uimask_reset)
     {
         g_fg_uimask_reset = false;
@@ -1587,7 +1727,7 @@ static void mvfg_poll(void)
     {
         g_fg_uim_search_want = false;
         /* F4b: the UI masks only serve generated frames - no capture of a game frame for them in an F4 build */
-        if ((!G6_FSR4_F4 || g_f4fg_on) && !g_fg_nomotion && g_fg_uimask_want && g_fg_uim_searches < UIM_SEARCHES &&
+        if ((!G6_FSR4_F4 || g_f4fg_on) && (!g_fg_nomotion || g_fg_lguard_uim) && g_fg_uimask_want && g_fg_uim_searches < UIM_SEARCHES &&
             dcbp_arm(true))
             flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "uimask: no check agreed in %u - looking for the game's UI layer in one frame's "
                  "draws (search %d of %d)\n", UIM_SEARCH_AFTER, ++g_fg_uim_searches, UIM_SEARCHES);
@@ -1672,7 +1812,7 @@ static void mvfg_poll(void)
             const uint64_t now = tsc();
             if (g_fg_uim_scan_tsc == 0)
                 g_fg_uim_scan_tsc = now;
-            if (!g_uiauto_manual && g_fg_uimask_want && (!G6_FSR4_F4 || g_f4fg_on) && !g_fg_nomotion &&
+            if (!g_uiauto_manual && g_fg_uimask_want && (!G6_FSR4_F4 || g_f4fg_on) && (!g_fg_nomotion || g_fg_lguard_uim) &&
                 now - g_fg_uim_scan_tsc >= UIM_RESCAN_S * g_tsc_hz && (st == 2 || (st == 0 && g_uiauto_tries >= 120u)) &&
                 !sw_on("/data/viceFx/ps5-fg-uimask-norescan") && !f4y_capture_busy() &&
                 __atomic_exchange_n(&g_uiauto_lock, 1, __ATOMIC_ACQUIRE) == 0)
@@ -1819,6 +1959,14 @@ static void mvfg_poll(void)
             flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: Guard head fix %s\n",
                  headfix ? "on (LSFG: invented pixels on her outline and around her from the real frame)"
                          : "off (/data/viceFx/ps5-fg-noheadfix)");
+        }
+        const bool lcheck = !sw_on("/data/viceFx/ps5-fg-nolsfgcheck");
+        if (lcheck != g_fg_lcheck_on)
+        {
+            g_fg_lcheck_on = lcheck;
+            flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "live: the LSFG check %s\n",
+                 lcheck ? "on (LSFG's pixels that fit neither real frame are replaced)"
+                        : "off (/data/viceFx/ps5-fg-nolsfgcheck): the UI alone");
         }
     }
     {
@@ -2236,8 +2384,9 @@ static void mvfg_uimo_tiles(VkCommandBuffer cmd, int pass, VkDescriptorSet set, 
 static void guard_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t r, uint32_t gens, uint32_t target, const char *who,
                            bool hdr_ok, int gpass)
 {
-    if (!g_fg_guard_on || (g_fg_hdr && !hdr_ok) || gens < 1 || gens > 2)
+    if (!g_fg_guard_on || (g_fg_hdr && !hdr_ok) || gens < 1 || gens > 3)
         return;
+    const float t2 = pc.t; /* the third frame's time (LSFG's x4 beside FSR4 alone; elsewhere two at the most) */
     const uint32_t tgt = target & 1u;
     pc.half_ = 0;
     fg_dispatch(cmd, gpass, g_fg_set_resolve[r][0][tgt], pc, 1, 1);
@@ -2260,7 +2409,7 @@ static void guard_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t r, uint32_t
         if (FG_PROF(0) || (FG_PROF(9) && g != 0))
             continue;
         pc.half_ = 3;
-        pc.t = g == 0 ? pc.t0 : pc.t1;
+        pc.t = g == 0 ? pc.t0 : g == 1 ? pc.t1 : t2;
         fg_dispatch(cmd, gpass, fg_resolve_set(r, g, tgt), pc, FG_OW, FG_OH); /* her pixels from the frame the resolve read */
     }
     if (++g_fg_guard_blocks == 1)
@@ -2313,8 +2462,8 @@ static void mvfg_uimask_check(VkCommandBuffer cmd, uint64_t seq, VkDescriptorSet
  * block not ready in time: no snapshot, that frame's tag does not match and it is shown without generated frames.
  * While early snapshots arrive the chain's own pass 0 only sets the tag's flags (pc.stale bit 2); when they stop
  * (a menu, the other upscaler) it copies again as before. /data/viceFx/ps5-fg-noearlysnap (live) turns it off. */
-#define ES_GOT_SIZE (GAME_BASE + 0xa3eb360ull)
-#define ES_GOT_WRITE (GAME_BASE + 0xa3eb368ull)
+#define ES_GOT_SIZE (GAME_BASE + GB(0xa3eb360ull))
+#define ES_GOT_WRITE (GAME_BASE + GB(0xa3eb368ull))
 #define ES_RING 8
 #define ES_MAX_WORDS 4096u
 enum
@@ -2511,7 +2660,7 @@ static bool es_record(VkCommandBuffer cmd, uint64_t frame)
 {
     uint32_t words[3][8];
     uint64_t in[22];
-    if (!g_fg_ready || !mv_snapshot(words, in))
+    if ((!g_fg_ready && !g_fg_lguard) || !mv_snapshot(words, in)) /* issue 29: LSFG's Guard reads it too */
         return false;
     /* the live render size (#157's reader: any size up to FG_RW x FG_RH; option C: a larger one taken down to the
      * ring), kept for the slot this snapshot fills - the block of frame - 1 then reads it there (fg_gen_size), as
@@ -2812,5 +2961,83 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
     guard_dispatch(cmd, pc, r, gens, target, "LSFG", true, 9); /* #153's LSFG Guard: mvfg.comp PASS 9 */
     if (uim)
         mvfg_uimask_pass(cmd, seq);
+}
+
+/* the LSFG check on each generated frame (mvfg.comp pass 14; pc: the Guard's, pc.t the third frame's time): its first step
+ * is the same for all of them */
+static void lsfg_check_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t gens)
+{
+    const float times[3] = {pc.t0, pc.t1, pc.t};
+    const bool scene = g_fg_guard_on && g_fg_lcheck_on;
+    const uint32_t bw = (pc.rw + 7u) / 8u, bh = (pc.rh + 7u) / 8u;
+    pc.hud_mask = (g_fg_hdr ? 2u | 2048u : 0u) | 4096u | (scene ? 8192u : 0u) | (g_fg_uimask_debug ? 1024u : 0u);
+    for (uint32_t g = 0; g < gens && g < 3u; g++)
+    {
+        pc.t = times[g];
+        for (pc.half_ = g == 0 && scene ? 0u : 1u; pc.half_ < 4u; pc.half_++)
+            fg_dispatch(cmd, 14, g_fg_set_resolve[0][g][0], pc, pc.half_ == 3u ? FG_OW : bw, pc.half_ == 3u ? FG_OH : bh);
+    }
+    static bool said = false;
+    if (!said)
+    {
+        said = true;
+        flog("/data/viceFx/ps5-framegen-logs/ps5-worker.txt", "the LSFG check: first block (frame %u, %u generated, %s): UI "
+             "that stays put from the real frame%s\n", pc.seq, gens, g_fg_hdr ? "HDR" : "SDR",
+             scene ? ", LSFG's pixels that fit neither real frame replaced" : "");
+    }
+}
+
+/* issue 29: the same on the diet store, beside FSR4 (fsr4_f4t.inc f4t_lsfg_block, which never called the Guard: her head
+ * and shoulders wobbled when the camera turned) - after LSFG's passes gave their raw-view slots back and before the copy
+ * into P (P must still be the previous frame). The motion snapshot in every block, the Guard on the frame LSFG made.
+ * stale / cut: the caller's (it keeps LSFG's own counters); gens: the generated frames in the outputs (0: none), each at
+ * LSFG's own time (g + 1) / (gens + 1): the steps every frame shares run once, the last one a frame. The views are the
+ * 8-bit ones here in HDR too, so pass 9 unpacks the 10-bit words itself (hud_mask bit 1), as MOTION's resolve does. The
+ * exact UI masks (g_fg_lguard_uim), as MOTION's block has them: the self-check of B's, the frames, and last the mask of
+ * frame seq+1; while they are off (bit 12 clear), in HDR only the compass box is kept from the Guard and the check does
+ * nothing. LSFG's passes, these and the copy follow each other behind the driver's full barrier after every dispatch.
+ * 0: no motion to read, 1: the snapshot only, 2: the Guard too */
+static int lsfg_guard_diet(VkCommandBuffer cmd, uint64_t seq, bool stale, bool cut, uint32_t gens)
+{
+    uint32_t words[3][8];
+    uint64_t in[22];
+    if (!g_fg_lguard || !mv_snapshot(words, in))
+        return 0;
+    ps5vk_ps5_set_raw_view(g_mv_views[0], words[0]);
+    ps5vk_ps5_set_raw_view(g_mv_views[1], words[1]);
+    fg_push pc = {};
+    pc.seq = (uint32_t)seq;
+    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u);
+    if (es_early(seq))
+    {
+        pc.stale |= 4u; /* frame seq+1's motion and depth are in its slot already (es_record): its tag only */
+        fg_dispatch(cmd, 0, g_fg_set_snap, pc, 8, 8);
+        pc.stale &= ~4u;
+    }
+    else if (!fg_snap(cmd, words, seq, pc))
+        return 0;
+    if (gens == 0u || stale || cut || !fg_gen_size(seq, pc))
+        return 1;
+    const bool guard = g_fg_guard_on, uim = g_fg_lguard_uim && mvfg_uimask_can(), masks = uim && g_fg_uimask_on;
+    const float whole = (float)(gens + 1u); /* lsfg_common.h LsfgTimestamp */
+    pc.ntimes = gens;
+    pc.t0 = 1.0f / whole;
+    if (gens > 1u)
+        pc.t1 = 2.0f / whole;
+    if (gens > 2u)
+        pc.t = 3.0f / whole; /* guard_dispatch: the third's */
+    pc.hud_mask = (g_fg_headfix_on ? FG_GUARD_HEADFIX : 0u) | (g_fg_hdr ? 2u | 2048u : 0u) | (masks ? 4096u : 0u);
+    if (uim)
+        mvfg_uimask_check(cmd, seq, g_fg_set_resolve[0][0][0], g_fg_hdr, g_fg_hdr);
+    if (guard)
+        guard_dispatch(cmd, pc, 0u, gens, 0u, "LSFG beside FSR4", true, 9);
+    if (masks && g_fg_lcheck)
+        lsfg_check_dispatch(cmd, pc, gens);
+    if (uim)
+    {
+        mvfg_uimask_pass(cmd, seq);
+        ps5vk_ps5_set_raw_view(g_mv_views[2], nullptr); /* its slot back: LSFG's views need two of the 8 next block */
+    }
+    return guard ? 2 : 1;
 }
 

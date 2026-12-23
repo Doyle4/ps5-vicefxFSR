@@ -1,6 +1,6 @@
 /* gamectl.c - close or start the game from the ELF loader, for unattended testing (2026-11-30).
  * Two builds of this file: gameclose.elf (-DGAMECTL_CLOSE) and gamelaunch.elf.
- *   gameclose.elf   if the game (PPSA38500) is the running big app, asks the shell to kill it (sceLncUtilKillApp) and
+ *   gameclose.elf   if the game (PPSA38500 or PPSA01547) is the running big app, asks the shell to kill it (sceLncUtilKillApp) and
  *                   waits until its process is gone;
  *   gamelaunch.elf  asks the shell to start the game for the foreground user (sceLncUtilLaunchApp), as the home
  *                   screen does.
@@ -11,7 +11,17 @@
 #include <string.h>
 #include <unistd.h>
 
-#define TITLE_ID "PPSA38500"
+/* the game's title ids; gamelaunch.elf starts the first one (-DGAMECTL_TITLE='"PPSA01547"' for another) */
+static const char *const TITLES[] = {"PPSA38500", "PPSA01547"};
+#ifndef GAMECTL_TITLE
+#define GAMECTL_TITLE "PPSA38500"
+#endif
+static int is_game(const char *t) {
+    for (unsigned i = 0; i < sizeof(TITLES) / sizeof(TITLES[0]); i++)
+        if (strncmp(t, TITLES[i], 9) == 0)
+            return 1;
+    return 0;
+}
 typedef struct {
     uint32_t size;
     int32_t user_id;
@@ -36,7 +46,7 @@ int main(void) {
     printf("gamectl: running big app id %#x title \"%s\"\n", id, running ? title : "");
 #ifdef GAMECTL_CLOSE
     (void)u;
-    if (!running || strncmp(title, TITLE_ID, 9) != 0) {
+    if (!running || !is_game(title)) {
         printf("gamectl: the game is not running - nothing to close\n");
         return 0;
     }
@@ -58,7 +68,7 @@ int main(void) {
     printf("gamectl: still running after 20 s\n");
     return 1;
 #else
-    if (running && strncmp(title, TITLE_ID, 9) == 0) {
+    if (running && is_game(title)) {
         printf("gamectl: the game is already running\n");
         return 0;
     }
@@ -79,8 +89,8 @@ int main(void) {
     memset(&prm, 0, sizeof(prm));
     prm.size = sizeof(prm);
     prm.user_id = user;
-    const int rc = launch(TITLE_ID, NULL, &prm);
-    printf("gamectl: sceLncUtilLaunchApp(" TITLE_ID ", user %d) = %#x\n", user, (unsigned)rc);
+    const int rc = launch(GAMECTL_TITLE, NULL, &prm);
+    printf("gamectl: sceLncUtilLaunchApp(" GAMECTL_TITLE ", user %d) = %#x\n", user, (unsigned)rc);
     return rc < 0 ? 1 : 0;
 #endif
 }

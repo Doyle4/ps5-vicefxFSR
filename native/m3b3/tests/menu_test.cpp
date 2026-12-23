@@ -283,9 +283,9 @@ static void test_structure(void)
     /* WMENU3 L1 (owner 12-17): no Color & contrast; Tuning, Upscaling, Game patches one up */
     {
 #if G6_FSR4_F4
-        static const int WANT_MAIN[] = {IT_PRESET, IT_MODE, IT_F4FG, IT_FGMULT, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES};
+        static const int WANT_MAIN[] = {IT_PRESET, IT_MODE, IT_F4FG, IT_FGMULT, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES, IT_LANG};
 #else
-        static const int WANT_MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES};
+        static const int WANT_MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_TUNING, IT_UPSCALE, IT_PATCHES, IT_LANG};
 #endif
         const int nw = (int)(sizeof(WANT_MAIN) / sizeof(WANT_MAIN[0]));
         CHECK(g_md_rcount[0] == nw, "main: %d rows, want %d", g_md_rcount[0], nw);
@@ -1286,6 +1286,121 @@ static void gen_rows(bool fg_now, int gen, int f4s_gen, md_item out[3], int f4t_
         out[k] = r ? *r : md_item{};
     }
 }
+/* issue 29: the Character guard row while an LSFG session has the Guard (md_state.f4t_guard): shown in SDR and HDR
+ * whatever the Generator row picks for the next launch, once, on a Tuning page that still holds every row; without it
+ * the page is what it was (a row on MOTION / LSFG in SDR, none on FSR3 or in HDR) */
+static void test_f4t_guard_row(void)
+{
+#if G6_FSR4_F4
+    int cases = 0;
+    for (int gen = GEN_MOTION; gen <= GEN_FSR3; gen++)
+        for (int hdr = 0; hdr < 2; hdr++)
+            for (int on = 0; on < 2; on++)
+            {
+                md_state s = {};
+                s.npresets = 1;
+                s.preset_names[0] = "AUTO";
+                s.v[IT_GEN] = gen;
+                s.v[IT_MODE] = MODE_60_120;
+                s.hdr = hdr != 0;
+                s.f4t_guard = on != 0;
+                md_build_pages(s);
+                const bool want = on || (gen != GEN_FSR3 && !hdr);
+                CHECK((md_row_of(1, IT_GUARD) >= 0) == want, "gen %d, hdr %d, guard %d: the row %s", gen, hdr, on,
+                      want ? "shows" : "stays away");
+                int seen = 0;
+                for (int r = 0; r < g_md_rcount[1]; r++)
+                    seen += g_md_rowid[1][r] == IT_GUARD;
+                CHECK(seen == (want ? 1 : 0) && g_md_rcount[1] <= MD_MAX_ITEMS, "once, %d rows", g_md_rcount[1]);
+                CHECK(md_row_of(1, IT_SAVE) >= 0 && md_row_of(1, IT_LOOKWORLD) == g_md_rcount[1] - 1 &&
+                          md_row_of(1, IT_FAN) >= 0 && md_row_of(1, IT_ANTILAG) >= 0,
+                      "gen %d, hdr %d, guard %d: Tuning keeps its other rows", gen, hdr, on);
+                CHECK((md_row_of(1, IT_OVLPOS) >= 0) != (md_row_of(2, IT_OVLPOS) >= 0) &&
+                          (md_row_of(1, IT_MENUKEY) >= 0) != (md_row_of(2, IT_MENUKEY) >= 0),
+                      "gen %d, hdr %d, guard %d: Overlay position and the Menu button on one page", gen, hdr, on);
+                cases++;
+            }
+    CHECK(cases == 12, "%d cases", cases);
+    build_main();
+#endif
+}
+/* issue 29: the Multiplier row on LSFG - open, with its own help, only where LSFG has x3 / x4 (md_state.f4t_mult: offered,
+ * one generator a session) and LSFG is what runs (nothing running: what is picked); MOTION stays X2, its help naming LSFG
+ * too; FSR3's row, and every row without f4t_mult, as before. And the layout the Multiplier asks for (md_f4fg_layout):
+ * LSFG's as FSR3's */
+static void test_f4t_mult_row(void)
+{
+#if G6_FSR4_F4
+    check_help(MD_FGMULT_X2_LSFG_HELP, "Multiplier held at X2 (MOTION; LSFG has x3 / x4)");
+    check_help(MD_FGMULT_LSFG_HELP, "Multiplier on LSFG");
+    CHECK(strstr(MD_FGMULT_LSFG_HELP, "LSFG") && !strstr(MD_FGMULT_LSFG_HELP, "FSR3"), "LSFG's own help");
+    for (const char *h : {MD_F5_X3_HELP[0], MD_F5_X4_HELP[0], MD_F5_MODE_HELP, MD_F5_X4_UNLOCK_HELP})
+        CHECK(strstr(h, "FSR3") && strstr(h, "LSFG"), "x3 / x4 help names both generators: \"%s\"", h);
+    for (const char *h : {MD_F5_X3_HELP[1], MD_F5_X4_HELP[1]})
+        CHECK(!strstr(h, "FSR3") && !strstr(h, "LSFG"), "x3 / x4 runs: whichever generator: \"%s\"", h);
+    int cases = 0, open_lsfg = 0;
+    for (int mult = 0; mult < 2; mult++)
+        for (int run = -1; run <= GEN_FSR3; run++)
+            for (int pick = GEN_MOTION; pick <= GEN_FSR3; pick++)
+                for (int v = 0; v < 4; v++)
+                {
+                    md_state s = {};
+                    s.npresets = 1;
+                    s.preset_names[0] = "AUTO";
+                    s.preset_names[1] = "CUSTOM";
+                    s.f4fg_now = run >= 0;
+                    s.f4t_gen = mult ? (int)F4S_MS_LIVE : -1;
+                    s.gen_run = run;
+                    s.v[IT_GEN] = pick;
+                    s.v[IT_F4FG] = 1;
+                    s.v[IT_MODE] = MODE_60_120;
+                    s.v[IT_FGMULT] = v;
+                    md_state old = s;
+                    s.f4t_mult = mult != 0;
+                    md_build_pages(old);
+                    const md_item *const o = row_item(IT_FGMULT);
+                    const md_item was = o ? *o : md_item{};
+                    md_build_pages(s);
+                    const md_item *const m = row_item(IT_FGMULT);
+                    CHECK(o && m, "the Multiplier row");
+                    if (!o || !m)
+                        continue;
+                    cases++;
+                    const int g = run >= 0 ? run : pick;
+                    if (g == GEN_LSFG && mult)
+                    {
+                        open_lsfg++;
+                        CHECK(was.greyed && was.help == MD_FGMULT_X2_HELP, "run %d, pick %d: X2 without it", run, pick);
+                        CHECK(!m->greyed && m->nvals == 4 && m->help == MD_FGMULT_LSFG_HELP &&
+                                  strcmp(m->vals[v], MD_IT[IT_FGMULT].vals[v]) == 0,
+                              "run %d, pick %d, value %d: open on LSFG (\"%s\")", run, pick, v, m->vals[v]);
+                    }
+                    else if (g == GEN_MOTION && mult)
+                        CHECK(m->greyed && m->help == MD_FGMULT_X2_LSFG_HELP && strcmp(m->vals[v], "X2") == 0,
+                              "run %d, pick %d, value %d: MOTION X2, FSR3 or LSFG for more", run, pick, v);
+                    else
+                    {
+                        bool same = m->greyed == was.greyed && m->help == was.help && m->nvals == was.nvals;
+                        for (int j = 0; j < MD_MAX_VALS; j++)
+                            same = same && m->vals[j] == was.vals[j];
+                        CHECK(same, "mult %d, run %d, pick %d, value %d: the row as before", mult, run, pick, v);
+                    }
+                }
+    CHECK(cases == 2 * 4 * 3 * 4 && open_lsfg == (3 + 1) * 4, "%d cases, %d open on LSFG", cases, open_lsfg);
+    /* X4 / X3 raise the Frame gen row's layout, X2 takes it down but for Mode 40->120, DYNAMIC leaves it; OFF stays */
+    for (int f = 0; f <= 3; f++)
+        for (int m40 = 0; m40 < 2; m40++)
+        {
+            CHECK(md_f4fg_layout(f, true, 3, m40 != 0) == (f ? 3 : 0), "X4 from %d", f);
+            CHECK(md_f4fg_layout(f, true, 2, m40 != 0) == (!f ? 0 : f < 2 ? 2 : f), "X3 from %d", f);
+            CHECK(md_f4fg_layout(f, true, 1, m40 != 0) == (f && !m40 ? 1 : f), "X2 from %d, 40->120 %d", f, m40);
+            CHECK(md_f4fg_layout(f, true, 0, m40 != 0) == f, "DYNAMIC from %d", f);
+            for (int k = 0; k < 4; k++)
+                CHECK(md_f4fg_layout(f, false, k, m40 != 0) == f, "MOTION, value %d: %d stays", k, f);
+        }
+#endif
+    build_main();
+}
 static void test_f6f_mult(void)
 {
 #if G6_FSR4_F4
@@ -1683,6 +1798,10 @@ static void test_vp_hub(void)
           "no VI-Patch file: one information row");
     CHECK(md_vp_entry_help(g_tvp) == MD_VP_NOTFOUND_HELP, "page 3's VI-Patch row: not found");
     check_help(MD_VP_NOTFOUND_HELP, "not found");
+    check_help(MD_VP_NOTFOUND_HELP_0103, "not found, on 01.003.001");
+    g_gb = GB_0103; /* the text only: the file must be the one for the running version */
+    CHECK(md_vp_entry_help(g_tvp) == MD_VP_NOTFOUND_HELP_0103, "not found on 01.003.001: that version's file");
+    g_gb = GB_0102;
     vp_check_page("hub, no file");
 
     /* v1.9.5 on a Pro, untested HIDE: the four groups, Built in (11), Untested entries, Code room, the credit */
@@ -6350,6 +6469,8 @@ int main(int argc, char **argv)
     test_f6g_frame_gen();
     test_fan();
     test_ovlpos();
+    test_f4t_guard_row();
+    test_f4t_mult_row();
     test_f6f_mult();
     test_f5_frame_gen();
     test_f5d_x4();

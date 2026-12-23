@@ -36,7 +36,7 @@
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
 
-#define TITLE_ID "PPSA38500"
+#include "../one/game_build.h" /* the title ids known */
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define LOG_PATH "/data/viceFx/ps5-framegen-logs/ps5-fg-auto.txt"
 #define AUTO_LOCK "/data/viceFx/ps5-fg-auto.pid"
@@ -114,7 +114,7 @@ static void raise_rights(void) {
     }
 }
 
-/* the game's eboot process (title PPSA38500), or 0 */
+/* the game's eboot process (a title id of game_build.h), or 0 */
 static pid_t find_game(void) {
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
     size_t len = 0;
@@ -136,8 +136,11 @@ static pid_t find_game(void) {
         /* as native/one/ps5fg.c: the title ID's offset in the app-info record is not fixed, so search all of it */
         if (sceKernelGetAppInfo(ki->ki_pid, &ai) == 0 && strstr(ki->ki_comm, "eboot") != NULL)
             for (size_t o = 0; o + 9 <= sizeof(ai); o++)
-                if (memcmp((const char *)&ai + o, TITLE_ID, 9) == 0)
-                    found = ki->ki_pid;
+                {
+                    const int t = gb_title_index((const char *)&ai + o);
+                    if (t >= 0)
+                        found = ki->ki_pid, g_gb_title = t;
+                }
         p += ki->ki_structsize;
     }
     free(buf);

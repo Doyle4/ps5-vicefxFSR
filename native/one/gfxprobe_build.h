@@ -15,6 +15,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "game_build.h" /* va arguments are 01.002.001's; the relative operands are the running build's */
+
 #define GPB_SITE 0x3f741b9u          /* eboot: mov eax, [rbx+0xda8] (XML 0x043741b9, lightgfx's second line) */
 #define GPB_RET (GPB_SITE + 6u)      /* the next instruction */
 #define GPB_SLOT_PTR 0xe7c7f10u      /* bss: the settings object (rbx) - free: the Weather fix keeps 0xe7c7f00..07, */
@@ -33,21 +35,22 @@ static inline void gpb_rel(uint8_t *p, uint32_t next_insn, uint32_t to) {
 /* the piece at eboot va; light: the site holds lightgfx's bytes */
 static inline void gpb_build(uint8_t *c, uint32_t va, int light) {
     uint32_t o = 0;
+    va = GB(va);
     c[o++] = 0x48, c[o++] = 0x89, c[o++] = 0x1d; /* mov [rip + SLOT_PTR], rbx */
-    gpb_rel(c + o, va + o + 4u, GPB_SLOT_PTR), o += 4u;
+    gpb_rel(c + o, va + o + 4u, GB(GPB_SLOT_PTR)), o += 4u;
     c[o++] = 0x48, c[o++] = 0x8b, c[o++] = 0x05; /* mov rax, [rip + SLOT_CNT] */
-    gpb_rel(c + o, va + o + 4u, GPB_SLOT_CNT), o += 4u;
+    gpb_rel(c + o, va + o + 4u, GB(GPB_SLOT_CNT)), o += 4u;
     c[o++] = 0x48, c[o++] = 0x8d, c[o++] = 0x40, c[o++] = 0x01; /* lea rax, [rax + 1] (no flags) */
     c[o++] = 0x48, c[o++] = 0x89, c[o++] = 0x05; /* mov [rip + SLOT_CNT], rax */
-    gpb_rel(c + o, va + o + 4u, GPB_SLOT_CNT), o += 4u;
+    gpb_rel(c + o, va + o + 4u, GB(GPB_SLOT_CNT)), o += 4u;
     memcpy(c + o, light ? GPB_SITE_LIGHT : GPB_SITE_ORIG, 6), o += 6u; /* the game's read (or lightgfx's) */
     c[o++] = 0xe9; /* jmp back */
-    gpb_rel(c + o, va + o + 4u, GPB_RET), o += 4u;
+    gpb_rel(c + o, va + o + 4u, GB(GPB_SITE) + (GPB_RET - GPB_SITE)), o += 4u;
 }
 
 /* the site's 6 bytes: jmp to the piece, nop */
 static inline void gpb_hook(uint8_t *h, uint32_t va) {
     h[0] = 0xe9;
-    gpb_rel(h + 1, GPB_SITE + 5u, va);
+    gpb_rel(h + 1, GB(GPB_SITE) + 5u, GB(va));
     h[5] = 0x90;
 }

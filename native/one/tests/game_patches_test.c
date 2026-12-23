@@ -7,13 +7,15 @@
  *     (the group shares its view code, one entry at a time);
  *   - with EBOOT=<path to the 01.002.001 eboot.bin> (read only): every line's original bytes against the file, as
  *     make_xml.py checks them before it writes the table.
+ *   - on every other build this tree knows (gp_now.h): an operand that names one of our own words names the same word
+ *     there, and the distance the view code keeps between its two words is that build's.
  *   bash native/one/tests/run_game_patches_test.sh */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../game_patches.h"
+#include "../gp_now.h"
 #include "../trainer_rows.h"
 #include "../look_rows.h"
 
@@ -199,8 +201,62 @@ static void test_eboot(const char *path) {
     free(e);
 }
 
+#if GB_HAVE_0103
+/* our own words (the shared page, the values after relro, the published inputs) are found by their place, never by what
+ * the game's file holds there: the file's bytes behind the bss are the linker's tables, not loaded. 12/23: one string
+ * of them that looked alike sent the view's live word and the Weather fix's to another place on 01.003.001 */
+static uint32_t own_word(uint32_t va) {
+    for (size_t i = 0; i < sizeof(GB_0103_RANGES) / sizeof(GB_0103_RANGES[0]); i++)
+        if (va >= GB_0103_RANGES[i].lo && va < GB_0103_RANGES[i].hi)
+            return GB_0103_RANGES[i].now + (va - GB_0103_RANGES[i].lo);
+    return 0;
+}
+static uint32_t rel(const uint8_t *b, uint32_t va, uint32_t i) {
+    int32_t d;
+    memcpy(&d, b + i, 4);
+    return va + i + 4u + (uint32_t)d;
+}
+static void test_other_build(void) {
+    enum { LIVE = 0xe7c7f80, LAUNCH = 0x9ec9f08 };
+    int words = 0, views = 0;
+    for (int i = 0; i < GP_COUNT; i++) {
+        const struct gp_patch *a = &GP_PATCHES[i], *b = &GP_PATCHES_0103[i];
+        CHECK(!strcmp(a->id, b->id), "entry %d: %s / %s", i, a->id, b->id);
+        for (uint32_t l = 0; l < a->nlines && l < b->nlines && a->nlines == b->nlines; l++) {
+            const struct gp_line *x = &a->lines[l], *y = &b->lines[l];
+            if (x->len != y->len)
+                continue;
+            const uint32_t xv = x->addr - 0x400000u, yv = y->addr - 0x400000u;
+            for (uint32_t k = 0; k + 4u <= x->len; k++) {
+                const uint32_t t = rel(x->patch, xv, k), w = own_word(t);
+                if (w && !(t >= xv && t < xv + x->len)) {
+                    words++;
+                    CHECK(rel(y->patch, yv, k) == w, "%s line %u +%u: names %#x, its word is at %#x", a->id, l, k,
+                          rel(y->patch, yv, k), w);
+                }
+                /* lea rax, live word ... mov ecx, [rax + (launch word - live word)] */
+                int32_t d;
+                memcpy(&d, x->patch + k, 4);
+                if (is_fov(a->id) && k >= 2 && x->patch[k - 2] == 0x8b && x->patch[k - 1] == 0x88 && d == LAUNCH - LIVE) {
+                    int32_t e;
+                    memcpy(&e, y->patch + k, 4);
+                    views++;
+                    CHECK(own_word(LIVE) + (uint32_t)e == own_word(LAUNCH), "%s: from the live word %d bytes to %#x, want %#x",
+                          a->id, e, own_word(LIVE) + (uint32_t)e, own_word(LAUNCH));
+                }
+            }
+        }
+    }
+    CHECK(words >= 20, "%d operands name our own words", words);
+    CHECK(views == 8, "%d Field of view entries go from the live word to the launch word, want 8", views);
+}
+#endif
+
 int main(void) {
     test_fov();
+#if GB_HAVE_0103
+    test_other_build();
+#endif
     test_locks();
     test_lines();
     test_detours();

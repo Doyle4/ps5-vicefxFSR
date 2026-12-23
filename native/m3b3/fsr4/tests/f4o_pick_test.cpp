@@ -13,7 +13,8 @@
  *     the one left is freed only once the GPU has run its last block, the measure keeps both.
  * F4W (THIET-KE-F4W-ONE-GEN.md 6.3), one generator a session: (9) f5_tier_w with all18's numbers and 200 000 random
  * kernels; (10) f4o_gate_need; (11) f4o_block; (12) the row's values <-> F5_ONE_*; (13) f4t_pick with the session's
- * generator in place of the row. */
+ * generator in place of the row.
+ * Issue 29: (14) f5_lsfg_guard, the character Guard's parts beside LSFG; (15) LSFG's x3 / x4 layouts. */
 #include "../f4o_pick.h"
 #include "../f4t_pick.h"
 #include "../f5_pick.h"
@@ -325,8 +326,8 @@ static void test_tier_w(void)
               take == N1440 && kept(MIB(214)) == (int64_t)MIB(164),
           "all18, FSR3 x4 lean at 1440P: X4, 164 kept");
     CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{true, false, false}, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG &&
-              take == N1440 && passed && kept(MIB(68)) == (int64_t)MIB(310),
-          "all18, LSFG without the 4K ask: LSFG at 1440P, 310 kept, x3 passed over");
+              take == N1440 && !passed && kept(MIB(68)) == (int64_t)MIB(310),
+          "all18, LSFG without the 4K ask, its x3 pool refused: LSFG at 1440P, 310 kept");
     CHECK(f5_tier_w(K, K, ALL, N1440, lean, f5_asks{false, false, true}, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_4K &&
               take == ALL && !passed && kept(MIB(68)) == (int64_t)MIB(192),
           "all18, LSFG with the 4K ask: LSFG_4K, 192 kept");
@@ -377,6 +378,8 @@ static void test_tier_w(void)
         p.x3 = rnd() % MIB(300);
         p.x4 = rnd() % MIB(320);
         p.lsfg = rnd() % 6u == 0u ? 0u : rnd() % MIB(120);
+        /* issue 29: LSFG's x3 / x4 pools are test (15)'s - here not asked (0, as f4q_diet_decide leaves them without the
+         * asks): the rule as it was before them */
         const f5_asks a = {(rnd() & 1u) != 0, (rnd() & 1u) != 0, (rnd() & 1u) != 0};
         uint64_t t0 = 0, t1 = 0;
         bool ps = true;
@@ -419,6 +422,155 @@ static void test_tier_w(void)
     printf("(9) f5_tier_w: all18 MOTION 82, FSR3 x2 126 / x3 204 / x4 164 (lean), LSFG 310 / 4K 192 (store + tags placed: "
            "190); 200 000 random kernels (LSFG_4K %d, NONE %d)\n",
            n_4k, n_none);
+}
+/* (14) issue 29, f5_lsfg_guard: asked after f5_tier_w picked the layout. The dry line (342 kept at 1440P / 224 with the
+ *      4K pairs, LSFG's pool 70, FSR4 168 / 286): both fit with the Guard's 134. Then the edges, and 200 000 random
+ *      kernels: only on LSFG's own tiers, never under F5_GUARD_KEEP, never what the tier or its take depend on */
+static void test_lsfg_guard(void)
+{
+    const uint64_t ALL = MIB(286), N1440 = MIB(168), POOL = MIB(70), PG = MIB(134);
+    const uint64_t s1440 = N1440 + POOL + MIB(342), s4k = ALL + POOL + MIB(224);
+    CHECK(F5_GUARD_KEEP == MIB(112), "80 for the game + 32 for LSFG's build");
+    CHECK(f5_lsfg_guard(s1440, s1440, F5_TIER_LSFG, N1440, PG) && s1440 - N1440 - PG == MIB(278),
+          "a base PS5 at 1440P: the Guard, 278 kept (342 without)");
+    CHECK(f5_lsfg_guard(s4k, s4k, F5_TIER_LSFG_4K, ALL, PG) && s4k - ALL - PG == MIB(160),
+          "a base PS5 with the 4K pairs: the Guard, 160 kept (224 without)");
+    /* f4fg_build's second look: FSR4's block is made, take 0 */
+    CHECK(f5_lsfg_guard(s4k - ALL, s4k - ALL, F5_TIER_LSFG, 0, PG), "the second look: the same answer without FSR4's take");
+    const uint64_t edge = ALL + PG + F5_GUARD_KEEP;
+    CHECK(f5_lsfg_guard(edge, edge, F5_TIER_LSFG_4K, ALL, PG), "at the edge: fits");
+    CHECK(!f5_lsfg_guard(edge - 1u, edge - 1u, F5_TIER_LSFG_4K, ALL, PG), "a byte short: LSFG without it");
+    CHECK(!f5_lsfg_guard(edge, ALL - 1u, F5_TIER_LSFG_4K, ALL, PG), "the largest block under FSR4's take: no");
+    CHECK(!f5_lsfg_guard(MIB(500), PG - 1u, F5_TIER_LSFG, 0, PG), "the largest block under the pool: no");
+    CHECK(!f5_lsfg_guard(edge, edge, F5_TIER_LSFG_4K, ALL, 0), "the pool refused, or its switch: no");
+    CHECK(!f5_lsfg_guard(MIB(94), MIB(94), F5_TIER_LSFG, 0, PG), "94 MiB in all: no");
+    int n_yes = 0, n_no = 0;
+    for (int i = 0; i < 200000; i++)
+    {
+        const uint64_t sum = rnd() % MIB(700), big = rnd() % 4u == 0u ? rnd() % (sum + 1u) : sum;
+        const uint64_t all = rnd() % MIB(320), n1440 = rnd() % 5u == 0u ? 0u : rnd() % (all + 1u);
+        f5_pools p = {MIB(134), MIB(174), MIB(214), rnd() % 6u == 0u ? 0u : rnd() % MIB(120)};
+        const f5_asks a = {(rnd() & 1u) != 0, (rnd() & 1u) != 0, (rnd() & 1u) != 0};
+        const int one = (int)(rnd() % 3u) == 0 ? F5_ONE_FSR3 : (rnd() & 1u) ? F5_ONE_LSFG : F5_ONE_MOTION;
+        if (rnd() & 1u) /* half of them with LSFG's x3 / x4 pools too */
+        {
+            p.lsfg3 = p.lsfg ? p.lsfg + MIB(32) : 0u;
+            p.lsfg4 = p.lsfg ? p.lsfg + MIB(64) : 0u;
+        }
+        uint64_t take = 0;
+        bool ps = false;
+        const int t = f5_tier_w(sum, big, all, n1440, p, a, one, &ps, &take);
+        const uint64_t own = f5_tier_pool(t, p), pg = own ? own + rnd() % MIB(80) : 0u;
+        const bool g = f5_lsfg_guard(sum, big, t, take, pg);
+        CHECK(!g || (one == F5_ONE_LSFG && f5_lsfg_tier(t)), "only an LSFG session has it");
+        CHECK(!g || (int64_t)sum - (int64_t)take - (int64_t)pg >= (int64_t)F5_GUARD_KEEP, "never under the reserve");
+        CHECK(!g || (big >= take && big >= pg), "the largest block holds each");
+        /* its pool refused at launch (f4fg_build): LSFG's own still fits, that is what the tier says */
+        CHECK(!g || (int64_t)sum - (int64_t)take - (int64_t)own >= (int64_t)F5_HEADROOM, "LSFG alone still fits");
+        n_yes += g;
+        n_no += !g && f5_lsfg_tier(t);
+    }
+    CHECK(n_yes > 1000 && n_no > 1000, "the random kernels reach both answers");
+    printf("(14) f5_lsfg_guard (issue 29): a base PS5 keeps 278 / 160 with the Guard (342 / 224 without); 200 000 random "
+           "kernels (with %d, without %d)\n",
+           n_yes, n_no);
+}
+/* (15) issue 29, LSFG's x3 / x4 (f5_tier_w): the console's numbers (K0 546, FSR4 286 / 168; pools 70 / 102 / 134, with
+ *      the Guard 134 / 166 / 198), each edge, the fall from x4 to x3 to x2, and 200 000 random kernels: without an ask
+ *      the rule is the one before (copied below) to the byte, whatever the two pools; with one, x4 first, then x3 */
+static int lsfg_x2_rule(uint64_t sum, uint64_t big, uint64_t all, uint64_t n1440, uint64_t pool, bool k4, uint64_t *take)
+{
+    const auto fits = [&](uint64_t need) {
+        return pool != 0 && need != 0 && (int64_t)sum - (int64_t)need - (int64_t)pool >= (int64_t)MIB(80) && big >= need &&
+               big >= pool;
+    };
+    *take = all;
+    if (k4 && fits(all))
+        return F5_TIER_LSFG_4K;
+    if (fits(n1440))
+    {
+        *take = n1440;
+        return F5_TIER_LSFG;
+    }
+    return F5_TIER_NONE;
+}
+static void test_lsfg_x34(void)
+{
+    const uint64_t K = MIB(546), ALL = MIB(286), N1440 = MIB(168);
+    const f5_pools p = {MIB(178), 0, 0, MIB(70), MIB(102), MIB(134)};
+    const f5_asks none = {false, false, true}, x3 = {true, false, true}, x4 = {false, true, true};
+    uint64_t take = 0;
+    bool passed = true;
+    const auto kept = [&](uint64_t pool) { return (int64_t)K - (int64_t)take - (int64_t)pool; };
+    CHECK(f5_tier_w(K, K, ALL, N1440, p, none, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_4K && take == ALL && !passed &&
+              kept(MIB(70)) == (int64_t)MIB(190),
+          "no ask: x2 with the 4K pairs, 190 kept, as before");
+    CHECK(f5_tier_w(K, K, ALL, N1440, p, x3, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_X3 && take == N1440 && !passed &&
+              kept(MIB(102)) == (int64_t)MIB(276) && f5_lsfg_guard(K, K, F5_TIER_LSFG_X3, take, MIB(166)) &&
+              kept(MIB(166)) == (int64_t)MIB(212),
+          "ON X3: LSFG x3 with the 1440p pairs only, 276 kept, 212 with the Guard");
+    CHECK(f5_tier_w(K, K, ALL, N1440, p, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_X4 && take == N1440 && !passed &&
+              kept(MIB(134)) == (int64_t)MIB(244) && f5_lsfg_guard(K, K, F5_TIER_LSFG_X4, take, MIB(198)) &&
+              kept(MIB(198)) == (int64_t)MIB(180),
+          "ON X4: LSFG x4 with the 1440p pairs only, 244 kept, 180 with the Guard");
+    /* the edges: x4 a byte short is x3, x3 a byte short is x2, there a byte short is none */
+    const uint64_t e4 = N1440 + MIB(134) + F5_HEADROOM, e3 = N1440 + MIB(102) + F5_HEADROOM, e2 = N1440 + MIB(70) + F5_HEADROOM;
+    CHECK(f5_tier_w(e4, e4, ALL, N1440, p, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_X4, "x4 at its edge");
+    CHECK(f5_tier_w(e4 - 1u, e4 - 1u, ALL, N1440, p, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_X3 && take == N1440,
+          "x4 a byte short: x3");
+    CHECK(f5_tier_w(e3 - 1u, e3 - 1u, ALL, N1440, p, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG && take == N1440,
+          "x3 a byte short: x2 with the 1440p pairs");
+    CHECK(f5_tier_w(e2 - 1u, e2 - 1u, ALL, N1440, p, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_NONE && take == ALL,
+          "x2 a byte short: none, FSR4 with all its pairs");
+    const f5_pools r4 = {MIB(178), 0, 0, MIB(70), MIB(102), 0}, r34 = {MIB(178), 0, 0, MIB(70), 0, 0};
+    CHECK(f5_tier_w(K, K, ALL, N1440, r4, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_X3, "x4's pool refused: x3");
+    CHECK(f5_tier_w(K, K, ALL, N1440, r34, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_4K, "both refused: x2 as before");
+    CHECK(f5_tier_w(K, K, ALL, 0, p, x4, F5_ONE_LSFG, &passed, &take) == F5_TIER_LSFG_4K,
+          "no 1440p pair in the table: x2 with the 4K pairs");
+    /* the other generators never take LSFG's pools; MOTION still passes the asks over */
+    CHECK(f5_tier_w(K, K, ALL, N1440, p, x4, F5_ONE_MOTION, &passed, &take) == F5_TIER_BOTH && passed, "MOTION: as before");
+    CHECK(f5_tier_w(K, K, ALL, N1440, p, x4, F5_ONE_FSR3, &passed, &take) == F5_TIER_BOTH && !passed,
+          "FSR3 with its own x3 / x4 pools refused: x2, never LSFG's");
+    CHECK(f5_holds_1440(F5_TIER_LSFG_X3) && f5_holds_1440(F5_TIER_LSFG_X4), "LSFG's x3 / x4 hold Output at 1440P");
+    CHECK(f5_tier_pool(F5_TIER_LSFG_X3, p) == MIB(102) && f5_tier_pool(F5_TIER_LSFG_X4, p) == MIB(134), "their pools");
+    static const uint32_t OUTS[10] = {0, 1, 1, 2, 3, 1, 1, 0, 2, 3};
+    for (int t = F5_TIER_F4N; t <= F5_TIER_LSFG_X4; t++)
+    {
+        CHECK(f5_tier_outs(t) == OUTS[t], "f5_tier_outs: each tier's outputs");
+        CHECK(f5_lsfg_tier(t) == (t == F5_TIER_LSFG || t == F5_TIER_LSFG_4K || t >= F5_TIER_LSFG_X3), "f5_lsfg_tier");
+    }
+    int n3 = 0, n4 = 0, n2 = 0;
+    for (int i = 0; i < 200000; i++)
+    {
+        const uint64_t sum = rnd() % MIB(700), big = rnd() % 4u == 0u ? rnd() % (sum + 1u) : sum;
+        const uint64_t all = rnd() % MIB(320), n1440 = rnd() % 5u == 0u ? 0u : rnd() % (all + 1u);
+        f5_pools q = {MIB(134), MIB(174), MIB(214), 0, 0, 0};
+        q.lsfg = rnd() % 6u == 0u ? 0u : rnd() % MIB(120);
+        q.lsfg3 = rnd() % 6u == 0u ? 0u : q.lsfg + rnd() % MIB(40);
+        q.lsfg4 = rnd() % 6u == 0u ? 0u : q.lsfg3 + rnd() % MIB(40);
+        const f5_asks a = {(rnd() & 1u) != 0, (rnd() & 1u) != 0, (rnd() & 1u) != 0};
+        uint64_t t0 = 0, t1 = 0;
+        bool ps = true;
+        const int old = lsfg_x2_rule(sum, big, all, n1440, q.lsfg, a.lsfg_4k, &t0);
+        const int t = f5_tier_w(sum, big, all, n1440, q, a, F5_ONE_LSFG, &ps, &t1);
+        CHECK(!ps, "LSFG never passes the asks over");
+        const bool f3 = f5_fits_1440(sum, big, n1440, q.lsfg3), f4 = f5_fits_1440(sum, big, n1440, q.lsfg4);
+        CHECK((t == F5_TIER_LSFG_X4) == (a.x4 && f4), "x4 exactly when asked and it fits");
+        CHECK((t == F5_TIER_LSFG_X3) == ((a.x3 || a.x4) && f3 && !(a.x4 && f4)), "x3 exactly when asked, x4 not taken, it fits");
+        if (t != F5_TIER_LSFG_X3 && t != F5_TIER_LSFG_X4)
+            CHECK(t == old && t0 == t1, "without x3 / x4 (not asked, or short): the x2 rule as before, to the byte");
+        else
+            CHECK(t1 == n1440 && (int64_t)sum - (int64_t)t1 - (int64_t)f5_tier_pool(t, q) >= (int64_t)F5_HEADROOM &&
+                      big >= t1 && big >= f5_tier_pool(t, q),
+                  "x3 / x4: the 1440p pairs only, 80 kept, the largest block holds each");
+        n4 += t == F5_TIER_LSFG_X4;
+        n3 += t == F5_TIER_LSFG_X3;
+        n2 += t == F5_TIER_LSFG || t == F5_TIER_LSFG_4K;
+    }
+    CHECK(n4 > 1000 && n3 > 1000 && n2 > 1000, "the random kernels reach x4, x3 and x2");
+    printf("(15) LSFG x3 / x4 (issue 29): of 546 with FSR4's 1440p pairs 276 / 244 kept, with the Guard 212 / 180; 200 000 "
+           "random kernels (x4 %d, x3 %d, x2 %d)\n",
+           n4, n3, n2);
 }
 /* (10) f4o_gate_need (hotfix 3): the compiler stack has its block: 8; it has none (E64 pending): 72. The console's
  * numbers: 53.5 MiB free with the block kept opens; 9.8 after E64 has landed opens (it waited for ever at 64); 77.5 with
@@ -517,6 +669,8 @@ int main(void)
     test_build_wait();
     test_model();
     test_tier_w();
+    test_lsfg_guard();
+    test_lsfg_x34();
     test_gate_need();
     test_block();
     test_map();

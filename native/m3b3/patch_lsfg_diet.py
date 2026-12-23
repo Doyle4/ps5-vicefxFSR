@@ -21,6 +21,11 @@ the store as before):
     bool RecordDietGeneration(cmd, n)      -> count n >= 3: gamma, delta and generate for one frame at t = 1/2 into the
                                               store's output [0][0]
 with its own counter (MOTION's Advance / Count are untouched).
+Issue 29 (LSFG x3 / x4): on the store with two / three outputs by generation (CreateStore out_n 2 / 3) every generation
+of 2 and 3 a block has its target too - RecordDietGeneration(cmd, n, gens, g): generation g of gens at t = (g + 1) /
+(gens + 1) into Out(g, 0), one a call (the module moves its raw-view slot from output to output between them), all after
+one RecordDietShared. The chain has the sets, the timestamps and the images for three generations already (Eden's
+LSFG_MAX_GENERATIONS); the generations of a block use the same images one after the other. DietOuts(): the most gens.
 Placement (design 1.1, rung 1): while the module builds the chain, lsfg_alloc_typebits() (the module's, 0 otherwise) is
 non-zero: every image and buffer of lsfg_vk.cpp's makers goes into the blocks the allocator holds already, on that one
 memory type, VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT - as fsr3.inc places FSR3's (F4s). lsfg_alloc_note() counts each
@@ -214,10 +219,13 @@ patch("lsfg_backend.h", [
      "\tu64 DietCount() const { return m_dcount; }\n"
      "\tf32 DietFlowScale() const { return m_dflow; }\n"
      "\tVkExtent2D DietFlowExtent() const;\n"
+     "\t/* the most generated frames a block may carry: the store's outputs by generation, all targeted (0: no chain) */\n"
+     "\tu32 DietOuts() const { return m_douts; }\n"
      "\t/* this block's shared passes (from count 1); the count used + 1 - a generation follows from 3 (count 2) */\n"
      "\tu64 RecordDietShared(VkCommandBuffer cmd);\n"
-     "\t/* the generation of block count n - 1 (n from RecordDietShared, >= 3) into the output [0][0]: t = 1/2 */\n"
-     "\tbool RecordDietGeneration(VkCommandBuffer cmd, u64 n);\n"
+     "\t/* the generation of block count n - 1 (n from RecordDietShared, >= 3): generated frame g of gens, t = (g + 1) /\n"
+     "\t * (gens + 1), into the output [0][g] - one alone: t = 1/2 into [0][0] */\n"
+     "\tbool RecordDietGeneration(VkCommandBuffer cmd, u64 n, u32 gens = 1, u32 g = 0);\n"
      "\tu64 Frames() const { return m_frames; }"),
     ("\tu32 m_ring_n = 3; /* F4q: 1 = the diet store (P only) */\n\tLsfgImage* Frame(u64 count) const;",
      "\tu32 m_ring_n = 3; /* F4q: 1 = the diet store (P only) */\n\tLsfgImage* Frame(u64 count) const;\n"
@@ -225,6 +233,7 @@ patch("lsfg_backend.h", [
      "\tstd::unique_ptr<LsfgShaders> m_dshaders;\n"
      "\tstd::unique_ptr<LsfgChain> m_dchain;\n"
      "\tu64 m_dcount = 0;\n"
+     "\tu32 m_douts = 0;\n"
      "\tf32 m_dflow = 0.0f;"),
 ])
 patch("lsfg_backend.cpp", [
@@ -283,6 +292,14 @@ patch("lsfg_backend.cpp", [
      "\t\tflow_scale, curr);\n"
      "\tif (m_device.Ok())\n"
      "\t\tm_dchain->SetTarget(m_device, 1, 0, 0, out, prev);\n"
+     "\t/* x3 / x4: the targets of a block of `gens` frames, output by generation */\n"
+     "\tu32 outs = 1;\n"
+     "\tfor (u32 gens = 2; gens <= LSFG_MAX_GENERATIONS && OutputView(gens - 1, 0) != VK_NULL_HANDLE; gens++)\n"
+     "\t{\n"
+     "\t\tfor (u32 g = 0; g < gens && m_device.Ok(); g++)\n"
+     "\t\t\tm_dchain->SetTarget(m_device, gens, g, 0, OutputView(g, 0), prev);\n"
+     "\t\touts = gens;\n"
+     "\t}\n"
      "\tif (!m_device.Ok())\n"
      "\t{\n"
      "\t\terror = m_device.error;\n"
@@ -294,6 +311,7 @@ patch("lsfg_backend.cpp", [
      "\t          std::to_string(changed) + \" r8 storage declarations made r32f)\";\n"
      "\tm_dflow = flow_scale;\n"
      "\tm_dcount = 0;\n"
+     "\tm_douts = outs;\n"
      "\treturn true;\n"
      "}\n"
      "\n"
@@ -302,6 +320,7 @@ patch("lsfg_backend.cpp", [
      "\tm_dchain.reset();\n"
      "\tm_dshaders.reset();\n"
      "\tm_dcount = 0;\n"
+     "\tm_douts = 0;\n"
      "\tm_dflow = 0.0f;\n"
      "}\n"
      "\n"
@@ -324,13 +343,14 @@ patch("lsfg_backend.cpp", [
      "\treturn count + 1;\n"
      "}\n"
      "\n"
-     "bool Backend::RecordDietGeneration(VkCommandBuffer cmd, u64 n)\n"
+     "bool Backend::RecordDietGeneration(VkCommandBuffer cmd, u64 n, u32 gens, u32 g)\n"
      "{\n"
-     "\tif (!m_dchain || !m_output || n < GENERATE_FROM + 1)\n"
+     "\tif (!m_dchain || !m_output || n < GENERATE_FROM + 1 || gens < 1 || gens > m_douts || g >= gens)\n"
      "\t\treturn false;\n"
      "\tconst CommandBuffer cmdbuf(cmd);\n"
-     "\tm_dchain->DispatchGeneration(cmdbuf, n - 1, 1, 0, 0, m_output->Handle(), m_output->Extent());\n"
-     "\tm_output->SetLayout(VK_IMAGE_LAYOUT_GENERAL);\n"
+     "\tLsfgImage* const o = const_cast<LsfgImage*>(Out(g, 0));\n"
+     "\tm_dchain->DispatchGeneration(cmdbuf, n - 1, gens, g, 0, o->Handle(), o->Extent());\n"
+     "\to->SetLayout(VK_IMAGE_LAYOUT_GENERAL);\n"
      "\tm_generated++;\n"
      "\treturn true;\n"
      "}\n"

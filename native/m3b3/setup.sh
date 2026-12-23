@@ -119,6 +119,7 @@ cp -r "$M3/vkloader" /tmp/vkloader
 # 4. the module bring-up + allocator override + emutls replacement + version script
 cp "$M3/lsfg_test.cpp" /tmp/lsfg_test.cpp
 cp "$M3/heap.cpp" /tmp/heap.cpp
+cp "$M3/heap_pool.h" /tmp/heap_pool.h                 # issue #12: a Pro's pool slice for the heap (lsfg_test.cpp)
 cp "$M3/emutls_simple.cpp" /tmp/emutls_simple.cpp
 cp "$M3/dispatch_spv.h" /tmp/dispatch_spv.h
 cp "$M3/dispatch_img_spv.h" /tmp/dispatch_img_spv.h   # probes/c0-images (gen_img_spv_h.py)
@@ -214,6 +215,7 @@ fi
 cp "$M3/menu.inc" /tmp/menu.inc           # the in-game menu (included by the inline loop)
 cp "$M3/menu_draw.h" /tmp/menu_draw.h     # its look + compositing (no console code; menu_preview.py runs it on a PC)
 cp "$M3/menu_font.h" /tmp/menu_font.h     # its text (gen_menu_font.py from DejaVu Sans)
+cp "$M3/menu_lang.h" /tmp/menu_lang.h     # the Language row: a language pack's words and glyphs (menu_draw.h; host-tested)
 cp "$M3/menu_key.h" /tmp/menu_key.h       # the Menu button row: the shortcut's values and pad logic (menu_draw.h; host-tested)
 cp "$M3/menu_tr.h" /tmp/menu_tr.h         # the Trainer page's rows (menu_draw.h)
 cp "$M3/menu_tr.inc" /tmp/menu_tr.inc     # its pad and values (menu.inc)
@@ -259,6 +261,15 @@ if [ -n "${TC_TABLE:-}" ] && [ "${TESTER:-0}" = 1 ]; then
 fi
 python3 -I "$M3/gen_tc_table_h.py" "${TC_TABLE:-}" /tmp/tc_table_data.h
 cp "$M3/vt_look.h" /tmp/vt_look.h         # ViceTuner's looks and table builder (menu_lk.h)
+# the game builds known (GB: an address of 01.002.001 -> the running build's). game_build_0103.h: PRIVATE game offsets,
+# without it game_build.h knows 01.002.001 only (a public tree)
+cp "$NATIVE/one/game_build.h" /tmp/game_build.h
+rm -f /tmp/game_build_0103.h
+if [ -f "$NATIVE/one/game_build_0103.h" ]; then cp "$NATIVE/one/game_build_0103.h" /tmp/game_build_0103.h; fi
+# the timecycle data's shape and variable numbers in the running build; game_tc_0103.h: PRIVATE, as game_build_0103.h
+cp "$NATIVE/one/tc_layout.h" /tmp/tc_layout.h
+rm -f /tmp/game_tc_0103.h
+if [ -f "$NATIVE/one/game_tc_0103.h" ]; then cp "$NATIVE/one/game_tc_0103.h" /tmp/game_tc_0103.h; fi
 cp "$NATIVE/one/look_rows.h" /tmp/look_rows.h # the look tick's site and handshake, shared with the payload
 cp "$NATIVE/one/trainer_rows.h" /tmp/trainer_rows.h   # the Trainer's addresses and ids, shared with the payload
 cp "$NATIVE/one/trainer_holds.h" /tmp/trainer_holds.h # round 2: the holds planner (menu_tr.h, trainer.inc; host-tested)

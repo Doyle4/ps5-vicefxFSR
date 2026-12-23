@@ -1,4 +1,4 @@
-/* wl_subject.h - PRIVATE: the game's own offsets (01.002.001). Never in a public cut, a release, a post or an issue.
+/* wl_subject.h - PRIVATE: the game's own offsets (01.002.001; the other builds by game_build.h). Never in a public cut, a release, a post or an issue.
  *
  * How far the player's character is from the camera, metres along the camera's front axis, for the depth of field's
  * focus THE CHARACTER (the lighting handoff 1217's add-2: the PC reads the same at its camera handoff). Nothing is
@@ -19,6 +19,12 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+/* the addresses below are 01.002.001's: GB(x) is x in the running build (flat beside this one where the module is built) */
+#if __has_include("../../one/game_build.h")
+#include "../../one/game_build.h"
+#else
+#include "game_build.h"
+#endif
 
 #define WLS_VA_FRAMES 0xdcc8350ull /* the published camera frames, WLS_NFRAMES x WLS_FRAME_BYTES */
 #define WLS_FRAME_BYTES 0x730u
@@ -111,9 +117,9 @@ template <class RD> static inline bool wls_planes(uint64_t base, RD rd, float pl
 {
     int32_t slot = -1;
     float p[2] = {0.0f, 0.0f};
-    if (!rd(base + WLS_VA_SLOT, &slot, 4) || slot < 0 || slot >= WLS_NFRAMES)
+    if (!rd(base + GB(WLS_VA_SLOT), &slot, 4) || slot < 0 || slot >= WLS_NFRAMES)
         return false;
-    if (!rd(base + WLS_VA_FRAMES + (uint64_t)slot * WLS_FRAME_BYTES + WLS_F_PLANES, p, sizeof p))
+    if (!rd(base + GB(WLS_VA_FRAMES) + (uint64_t)slot * WLS_FRAME_BYTES + WLS_F_PLANES, p, sizeof p))
         return false;
     if (!(isfinite(p[0]) && isfinite(p[1]) && p[0] >= WLS_NEAR_MIN && p[0] <= WLS_NEAR_MAX && p[1] > 10.0f * p[0] &&
           p[1] < 1e7f))
@@ -136,9 +142,9 @@ template <class RD> static inline int wls_fov(uint64_t base, RD rd, float out[3]
 {
     int32_t slot = -1;
     float w[8];
-    if (!rd(base + WLS_VA_SLOT, &slot, 4) || slot < 0 || slot >= WLS_NFRAMES)
+    if (!rd(base + GB(WLS_VA_SLOT), &slot, 4) || slot < 0 || slot >= WLS_NFRAMES)
         return WLS_FOV_SLOT;
-    if (!rd(base + WLS_VA_FRAMES + (uint64_t)slot * WLS_FRAME_BYTES + WLS_F_FOV, w, sizeof w))
+    if (!rd(base + GB(WLS_VA_FRAMES) + (uint64_t)slot * WLS_FRAME_BYTES + WLS_F_FOV, w, sizeof w))
         return WLS_FOV_READ;
     const float deg = w[0], tx = w[6], ty = w[7];
     if (!isfinite(deg) || !isfinite(tx) || !isfinite(ty))
@@ -168,15 +174,15 @@ template <class RD> static inline float wls_metres(uint64_t base, RD rd, wls_see
     memset(s, 0, sizeof *s);
     s->slot = -1;
     int32_t slot = -1;
-    if (!rd(base + WLS_VA_SLOT, &slot, 4) || slot < 0 || slot >= WLS_NFRAMES)
+    if (!rd(base + GB(WLS_VA_SLOT), &slot, 4) || slot < 0 || slot >= WLS_NFRAMES)
         return *why = WLS_NO_SLOT, 0.0f;
     s->slot = slot;
-    const uint64_t fr = base + WLS_VA_FRAMES + (uint64_t)slot * WLS_FRAME_BYTES;
+    const uint64_t fr = base + GB(WLS_VA_FRAMES) + (uint64_t)slot * WLS_FRAME_BYTES;
     if (!rd(fr + WLS_F_ROWS, s->rows, sizeof s->rows) || !rd(fr + WLS_F_PLANES, s->planes, sizeof s->planes))
         return *why = WLS_NO_FRAME, 0.0f;
     uint64_t ped = 0;
     uint8_t pb[WLS_P_BYTES];
-    if (!rd(base + WLS_VA_PLAYER, &ped, 8) || !wls_ptr_sane(ped) || !rd(ped, pb, sizeof pb))
+    if (!rd(base + GB(WLS_VA_PLAYER), &ped, 8) || !wls_ptr_sane(ped) || !rd(ped, pb, sizeof pb))
         return *why = WLS_NO_PLAYER, 0.0f;
     s->ped = ped;
     s->kind = pb[WLS_P_KIND];
@@ -213,6 +219,18 @@ static const wls_mark WLS_MARKS[4] = {
 template <class RD> static inline int wls_marks_ok(uint64_t base, RD rd)
 {
     int ok = 0;
+#if GB_HAVE_0103
+    if (g_gb == GB_0103)
+    {
+        for (const gb_mark &m : GB_0103_MARKS)
+        {
+            uint8_t t[16];
+            if (rd(base + m.va, t, sizeof t) && memcmp(t, m.b, sizeof t) == 0)
+                ok++;
+        }
+        return ok;
+    }
+#endif
     for (const wls_mark &m : WLS_MARKS)
     {
         uint8_t t[16];
@@ -232,7 +250,8 @@ template <class RD, class SAY> static inline int wls_probe(uint64_t base, RD rd,
     wls_seen s;
     int why = 0;
     const float m = wls_metres(base, rd, &s, &why);
-    say("dof probe: eboot " WLS_EBOOT "; build marks %d of %d\n", wls_marks_ok(base, rd), WLS_NMARKS);
+    say("dof probe: eboot %s; build marks %d of %d\n", g_gb == GB_0102 ? WLS_EBOOT : gb_version(), wls_marks_ok(base, rd),
+        WLS_NMARKS);
     say("dof probe: slot %d, the distance %.3f m (%s), front %srow %d\n", s.slot, (double)m, WLS_WHY[why],
         WLS_FRONT_SIGN < 0.0f ? "-" : "", WLS_FRONT_ROW);
     for (int r = 0; r < 4; r++)
@@ -307,7 +326,7 @@ template <class RD> static inline size_t wls_cine_sample(uint64_t base, RD rd, u
     add(snprintf(out, cap, "cine t=%u.%u s: slot %d, near %.5g, far %.7g, the character %.3f m (%s)\n", t_ds / 10u,
                  t_ds % 10u, s.slot, (double)s.planes[0], (double)s.planes[1], (double)m, WLS_WHY[why]));
     uint32_t w[WLS_CINE_WORDS];
-    if (s.slot < 0 || !rd(base + WLS_VA_FRAMES + (uint64_t)s.slot * WLS_FRAME_BYTES, w, sizeof w))
+    if (s.slot < 0 || !rd(base + GB(WLS_VA_FRAMES) + (uint64_t)s.slot * WLS_FRAME_BYTES, w, sizeof w))
     {
         add(snprintf(out + n, cap - n, "  (no frame)\n"));
         return n;

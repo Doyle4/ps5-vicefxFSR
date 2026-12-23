@@ -51,7 +51,7 @@ static int tr_anchor(pid_t pid, uintptr_t base, uint32_t va, const uint8_t *want
                      const char *name, uint32_t *fail) {
     uint8_t cur[32], patch[32];
     char hex[128];
-    if (rd(pid, base + va, cur, len) != 0) {
+    if (rd(pid, base + GB(va), cur, len) != 0) {
         out("trainer: %s at %#x could not be read: no script tick\n", name, va);
         *fail = TR_FAIL_BYTES;
         return 0;
@@ -61,7 +61,7 @@ static int tr_anchor(pid_t pid, uintptr_t base, uint32_t va, const uint8_t *want
         out("trainer: %s already jumps to this module's tick (loaded before): left as it is\n", name);
         return 1;
     }
-    if (memcmp(cur, want, len) != 0) {
+    if (!gb_same(cur, va, want, (uint32_t)len)) {
         tr_hex(hex, sizeof(hex), cur, len);
         const int ours = cur[0] == 0x49 && cur[1] == 0xBB;
         out("trainer: %s entry is %s (%s): no script tick\n", name,
@@ -70,7 +70,7 @@ static int tr_anchor(pid_t pid, uintptr_t base, uint32_t va, const uint8_t *want
         return 0;
     }
     out("trainer: %s entry matches (%u bytes)\n", name, (unsigned)len);
-    const int w = tr_write3(pid, base + va, cur, patch, len);
+    const int w = tr_write3(pid, base + GB(va), cur, patch, len);
     if (w != 0) {
         out("trainer: the write into %s failed at step %d (the original bytes put back): no script tick\n", name,
             w == -1 ? 1 : 2);
@@ -78,7 +78,7 @@ static int tr_anchor(pid_t pid, uintptr_t base, uint32_t va, const uint8_t *want
         return 0;
     }
     uint8_t back[32];
-    if (rd(pid, base + va, back, len) == 0 && !memcmp(back, patch, len)) {
+    if (rd(pid, base + GB(va), back, len) == 0 && !memcmp(back, patch, len)) {
         out("trainer: detour in (3 steps; the entry spun %u ms)\n", g_tr_spin_ms);
         return 1;
     }
@@ -139,7 +139,7 @@ static void trainer_install(pid_t pid, uintptr_t base) {
     for (int k = 0; k < TR_N_COUNT; k++) {
         const struct tr_native *n = &TR_NATIVES[k];
         int at = -1, c = 0;
-        if (rd(pid, base + n->va, win, sizeof(win)) == 0)
+        if (rd(pid, base + GB(n->va), win, sizeof(win)) == 0)
             c = tr_find_id(win, sizeof(win), n->id, &at);
         count[k] = (uint8_t)(c > 2 ? 2 : c);
         if (c == 1) {
@@ -168,7 +168,7 @@ static void trainer_install(pid_t pid, uintptr_t base) {
             uint8_t b[32];
             char hex[128];
             memset(b, 0, sizeof(b));
-            if (rd(pid, base + S[k].va, b, S[k].len) != 0 || memcmp(b, S[k].want, S[k].len) != 0) {
+            if (rd(pid, base + GB(S[k].va), b, S[k].len) != 0 || !gb_same(b, S[k].va, S[k].want, S[k].len)) {
                 tr_hex(hex, sizeof(hex), b, S[k].len);
                 out("trainer: %s at %#x is not the expected bytes (%s): the Season row stays greyed\n", S[k].name,
                     S[k].va, hex);
@@ -195,7 +195,7 @@ static void trainer_install(pid_t pid, uintptr_t base) {
             uint8_t b[32];
             char hex[128];
             memset(b, 0, sizeof(b));
-            if (rd(pid, base + S[k].va, b, S[k].len) != 0 || memcmp(b, S[k].want, S[k].len) != 0) {
+            if (rd(pid, base + GB(S[k].va), b, S[k].len) != 0 || !gb_same(b, S[k].va, S[k].want, S[k].len)) {
                 tr_hex(hex, sizeof(hex), b, S[k].len);
                 out("trainer: %s at %#x is not the expected bytes (%s): the Spawn row stays greyed\n", S[k].name,
                     S[k].va, hex);
@@ -239,7 +239,7 @@ static void tr_put_jump(void) {
         /* anchor B: GET_GAME_TIMER replaced whole; its own id must be where it was measured */
         uint8_t w[0x40];
         int at = -1;
-        const int c = rd(pid, base + TR_VA_GGT, w, sizeof(w)) == 0 ? tr_find_id(w, sizeof(w), TR_GGT_ID, &at) : 0;
+        const int c = rd(pid, base + GB(TR_VA_GGT), w, sizeof(w)) == 0 ? tr_find_id(w, sizeof(w), TR_GGT_ID, &at) : 0;
         if (c != 1 || at != 0x1a) {
             out("trainer: GET_GAME_TIMER at %#x does not carry its id at +0x1a: no script tick\n", TR_VA_GGT);
             fail = TR_FAIL_BYTES;
