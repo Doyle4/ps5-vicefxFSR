@@ -39,7 +39,7 @@
   <h1>Hướng dẫn sử dụng</h1>
   <div class="sub">Upscale FSR4-SOLIZ, frame generation, film, ống kính và xoá phông cho GTA VI trên PS5 và PS5 Pro</div>
   <img src="../readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI ban đêm trên PS5 thường với ViceFX 1.0.0: xoá phông có bokeh theo ống kính và vệt lens flare">
-  <div class="meta">Phiên bản 1.1.0 (release <code>v1.1.0</code>) · 23 tháng 12 năm 2026 ·
+  <div class="meta">Phiên bản 1.1.2 (release <code>v1.1.2</code>) · 24 tháng 12 năm 2026 ·
     số liệu đo trên PS5 thường, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
@@ -55,7 +55,7 @@
 
 <h2>2. Cài đặt và cập nhật</h2>
 <ol>
-  <li>Tải <code>ps5-vicefx-1.1.0.elf</code> từ mục releases của fork này
+  <li>Tải <code>ps5-vicefx-1.1.2.elf</code> từ mục releases của fork này
     (<code>github.com/windystrife/ps5-vicefx/releases</code>), hoặc thêm nguồn PS5 Payload Manager
     <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
     Source) rồi cài <b>ViceFX for GTA VI</b> từ đó.</li>
@@ -69,7 +69,8 @@
 </ol>
 <p><b>Cập nhật:</b> gửi file mới thay cho file cũ (chỉ giữ một mục payload frame-gen). Cài đặt, preset
   và các bản vá XML được giữ nguyên.</p>
-<div class="note"><b>1.1.0 (23 tháng 12 năm 2026)</b> thêm game bản 01.003.001, LSFG x3 / x4 và dòng Language. Nếu bạn đang dùng
+<div class="note"><b>1.1.2 (24 tháng 12 năm 2026)</b>: VI-Patch và dòng Wanted level của Trainer chạy được cả trên game bản 01.003.001.
+  Bản 1.1.0 đã thêm game bản đó, LSFG x3 / x4 và dòng Language. Nếu bạn đang dùng
   file 1.0.0 đầu tiên (20/12/2026): sau khi cập nhật, mọi hiệu ứng film và ống kính tự
   <b>TẮT</b> một lần (film, grain, halation, bloom, streak, mist, ống kính, xoá phông, hiệu ứng ống kính; lựa chọn cũ vẫn được
   nhớ, bật lại trong menu) và ánh sáng <b>WINDY NATURAL</b> được bật: render 1080p → 4K chạy khoảng 33 fps trên PS5 thường.
@@ -261,7 +262,7 @@
 <ul>
   <li><b>Lấy file:</b> <code>PPSA38500.xml</code> của VI-Patch từ github.com/ZiZc3/VI-Patch (bản release hoặc <code>src/</code>). Đặt nó ở
     <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), mở game, rồi vào Game patches › VI-Patch &amp; XML patches › VI-Patch.
-    File phải làm cho đúng phiên bản game đang chạy: 1.9.5 là cho 01.002.001, còn trên 01.003.001 các mục của nó để tắt.</li>
+    File cho 01.002.001 (1.9.5) chạy được cả trên 01.003.001; ở đó Weather fix, No clothing và Uncensored để tắt.</li>
   <li>Lựa chọn áp dụng ở <b>lần mở game sau</b> và vẫn giữ khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn vừa đổi được
     chạy thử một lần: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (<code>Held</code>).</li>
   <li>Trang còn có <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) và <b>Code room</b>

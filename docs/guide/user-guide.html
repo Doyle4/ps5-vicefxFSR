@@ -39,7 +39,7 @@
   <h1>User guide</h1>
   <div class="sub">FSR4-SOLIZ upscaling, frame generation, film, lens and depth of field for GTA VI on PS5 and PS5 Pro</div>
   <img src="../readme/fsr4/v100-night-dof-flare-1440-4k.jpg" alt="GTA VI at night on a base PS5 with ViceFX 1.0.0: depth of field with lens bokeh and lens-flare streaks">
-  <div class="meta">Version 1.1.0 (release <code>v1.1.0</code>) · 23 December 2026 ·
+  <div class="meta">Version 1.1.2 (release <code>v1.1.2</code>) · 24 December 2026 ·
     numbers measured on a base PS5, firmware 10.40, GTA VI 01.002.001</div>
 </section>
 
@@ -55,7 +55,7 @@
 
 <h2>2. Install and update</h2>
 <ol>
-  <li>Download <code>ps5-vicefx-1.1.0.elf</code> from this fork's releases
+  <li>Download <code>ps5-vicefx-1.1.2.elf</code> from this fork's releases
     (<code>github.com/windystrife/ps5-vicefx/releases</code>), or add the PS5 Payload Manager source
     <code>https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json</code> (Settings › Manage Sources › Add
     Source) and install <b>ViceFX for GTA VI</b> from there.</li>
@@ -69,7 +69,8 @@
 </ol>
 <p><b>Updating:</b> send the new file in place of the old one (keep only one frame-gen payload entry). Settings, presets
   and XML patches are kept.</p>
-<div class="note"><b>1.1.0 (23 December 2026)</b> adds game version 01.003.001, LSFG x3 / x4 and a Language row. Coming from the
+<div class="note"><b>1.1.2 (24 December 2026)</b>: VI-Patch and the Trainer's Wanted level work on game version 01.003.001 too.
+  1.1.0 added that game version, LSFG x3 / x4 and a Language row. Coming from the
   first 1.0.0 file (20 December 2026): after the update every film and lens
   effect starts <b>OFF</b> once (film, grain, halation, bloom, streak, mist, lens, depth of field, lens effects; your picks are
   kept, turn them back on in the menu) and <b>WINDY NATURAL</b> lighting starts ON: render 1080p → 4K runs about 33 fps on a base
@@ -262,7 +263,7 @@
 <ul>
   <li><b>Get it:</b> VI-Patch's <code>PPSA38500.xml</code> from github.com/ZiZc3/VI-Patch (a release or <code>src/</code>). Put it at
     <code>/data/viceFx/ps5-fg-patches/VI-Patch.xml</code> (FTP), launch, then open Game patches › VI-Patch &amp; XML patches › VI-Patch.
-    The file must be made for the game version that runs: 1.9.5 is for 01.002.001, and on 01.003.001 its entries stay off.</li>
+    The file for 01.002.001 (1.9.5) works on 01.003.001 too; Weather fix, No clothing and Uncensored stay off there.</li>
   <li>Picks apply at the <b>next launch</b> and stay when you replace the file with a newer VI-Patch. A changed pick is tried for
     one launch: if the game does not get to the world with it, the next launch leaves it off (<code>Held</code>).</li>
   <li>The page also has <b>Built in (11)</b>, <b>Untested entries</b> (<code>HIDE</code> / <code>SHOW</code>) and <b>Code room</b>

@@ -49,6 +49,9 @@ jobs:
       - name: Players' XML patches host test
         run: bash native/one/tests/run_user_patches_test.sh
 
+      - name: VI-Patch file of another game version host test (moved in memory; the tool that makes its table)
+        run: bash native/one/tests/run_vp_translate_test.sh
+
       - name: Game patch table host test (Field of view group, Quality / LOD lock tables, lengths, overlaps)
         run: bash native/one/tests/run_game_patches_test.sh
 

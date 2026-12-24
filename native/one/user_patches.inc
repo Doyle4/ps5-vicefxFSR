@@ -36,6 +36,7 @@
 #define UP_APPVER gb_version()  /* the running build (gb_pick, before up_load) */
 #define XP_PSP_APPVER UP_APPVER /* xml_patches.h: the AppVer item the PS Patch System matches on this build */
 #include "xml_patches.h"
+#include "vp_translate.h" /* VI-Patch's file for 01.002.001 moved to the running build */
 #include "seriess_build.h" /* the Series S words (SS_RNG_V2 / V3) and ss_words_hit_rng (up_words_hit) */
 #include "ssk_build.h"     /* SSK_KEYHIT */
 #include "vipatch_rows.h"  /* VI-Patch's entries: slots, names, families, flags */
@@ -411,19 +412,21 @@ static int up_ss_hit(const char *b, const struct xp_entry *e) {
     return 0;
 }
 
-static void up_load_file(const char *path, const char *shown) {
+/* defer: a file that would have entries moved from another build (vp_translate.h) is not taken yet, 1 = come back. The
+ * files made for the running build go first: where both have an entry, theirs is the one listed */
+static int up_load_file(const char *path, const char *shown, int defer) {
     if (up_nfiles >= UP_MAX_FILES) {
         out("your patches: more than %d files, %s not read\n", UP_MAX_FILES, shown);
-        return;
+        return 0;
     }
     const int fd = open(path, O_RDONLY);
     if (fd < 0)
-        return;
+        return 0;
     const off_t size = lseek(fd, 0, SEEK_END);
     if (size <= 0 || (uint64_t)size > UP_MAX_BYTES || lseek(fd, 0, SEEK_SET) != 0) {
         out("your patches: %s is %s - not read\n", shown, size <= 0 ? "empty" : "over 1 MiB");
         close(fd);
-        return;
+        return 0;
     }
     char *b = (char *)malloc((size_t)size + 1);
     size_t got = 0;
@@ -437,14 +440,34 @@ static void up_load_file(const char *path, const char *shown) {
     if (!b || got != (size_t)size) {
         out("your patches: could not read %s\n", shown);
         free(b);
-        return;
+        return 0;
     }
     b[got] = 0;
-    const int t = xp_title_ok(b, got, gb_title());
+    int t = xp_title_ok(b, got, gb_title()), moved = 0;
+    /* VI-Patch's file for 01.002.001 on another build: its entries moved here (vp_translate.h). In a file for the
+     * game's other title id only those count. A file that has entries for this build already is left as it is */
+    const int psp = strcmp(shown, UP_PSP_SHOWN) == 0;
+    int other = 0;
+    for (int i = 0; i < GB_NTITLES && t == 0 && !other; i++)
+        other = xp_title_ok(b, got, GB_TITLES[i]) == 1;
+    if ((t != 0 || other) && !strstr(b, UP_APPVER)) {
+        size_t n = 0;
+        char *m = vt_file(b, got, UP_APPVER, t == 0, &n, &moved);
+        if (m) {
+            free(b);
+            if (defer) {
+                free(m);
+                return 1;
+            }
+            b = m, got = n, t = 1;
+            out("your patches: %s: %d entr%s made for " VT_FROM " moved to %s\n", shown, moved,
+                moved == 1 ? "y" : "ies", UP_APPVER);
+        }
+    }
     if (t == 0) {
         out("your patches: %s is for other games (no %s in its TitleID list) - skipped\n", shown, gb_title());
         free(b);
-        return;
+        return 0;
     }
     const int f = up_nfiles++;
     snprintf(up_files[f].name, sizeof(up_files[f].name), "%s", shown);
@@ -460,6 +483,8 @@ static void up_load_file(const char *path, const char *shown) {
             dup++;
             continue;
         }
+        if (moved && psp && strcmp(u->e.appver, UP_APPVER) == 0)
+            u->e.psp_ver_ok = 0; /* in the file it is for the other build: the PS Patch System does not write it */
         u->file = f;
         u->slot[0] = 0, u->vpf = 0, u->bi = -1, u->vp_new = 0, u->vp_was = 0; /* up_vp_detect fills them */
         const struct xp_entry *e = &u->e;
@@ -492,6 +517,7 @@ static void up_load_file(const char *path, const char *shown) {
     }
     out("your patches: %s: %d entr%s%s%s\n", shown, listed, listed == 1 ? "y" : "ies",
         dup ? " (some also in another file, listed once)" : "", up_n >= UP_MAX ? " (the list is full)" : "");
+    return 0;
 }
 
 /* ---- VI-Patch's page (vipatch_rows.h; THIET-KE-VIPATCH-MENU.md 1.4, 4.3, 4.4) ---- */
@@ -748,7 +774,7 @@ static void up_load(void) {
         free(up_files[f].buf);
     up_nfiles = up_n = up_want = 0;
     up_pad_snap_ok = 0; /* a new game process: its padding is read again (patches.inc) */
-    up_load_file(UP_PSP_XML, UP_PSP_SHOWN);
+    up_load_file(UP_PSP_XML, UP_PSP_SHOWN, 0);
     up_psp_settings_load();
     if (up_nfiles) { /* the PS Patch System's file was read: which of its entries it writes itself at this launch */
         char names[320] = "";
@@ -781,11 +807,14 @@ static void up_load(void) {
         closedir(d);
     }
     qsort(names, (size_t)nn, sizeof(names[0]), up_cmp);
-    for (int i = 0; i < nn; i++) {
+    int later[UP_MAX_FILES], nl = 0;
+    for (int i = 0; i < nn + nl; i++) { /* in name order, then the ones put off */
+        const char *name = names[i < nn ? i : later[i - nn]];
         char p[640], shown[96];
-        snprintf(p, sizeof(p), "%s/%s", UP_DIR, names[i]);
-        snprintf(shown, sizeof(shown), "ps5-fg-patches/%s", names[i]);
-        up_load_file(p, shown);
+        snprintf(p, sizeof(p), "%s/%s", UP_DIR, name);
+        snprintf(shown, sizeof(shown), "ps5-fg-patches/%s", name);
+        if (up_load_file(p, shown, i < nn) && i < nn)
+            later[nl++] = i;
     }
     up_vp_detect();
     if (!up_nfiles)

@@ -381,7 +381,8 @@ static const struct tr_native TR_NATIVES[TR_N_COUNT] = {
  * so a native that is not found greys only the rows that call it */
 #define TR_NEED_GOD (TR_NEED_GATE | TR_BIT(TR_N_SET_ENTITY_INVINCIBLE) | TR_BIT(TR_N_DOES_ENTITY_EXIST))
 #define TR_NEED_NOWANTED (TR_NEED_GATE | TR_BIT(TR_N_CLEAR_PLAYER_WANTED_LEVEL) | TR_BIT(TR_N_SET_MAX_WANTED_LEVEL) |    \
-                          TR_BIT(TR_N_GET_MAX_WANTED_LEVEL) | TR_BIT(TR_N_GET_PLAYER_WANTED_LEVEL))
+                          TR_BIT(TR_N_GET_MAX_WANTED_LEVEL) | TR_BIT(TR_N_GET_PLAYER_WANTED_LEVEL) |                    \
+                          TR_BIT(TR_N_RAISE_PLAYER_WANTED_LEVEL))
 #define TR_NEED_WANTED (TR_NEED_GATE | TR_BIT(TR_N_CLEAR_PLAYER_WANTED_LEVEL) | TR_BIT(TR_N_GET_PLAYER_WANTED_LEVEL) |    \
                         TR_BIT(TR_N_RAISE_PLAYER_WANTED_LEVEL))
 #define TR_NEED_HEAL (TR_NEED_GATE | TR_BIT(TR_N_GET_ENTITY_HEALTH) | TR_BIT(TR_N_SET_ENTITY_HEALTH) |                    \

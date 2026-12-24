@@ -33,8 +33,8 @@ enum {
 /* the most calls one tick can plan (rule 6). The worst tick: Run speed, Slow motion and both densities (8 calls), God
  * mode, Invisible, Infinite ammo, No ragdoll and Seatbelt moving to a new ped with the old one undone (10), Ignored by
  * doing the same (4), Vehicle god mode and Top speed moving to a new vehicle with the old one undone (8 + 2), Never
- * wanted and Infinite stamina switching on (3): 35; host test H8. Super jump's one call needs the player on foot, where
- * the vehicle holds plan at most their 5 undo calls: 31 then */
+ * wanted and Infinite stamina switching on (4): 36; host test H8. Super jump's one call needs the player on foot, where
+ * the vehicle holds plan at most their 5 undo calls: 32 then */
 #define TR_HOLD_CALLS_MAX 48
 #define TR_HOLD_PERIOD 32u                    /* an interval hold writes once every 32 passing ticks ... */
 #define TR_HOLD_PHASE(h) (((h) * 3u) % 32u)   /* ... on its own one of them */
@@ -337,9 +337,13 @@ static inline int tr_holds_plan(struct tr_hstate *st, const struct tr_hwant *w, 
                     s.max_wanted = m >= 1 && m <= 6 ? m : 5;
                 }
                 if (edge || due) {
-                    tr_hp_one(&p, TR_N_SET_MAX_WANTED_LEVEL, 0u);
-                    if (cx->wanted > 0)
+                    /* the Wanted level row's two calls for 0 (tr_plan_wanted), before the maximum; switching on always
+                     * makes them: GET_PLAYER_WANTED_LEVEL read 0 with stars on the HUD (12-24) */
+                    if (edge || cx->wanted > 0) {
                         tr_hp_call(&p, TR_N_CLEAR_PLAYER_WANTED_LEVEL, cx->ped, 2);
+                        tr_hp_ent(&p, TR_N_RAISE_PLAYER_WANTED_LEVEL, cx->ped, 0u);
+                    }
+                    tr_hp_one(&p, TR_N_SET_MAX_WANTED_LEVEL, 0u);
                 }
             } else if (s.applied[h]) {
                 tr_hp_one(&p, TR_N_SET_MAX_WANTED_LEVEL, (uint64_t)(uint32_t)(s.max_wanted ? s.max_wanted : 5));
@@ -441,14 +445,16 @@ static inline int tr_plan_heal(const uint64_t ped[2], int32_t max, int32_t cur, 
     }
     return tr_plan_end(&p);
 }
-/* Wanted level n (0..5): CLEAR_PLAYER_WANTED_LEVEL(ped), then for n > 0 VI_RAISE_PLAYER_WANTED_LEVEL(ped, n) */
+/* Wanted level n (0..5): CLEAR_PLAYER_WANTED_LEVEL(ped), then VI_RAISE_PLAYER_WANTED_LEVEL(ped, n), for 0 too: the game's
+ * own setter behind it has a branch for 0 that ends the search. Console, 01.003.001, 12-24: the first alone left three
+ * stars three; SET_MAX_WANTED_LEVEL(0) and the second ended the search but left the stars, red; both took five stars off
+ * the HUD within a second */
 static inline int tr_plan_wanted(const uint64_t ped[2], int n, struct tr_call *out, int cap)
 {
     struct tr_hplan p = {out, cap, 0};
     if (tr_ent_set(ped) && n >= 0 && n <= TR_WANTED_MAX) {
         tr_hp_call(&p, TR_N_CLEAR_PLAYER_WANTED_LEVEL, ped, 2);
-        if (n > 0)
-            tr_hp_ent(&p, TR_N_RAISE_PLAYER_WANTED_LEVEL, ped, (uint32_t)n);
+        tr_hp_ent(&p, TR_N_RAISE_PLAYER_WANTED_LEVEL, ped, (uint32_t)n);
     }
     return tr_plan_end(&p);
 }

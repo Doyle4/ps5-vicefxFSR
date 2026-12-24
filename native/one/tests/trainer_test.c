@@ -269,7 +269,7 @@ static void test_ids(void) {
               "need mask %zu: only the table's natives, with the gate", k);
     /* the design's "Needs" column (2.3) */
     CHECK(TR_NEED_GOD == (TR_NEED_GATE | TR_BIT(14) | TR_BIT(18)) &&
-              TR_NEED_NOWANTED == (TR_NEED_GATE | TR_BIT(19) | TR_BIT(20) | TR_BIT(21) | TR_BIT(22)) &&
+              TR_NEED_NOWANTED == (TR_NEED_GATE | TR_BIT(19) | TR_BIT(20) | TR_BIT(21) | TR_BIT(22) | TR_BIT(23)) &&
               TR_NEED_WANTED == (TR_NEED_GATE | TR_BIT(19) | TR_BIT(22) | TR_BIT(23)) &&
               TR_NEED_HEAL == (TR_NEED_GATE | TR_BIT(15) | TR_BIT(16) | TR_BIT(17)) &&
               TR_NEED_STAMINA == (TR_NEED_GATE | TR_BIT(24) | TR_BIT(25)) && TR_NEED_RUN == (TR_NEED_GATE | TR_BIT(26)) &&
@@ -691,6 +691,7 @@ static void xset(struct xc *x, int n, int k, uint64_t a0, uint64_t a1, uint64_t 
     x->n = n, x->k = k, x->a[0] = a0, x->a[1] = a1, x->a[2] = a2;
 }
 /* 2.3's on calls of hold h at value v, written out from the design's table */
+static int g_due; /* 1: the hold's own phase, not its switching on (Never wanted plans less then) */
 static int x_on(int h, int v, const struct tr_hctx *c, struct xc *x) {
     const uint64_t p0 = c->ped[0], p1 = c->ped[1], v0 = c->veh[0], v1 = c->veh[1];
     const float run[4] = {1.0f, 1.05f, 1.10f, 1.15f}, slow[5] = {1.0f, 0.75f, 0.50f, 0.25f, 0.10f},
@@ -698,9 +699,14 @@ static int x_on(int h, int v, const struct tr_hctx *c, struct xc *x) {
     switch (h) {
     case TR_H_GOD: xset(&x[0], TR_N_SET_ENTITY_INVINCIBLE, 3, p0, p1, 1); return 1;
     case TR_H_NOWANTED:
-        xset(&x[0], TR_N_SET_MAX_WANTED_LEVEL, 1, 0, 0, 0);
-        xset(&x[1], TR_N_CLEAR_PLAYER_WANTED_LEVEL, 2, p0, p1, 0);
-        return c->wanted > 0 ? 2 : 1;
+        if (g_due && c->wanted <= 0) {
+            xset(&x[0], TR_N_SET_MAX_WANTED_LEVEL, 1, 0, 0, 0);
+            return 1;
+        }
+        xset(&x[0], TR_N_CLEAR_PLAYER_WANTED_LEVEL, 2, p0, p1, 0);
+        xset(&x[1], TR_N_RAISE_PLAYER_WANTED_LEVEL, 3, p0, p1, 0);
+        xset(&x[2], TR_N_SET_MAX_WANTED_LEVEL, 1, 0, 0, 0);
+        return 3;
     case TR_H_STAMINA: xset(&x[0], TR_N_RESTORE_PED_STAMINA, 3, p0, p1, tf(c->max_stamina)); return c->max_stamina > 0;
     case TR_H_RUN: xset(&x[0], TR_N_SET_PED_MOVE_RATE_OVERRIDE, 3, p0, p1, tf(run[v])); return 1;
     case TR_H_INVIS: xset(&x[0], TR_N_SET_ENTITY_VISIBLE, 3, p0, p1, 0); return 1;
@@ -1055,7 +1061,8 @@ static void test_holds(void) {
                   TR_NATIVES[k].name, g_why);
         }
     }
-    /* H7: Never wanted remembers the maximum it found (1..6, else 5), puts it back, clears only a level above 0 */
+    /* H7: Never wanted remembers the maximum it found (1..6, else 5), puts it back; sets level 0 when switched on, later only
+     * over a level above 0 */
     {
         static const int32_t found[8] = {0, 9, -1, 3, 1, 6, 7, 5}, kept[8] = {5, 5, 5, 3, 1, 6, 5, 5};
         for (int i = 0; i < 8; i++) {
@@ -1075,7 +1082,8 @@ static void test_holds(void) {
             r = cx, r.in_veh = -1;
             CHECK(tr_holds_reads(&st, &w, &r) == TR_Q_WANTED, "H7: its phase reads the level only");
             n = htick(&st, &w, &cx, 0, c, &ev);
-            CHECK(calls_eq(c, n, x, m) && st.max_wanted == kept[i], "H7: its phase: %s", g_why);
+            g_due = 1, m = x_on(TR_H_NOWANTED, 1, &cx, x), g_due = 0;
+            CHECK(m == (i & 1 ? 1 : 3) && calls_eq(c, n, x, m) && st.max_wanted == kept[i], "H7: its phase: %s", g_why);
             w.v[TR_H_NOWANTED] = 0;
             n = htick(&st, &w, &cx, 0, c, &ev);
             m = x_off(TR_H_NOWANTED, HP1, NULL, kept[i], x);
@@ -1104,13 +1112,13 @@ static void test_holds(void) {
               "H8: the worst tick's reads (%#x, %#x)", q1, q);
         keep = st;
         int n = tr_holds_plan(&st, &w, &b, q, c, TR_HOLD_CALLS_MAX, &ev);
-        CHECK(n == 35 && n <= TR_HOLD_CALLS_MAX, "H8: the worst tick plans 35 calls, at most %d (%d)", TR_HOLD_CALLS_MAX, n);
+        CHECK(n == 36 && n <= TR_HOLD_CALLS_MAX, "H8: the worst tick plans 36 calls, at most %d (%d)", TR_HOLD_CALLS_MAX, n);
         st = keep;
-        n = tr_holds_plan(&st, &w, &b, q, c, 34, &ev);
+        n = tr_holds_plan(&st, &w, &b, q, c, 35, &ev);
         CHECK(n == -1 && !memcmp(&st, &keep, sizeof(st)) && !ev.changed && !ev.moved,
               "H8: one call short of room: -1, nothing changed, nothing reported");
-        n = tr_holds_plan(&st, &w, &b, q, c, 35, &ev);
-        CHECK(n == 35 && memcmp(&st, &keep, sizeof(st)), "H8: room for exactly 35: planned");
+        n = tr_holds_plan(&st, &w, &b, q, c, 36, &ev);
+        CHECK(n == 36 && memcmp(&st, &keep, sizeof(st)), "H8: room for exactly 36: planned");
         st = keep;
         CHECK(tr_holds_plan(&st, &w, &b, q, c, 0, &ev) == -1 && !memcmp(&st, &keep, sizeof(st)), "H8: no room: -1");
     }
@@ -1389,7 +1397,7 @@ static void test_actions(void) {
         CHECK((TR_NEED_HEAL & TR_BIT(TR_N_GET_ENTITY_MAX_HEALTH)) && (TR_NEED_HEAL & TR_BIT(TR_N_GET_ENTITY_HEALTH)),
               "A heal: its two reads are in its need mask");
     }
-    /* Wanted level: CLEAR_PLAYER_WANTED_LEVEL(ped), then VI_RAISE_PLAYER_WANTED_LEVEL(ped, n) for n > 0 */
+    /* Wanted level: CLEAR_PLAYER_WANTED_LEVEL(ped), then VI_RAISE_PLAYER_WANTED_LEVEL(ped, n), for 0 too */
     for (int w = -2; w <= TR_WANTED_MAX + 2; w++) {
         memset(c, 0xAB, sizeof(c));
         n = tr_plan_wanted(HP2, w, c, 40);
@@ -1399,12 +1407,11 @@ static void test_actions(void) {
         }
         int m = 0;
         xset(&x[m++], TR_N_CLEAR_PLAYER_WANTED_LEVEL, 2, HP2[0], HP2[1], 0);
-        if (w > 0)
-            xset(&x[m++], TR_N_RAISE_PLAYER_WANTED_LEVEL, 3, HP2[0], HP2[1], (uint64_t)w);
+        xset(&x[m++], TR_N_RAISE_PLAYER_WANTED_LEVEL, 3, HP2[0], HP2[1], (uint64_t)w);
         CHECK(calls_eq(c, n, x, m) && in_need(c, n, TR_NEED_WANTED), "A wanted %d: %s", w, g_why);
     }
     CHECK(tr_plan_wanted(Z, 3, c, 40) == 0, "A wanted: no ped, no call");
-    CHECK(tr_plan_wanted(HP1, 3, c, 1) == -1 && tr_plan_wanted(HP1, 0, c, 1) == 1, "A wanted: cap 1 -> -1 for 3, 1 for 0");
+    CHECK(tr_plan_wanted(HP1, 3, c, 1) == -1 && tr_plan_wanted(HP1, 0, c, 1) == -1, "A wanted: cap 1 -> -1");
     CHECK(TR_NEED_WANTED & TR_BIT(TR_N_GET_PLAYER_WANTED_LEVEL), "A wanted: its read back is in its need mask");
     /* Refill: 17 x SET_PED_AMMO_BY_TYPE(ped, type, 9999, 0), the types of 2.5 in order */
     {

@@ -5,7 +5,7 @@
 </p>
 <p align="center"><sub>Tên cũ <code>ps5-mvfg-fsr4</code>: link cũ vẫn dùng được.</sub></p>
 
-> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.1.1** (23 tháng 12 năm 2026),
+> **Bản fork này là ViceFX, của [windystrife](https://github.com/windystrife): nay đã tới 1.1.2** (24 tháng 12 năm 2026),
 > cho **GTA VI 01.003.001** (PPSA38500, PPSA01547) và **01.002.001** (PPSA38500) trên PS5 hoặc PS5 Pro đã jailbreak. Trên nền ps5-mvfg, bản này thêm:
 >
 > - **Upscale FSR4:** FSR4-SOLIZ và FSR4-SOLIZ LITE do windystrife train cho PS5 thường, và FSR 4.1.2 đầy đủ, từ 720p,
@@ -15,9 +15,10 @@
 >   112 ống kính với bokeh riêng, xoá phông (CINEMATICS ONLY / WHOLE GAME), ánh sáng WINDY NATURAL;
 > - **Xe bóng**, **Trainer**, các trang **ViceTuner** và **VI-Patch**, và các tab của ViceFX trong menu Settings của game.
 >
-> Tải: **[bản phát hành 1.1.1](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.1)** (ELF và gói ống kính),
+> Tải: **[bản phát hành 1.1.2](https://github.com/windystrife/ps5-vicefx/releases/tag/v1.1.2)** (ELF và gói ống kính),
 > hoặc nguồn Payload Manager `https://raw.githubusercontent.com/windystrife/ps5-vicefx/main/repo.json`.
-> Có gì mới: [Có gì mới trong 1.1.1](#có-gì-mới-trong-111-23-tháng-12-năm-2026) · [CHANGELOG-1.1.1.md](CHANGELOG-1.1.1.md) ·
+> Có gì mới: [Có gì mới trong 1.1.2](#có-gì-mới-trong-112-24-tháng-12-năm-2026) · [CHANGELOG-1.1.2.md](CHANGELOG-1.1.2.md) ·
+> [Có gì mới trong 1.1.1](#có-gì-mới-trong-111-23-tháng-12-năm-2026) · [CHANGELOG-1.1.1.md](CHANGELOG-1.1.1.md) ·
 > [Có gì mới trong 1.1.0](#có-gì-mới-trong-110-23-tháng-12-năm-2026) · [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) ·
 > [Có gì mới trong 1.0.0](#có-gì-mới-trong-100-20-tháng-12-năm-2026) · [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 >
@@ -72,6 +73,13 @@ khi FSR4 chạy). Mọi thứ khác của ps5-mvfg vẫn giữ nguyên, và đã
 <p align="center"><sub>F7 trên PS5 thường: FSR4-SOLIZ 1080p → 1440p với frame generation FSR3 x3, 33.3 fps thật + 66.6 tạo thêm
 = 99.9 trên màn hình. Một khung hình tạo thêm, chụp từ xa, kèm thanh thông số của payload như lúc hiển thị.</sub></p>
 
+### Có gì mới trong 1.1.2 (24 tháng 12 năm 2026)
+
+- **VI-Patch chạy trên 01.003.001**, cả hai mã game, bằng chính file VI-Patch cho 01.002.001 (1.9.5): ViceFX tự tìm chỗ
+  của từng mục trong game đang chạy ([VI-Patch trong menu](#vi-patch-trong-menu)).
+- **Trainer:** dòng Wanted level chạy trên 01.003.001; Wanted level 0 và Never wanted chấm dứt luôn cả lần truy nã đang có.
+- Đã kiểm những gì, ở đâu, và các hạn chế đã biết: **[CHANGELOG-1.1.2.md](CHANGELOG-1.1.2.md)** (tiếng Anh).
+
 ### Có gì mới trong 1.1.1 (23 tháng 12 năm 2026)
 
 - **LSFG khi xoay camera nhanh:** nhân vật và tường phía sau không còn vỡ mảng; phần kiểm các frame của LSFG giờ chạy cả
@@ -87,15 +95,16 @@ PS5 Pro đã jailbreak, firmware nào cũng được (ELF loader ở cổng 9021
 **[CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md)** (tiếng Anh).
 
 - **Game bản 01.003.001**, đã kiểm trên PS5 thường, FW 10.40. LSFG x2 / x3 / x4 đã chạy ở bản này trên cả
-  hai mã game; Output 4K và khoảng một nửa số dòng của Trainer đã chạy trên PPSA01547 (riêng dòng Wanted level còn mờ ở bản này).
-  Chưa chạy thử: FSR3 x3 / x4. Với 01.002.001, bản build này mới chỉ kiểm trên PC.
+  hai mã game; Output 4K và khoảng một nửa số dòng của Trainer đã chạy trên PPSA01547 (dòng Wanted level chạy được từ 1.1.2).
+  FSR3 x3 đã chạy ở 1.1.2, FSR3 x4 thì chưa. Với 01.002.001, bản build này mới chỉ kiểm trên PC.
 - **LSFG x3 / x4** cạnh FSR4, có Character guard trên các frame của nó, và không sinh frame vắt qua lúc đóng menu hay
   lúc chuyển cảnh.
 - **PS5 Pro:** FSR3 và FSR4 không còn làm game tự đóng khi được dựng.
 - **`module.img: open-failed`** ở máy mà game không thấy `/data`: payload tự đưa `/data/viceFx` vào cho game (mới kiểm
   trên PC).
 - Dòng **Language**: menu tiếng Anh hoặc tiếng Trung giản thể.
-- **VI-Patch** cần file làm cho đúng phiên bản game đang chạy; file đã phát hành (1.9.5) là cho 01.002.001.
+- **VI-Patch** khi đó cần file làm cho đúng phiên bản game đang chạy; từ 1.1.2, file cho 01.002.001 (1.9.5) chạy được cả
+  trên 01.003.001.
 
 ### Có gì mới trong 1.0.0 (20 tháng 12 năm 2026)
 
@@ -156,7 +165,7 @@ mỗi frame sinh ra ở 4K trên PS5 thường. Không file ViceFX nào chứa D
 Không có DLL thì phiên LSFG chỉ hiện frame thật, và dòng trợ giúp của Generator sẽ nhắc. LSFG sinh một tới ba frame
 cho mỗi frame thật (x2; từ 1.1.0 có thêm x3 / x4, ở Output 1440p), chỉ từ hình ảnh: HUD và các cạnh chuyển động nhanh có thể nhoè hơn chút so với MOTION hay FSR3.
 
-**Sắp tới** (dự định, chưa có trong 1.1.1): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
+**Sắp tới** (dự định, chưa có trong 1.1.2): train lại FSR4-SOLIZ, bớt bóng ma khi đi nhanh; FSR4-SOLIZ LITE mới
 cho 1440p → 4K để vẫn bật các hiệu ứng film mà giữ 30 fps; viết lại shader sơn xe như ENB và NVE làm trên PC, nhẹ
 hơn và ít nhiễu hơn mà vẫn giữ phản chiếu; hạ cài đặt đồ hoạ của game về Series S / Series S low, có kiểm trên máy;
 các tuỳ chọn ray tracing của game, để chỉnh hoặc tắt.
@@ -454,7 +463,7 @@ các queue khác không được tính. Chưa có giá trị cho đến khi có 
 
 <p align="center"><img src="docs/readme/trainer-pages.png" alt="Năm trang của trainer, vẽ bằng chính code menu của máy (native/tools/readme_pictures.py) từ một trạng thái mẫu: TRAINER với các hàng PLAYER, WEAPONS, VEHICLE và WORLD, rồi bốn trang đó" width="88%"></p>
 
-Chỉ trong chế độ cốt truyện, cho game bản 01.002.001 và 01.003.001 (ở 01.003.001 dòng Wanted level tạm thời còn mờ). Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
+Chỉ trong chế độ cốt truyện, cho game bản 01.002.001 và 01.003.001. Bấm **Triangle** khi menu đang mở: trang TRAINER (Circle để quay
 lại). Bốn hàng đầu mở các trang **PLAYER**, **WEAPONS**, **VEHICLE** và **WORLD** (Cross để mở, Circle để quay về);
 bên dưới là **To map waypoint** và bốn **vị trí đã lưu** (Slot, Go to slot, Save here).
 
@@ -473,7 +482,7 @@ lựa chọn thời tiết, mùa, vị trí và xe (các vị trí nằm trong `
 `/data/viceFx/ps5-fg-tr-vehicle`).
 
 Cần biết: God mode không chặn được những cái chết có kịch bản. Never wanted và Vehicle god mode có thể làm kẹt một
-nhiệm vụ cần cảnh sát hoặc cần xe bị phá: hãy tắt chúng cho nhiệm vụ đó. Refill ammo đổi số đạn, và save giữ số đó.
+nhiệm vụ cần cảnh sát hoặc cần xe bị phá: hãy tắt chúng cho nhiệm vụ đó. Game tự lưu cả khi bạn vừa bị bắt: dùng xong thì đưa Wanted level về 0. Refill ammo đổi số đạn, và save giữ số đó.
 Spawn dùng chính cheat gọi xe của game, nên game có thể đánh dấu save là đã dùng cheat; khi đi bộ, xe mới thay xe trước,
 còn khi đang lái thì xe trước được giữ lại. Weapon set **thay** toàn bộ vũ khí đang mang bằng bộ đó, và save giữ kết
 quả này.
@@ -607,7 +616,7 @@ của menu ViceFX, trong cùng các file.
 **Cài đặt:**
 
 1. Tải **[bản phát hành](https://github.com/Swordpdf/ps5-mvfg/releases/latest)** mới nhất. Ghi chú phát hành sẽ nói cần gửi file
-   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.1.1.elf` (1.1.1) từ
+   nào. Nếu muốn dùng FSR4-SOLIZ / FSR 4.1.2 với frame generation x3 / x4, hãy lấy `ps5-vicefx-1.1.2.elf` (1.1.2) từ
    **[các bản phát hành của fork này](https://github.com/windystrife/ps5-vicefx/releases)** thay vào đó.
    Để có ống kính (WINDYLIGHTING > Lens, bokeh theo ống kính và ảnh ống kính), tải thêm `ps5-vicefx-1.0.0-lenses.zip`
    trong cùng release, giải nén rồi chép thư mục `ps5-fg-lens` qua FTP vào `/data/` trên PS5, để các file nằm trong
@@ -708,8 +717,9 @@ VI-Patch.
 
 - **Lấy file:** `PPSA38500.xml` của VI-Patch từ [github.com/ZiZc3/VI-Patch](https://github.com/ZiZc3/VI-Patch) (bản
   release hoặc thư mục `src/`). Đặt nó ở `/data/viceFx/ps5-fg-patches/VI-Patch.xml` (qua FTP), mở game, rồi vào Game patches >
-  **VI-Patch & XML patches** > **VI-Patch**. File phải làm cho đúng phiên bản game đang chạy: 1.9.5 là cho 01.002.001, còn
-  trên 01.003.001 các mục của nó để tắt.
+  **VI-Patch & XML patches** > **VI-Patch**. File cho 01.002.001 (1.9.5) chạy được cả trên 01.003.001:
+  ViceFX tự tìm chỗ của từng mục và không sửa file. Ở 01.003.001, Weather fix, No clothing, Uncensored và mục nào khác với
+  bản 1.9.5 thì để tắt. Nếu có file làm riêng cho 01.003.001 thì file đó được ưu tiên.
 - **Lựa chọn áp dụng ở lần mở game sau**, và vẫn giữ nguyên khi bạn thay file bằng bản VI-Patch mới hơn. Một lựa chọn
   vừa đổi được chạy thử một lần trước: nếu game không vào được thế giới với nó, lần mở sau sẽ bỏ nó ra (`Held`) và áp
   dụng phần còn lại.

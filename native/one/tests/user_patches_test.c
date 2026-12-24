@@ -1549,6 +1549,42 @@ static void test_vp_two_real(const char *dir) {
         CHECK(n == (b ? 30 : 31) && r10 == 0, "%d rows, %d on our data", n, r10);
         vp_teardown();
     }
+#if VT_HAVE_0103
+    /* VI-Patch's own file (vipatch-1.9.5-0102.xml, made for PPSA38500 01.002.001) alone, on 01.003.001 with either title
+     * id: the same rows with the same ids as the file vipatch_gen.py made on the PC */
+    static uint32_t ids[UP_MAX];
+    int nids = 0;
+    for (int r = 0; r < 3; r++) {
+        vp_setup("/tmp/up-vp3-XXXXXX");
+        char p[600];
+        size_t len;
+        snprintf(p, sizeof(p), "%s/%s", dir, r ? "vipatch-1.9.5-0102.xml" : "vipatch-0103.xml");
+        char *x = slurp(p, &len);
+        CHECK(x != NULL, "%s: cannot read it", p);
+        snprintf(p, sizeof(p), "%s/VI-Patch.xml", g_ours);
+        if (x)
+            put(p, x);
+        free(x);
+        mkdir(g_vp_untested, 0777);
+        g_gb = GB_0103, g_gb_title = r == 2 ? 0 : 1;
+        up_load();
+        int same = 0, rows = 0, bi = 0, off = 0;
+        for (int k = 0; k < up_n; k++) {
+            const struct up_ent *e = &up_ents[k];
+            if (!e->slot[0] || !up_vp_here(e))
+                continue;
+            rows++, bi += !!(e->vpf & UP_VP_B), off += e->state == UP_OFF;
+            if (!r)
+                ids[nids++] = e->e.id;
+            for (int j = 0; j < nids; j++)
+                same += ids[j] == e->e.id;
+        }
+        printf("VI-Patch's file on 01.003.001, %s: %d rows, %d built-in, %d to pick, %d the same as the PC's\n",
+               !r ? "moved on the PC" : r == 1 ? "PPSA01547" : "PPSA38500", rows, bi, off, same);
+        CHECK(rows == 30 && same == 30, "%d rows, %d the same", rows, same);
+        vp_teardown();
+    }
+#endif
     g_gb = GB_0102, g_gb_title = 0;
 }
 #endif
